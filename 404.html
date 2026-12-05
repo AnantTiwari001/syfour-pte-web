@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave2" />
+  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave3" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -335,6 +335,13 @@
             </select>
           </div>
         </div>
+        <label class="nepali-opt-row" for="profNepaliCoachToggle">
+          <input type="checkbox" id="profNepaliCoachToggle" />
+          <span>
+            <strong>नेपालीमा बुझ्नुहोस् (Nepali Coach Helper)</strong>
+            <small>Adds a short Nepali takeaway inside AI Coach explanations. Exam prompts stay 100% English.</small>
+          </span>
+        </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" id="btnSaveProfile">Save Profile</button>
         </div>
@@ -373,6 +380,12 @@
             </div>
           </div>
           <p class="field-warn">Don't use your personal email as a handle. Add a PIN above if you study on shared devices.</p>
+
+          <div class="backup-row">
+            <button type="button" class="btn btn-sm btn-secondary" id="btnExportProgress">Export Progress (.json)</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnImportProgress">Import Progress (.json)</button>
+            <input type="file" id="profImportFile" accept="application/json,.json" class="hidden" />
+          </div>
           <div id="profModalStatus" class="modal-status" role="status" aria-live="polite"></div>
         </div>
       </div>
@@ -380,7 +393,7 @@
   </div>
 
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=m8-wave2"></script>
-  <script src="/assets/app.js?v=m8-wave2"></script>
+  <script src="/assets/telemetry.js?v=m8-wave3"></script>
+  <script src="/assets/app.js?v=m8-wave3"></script>
 </body>
 </html>

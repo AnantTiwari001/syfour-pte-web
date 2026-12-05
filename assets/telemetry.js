@@ -19,7 +19,7 @@
     return;
   }
 
-  var VERSION = "m8-wave2";
+  var VERSION = "m8-wave3";
   var FLUSH_MS = 10000;
   var MAX_BATCH = 50;
   var MAX_BYTES = 60000;

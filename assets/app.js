@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "m8-wave2";
+  const APP_VERSION = "m8-wave3";
 
   let LEARNER_ID = (() => {
     try {
@@ -16,6 +16,10 @@
     }
   })();
 
+  const initialNepaliCoach = (() => {
+    try { return localStorage.getItem("syfour_pte_nepali_coach") === "1"; } catch { return false; }
+  })();
+
   const state = {
     view: "home",
     studio: "pronunciation",
@@ -24,10 +28,12 @@
     config: null,
     lastExamReport: null,
     audioVolume: 0.9,
+    nepaliCoach: initialNepaliCoach,
 
     // Learn studio local states
     raLessonIdx: 0,
     raSpeed: 1.0,
+    raLoop: false,
     raAccent: "en-AU",
     raGuides: true,
     raLastResult: null,
@@ -55,10 +61,14 @@
     fwTryText: "",
     fwTryResult: null,
     rtsRegIdx: 0,
+    tplAuditTask: "write_essay",
+    tplAuditText: "",
+    tplAuditResult: null,
 
     wfdDrillIdx: 0,
     wfdAccent: "en-AU",
     wfdSpeed: 1.0,
+    wfdLoop: false,
     wfdDraft: null,
     wfdLastResult: null,
     sstLessonIdx: 0,
@@ -169,8 +179,11 @@
   let activeProgressTimer = null;
   let playbackToken = 0;
 
+  let practiceLoopTimer = null;
+
   function stopAllPlayback() {
     playbackToken += 1;
+    if (practiceLoopTimer) { clearTimeout(practiceLoopTimer); practiceLoopTimer = null; }
     if (activeProgressTimer) { clearInterval(activeProgressTimer); activeProgressTimer = null; }
     if (activeAudioEl) {
       try { activeAudioEl.pause(); } catch {}
@@ -607,11 +620,47 @@
     if (time !== undefined) { const t = document.getElementById(`${id}Time`); if (t) t.textContent = time; }
   }
 
-  /** Practice-mode wiring: toggles play/stop with explicit loading/generating spinner and progress. */
+  /** Practice-mode wiring: toggles play/stop with explicit loading/generating spinner, progress, and optional shadowing loop. */
   function wirePracticePlayer(id, getOpts) {
     const btn = document.getElementById(id);
     if (!btn) return;
     const baseLabel = (document.getElementById(`${id}Label`)?.textContent || "Play audio").trim();
+    const startOnce = () => {
+      const o = getOpts();
+      setAudioPlayer(id, "loading", { label: "Loading audio…", frac: 0, time: "" });
+      const loopRunToken = playbackToken + 1;
+      playStimulusAudio({
+        ...o,
+        onLoading: (msg) => setAudioPlayer(id, "loading", { label: msg || "Generating audio…", frac: 0, time: "" }),
+        onStart: (dur) => setAudioPlayer(id, "playing", { label: o.loop ? "Looping…" : "Playing…", time: dur ? fmtClock(dur) : "" }),
+        onProgress: (f, el, dur) => {
+          const w = document.getElementById(`${id}Wrap`);
+          if (w && w.dataset.state === "loading") setAudioPlayer(id, "playing", { label: o.loop ? "Looping…" : "Playing…" });
+          setAudioPlayer(id, w ? w.dataset.state : "playing", { frac: f, time: dur && el != null ? `${fmtClock(el)} / ${fmtClock(dur)}` : undefined });
+        },
+        onBlocked: () => {
+          setAudioPlayer(id, "ready", { label: "Tap to play audio", frac: 0, time: "" });
+          toast("Tap play to start the audio", "info");
+        },
+        onEnd: () => {
+          if (o.onEnd) o.onEnd();
+          const latest = getOpts();
+          if (latest.loop && playbackToken === loopRunToken && document.getElementById(`${id}Wrap`)) {
+            setAudioPlayer(id, "loading", { label: "Looping again…", frac: 0, time: "" });
+            practiceLoopTimer = setTimeout(() => {
+              practiceLoopTimer = null;
+              if (playbackToken === loopRunToken && getOpts().loop && document.getElementById(`${id}Wrap`)) {
+                startOnce();
+              } else {
+                setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" });
+              }
+            }, 900);
+          } else {
+            setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" });
+          }
+        }
+      });
+    };
     btn.onclick = () => {
       const wrap = document.getElementById(`${id}Wrap`);
       if (wrap && (wrap.dataset.state === "playing" || wrap.dataset.state === "loading")) {
@@ -619,23 +668,7 @@
         setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" });
         return;
       }
-      const o = getOpts();
-      setAudioPlayer(id, "loading", { label: "Loading audio…", frac: 0, time: "" });
-      playStimulusAudio({
-        ...o,
-        onLoading: (msg) => setAudioPlayer(id, "loading", { label: msg || "Generating audio…", frac: 0, time: "" }),
-        onStart: (dur) => setAudioPlayer(id, "playing", { label: "Playing…", time: dur ? fmtClock(dur) : "" }),
-        onProgress: (f, el, dur) => {
-          const w = document.getElementById(`${id}Wrap`);
-          if (w && w.dataset.state === "loading") setAudioPlayer(id, "playing", { label: "Playing…" });
-          setAudioPlayer(id, w ? w.dataset.state : "playing", { frac: f, time: dur && el != null ? `${fmtClock(el)} / ${fmtClock(dur)}` : undefined });
-        },
-        onBlocked: () => {
-          setAudioPlayer(id, "ready", { label: "Tap to play audio", frac: 0, time: "" });
-          toast("Tap play to start the audio", "info");
-        },
-        onEnd: () => { setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" }); if (o.onEnd) o.onEnd(); }
-      });
+      startOnce();
     };
   }
 
@@ -1357,10 +1390,12 @@
 
             <div class="studio-toolbar">
               <div class="toolbar-group">
-                <div class="segmented" role="group" aria-label="Playback speed">
-                  <button type="button" class="seg-btn ${state.raSpeed === 0.8 ? "active" : ""}" aria-pressed="${state.raSpeed === 0.8}" data-ra-speed="0.8">Slow</button>
-                  <button type="button" class="seg-btn ${state.raSpeed === 1.0 ? "active" : ""}" aria-pressed="${state.raSpeed === 1.0}" data-ra-speed="1.0">Normal</button>
+                <div class="segmented" role="group" aria-label="Shadowing playback speed">
+                  ${[0.85, 1.0, 1.15]
+                    .map((sp) => `<button type="button" class="seg-btn ${state.raSpeed === sp ? "active" : ""}" aria-pressed="${state.raSpeed === sp}" data-ra-speed="${sp}">${sp}x</button>`)
+                    .join("")}
                 </div>
+                <button type="button" class="btn btn-sm btn-secondary loop-toggle ${state.raLoop ? "active" : ""}" id="btnRaLoop" aria-pressed="${state.raLoop}">↻ Loop${state.raLoop ? " On" : ""}</button>
                 <label class="field-inline">
                   <span class="field-label">Voice</span>
                   <select class="select-pill" id="raAccentSel">
@@ -1534,10 +1569,12 @@
     document.querySelectorAll("[data-ra-speed]").forEach((b) => {
       b.onclick = () => { state.raSpeed = Number(b.dataset.raSpeed); stopAllPlayback(); renderLearn(); };
     });
+    const raLoopBtn = document.getElementById("btnRaLoop");
+    if (raLoopBtn) raLoopBtn.onclick = () => { state.raLoop = !state.raLoop; if (!state.raLoop) stopAllPlayback(); renderLearn(); };
     document.getElementById("btnRaGuides").onclick = () => { state.raGuides = !state.raGuides; renderLearn(); };
     const RA_STATIC_WAV = { "ra-l1": "item-ra-2", "ra-l2": "item-ra-3", "ra-l3": "item-ra-4" };
-    wirePracticePlayer("btnRaPlay", () => ({ itemId: RA_STATIC_WAV[lesson.id], text: lesson.plainText, accent: state.raAccent, rate: state.raSpeed }));
-    wirePracticePlayer("btnLadderPlay", () => ({ text: ladder.sentence, accent: state.raAccent, rate: state.raSpeed }));
+    wirePracticePlayer("btnRaPlay", () => ({ itemId: RA_STATIC_WAV[lesson.id], text: lesson.plainText, accent: state.raAccent, rate: state.raSpeed, loop: state.raLoop }));
+    wirePracticePlayer("btnLadderPlay", () => ({ text: ladder.sentence, accent: state.raAccent, rate: state.raSpeed, loop: state.raLoop }));
     document.querySelectorAll("[data-ladder]").forEach((b) => {
       b.onclick = () => { state.ladderLen = Number(b.dataset.ladder); state.ladderInput = ""; state.ladderResult = null; state.ladderReveal = false; cancelStudioRecording(); stopAllPlayback(); renderLearn(); };
     });
@@ -2230,6 +2267,87 @@
               : ""
           }
         </div>
+
+        <!-- Wave 3: All-7 Post-Aug-2025 Human-Double-Marking Template Safety Audit + 1-Click Natural Rewrite -->
+        ${(() => {
+          const auditTasks = cat.templateAuditTasks || [];
+          if (!auditTasks.length) return "";
+          const activeMeta = auditTasks.find((t) => t.id === state.tplAuditTask) || auditTasks[0];
+          const res = state.tplAuditResult && state.tplAuditResult.taskType === activeMeta.id ? state.tplAuditResult : null;
+          return `
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:10px;">
+            <div>
+              <h2 class="card-title">All-7 Human-Double-Marking Template Audit</h2>
+              <p class="card-sub">Paste any draft for the 7 Post-Aug-2025 human-reviewed tasks (DI, RL, SWT, Essay, SST, SGD, RTS) to see Template % vs. Original % and get a 1-click natural rewrite.</p>
+            </div>
+            <span class="chip chip-blue">${esc(activeMeta.partLabel)}</span>
+          </div>
+
+          <div class="segmented filter-row" role="group" aria-label="Choose human-double-marked PTE task" style="margin-bottom:12px;">
+            ${auditTasks
+              .map((t) => `<button type="button" class="seg-btn ${t.id === activeMeta.id ? "active" : ""}" aria-pressed="${t.id === activeMeta.id}" data-tpl-task="${esc(t.id)}">${esc(t.shortLabel)}</button>`)
+              .join("")}
+          </div>
+
+          <div class="coach-callout" style="margin-bottom:10px;font-size:12.5px;">
+            <strong>${esc(activeMeta.label)} Rule:</strong> ${esc(activeMeta.humanRule)}
+          </div>
+
+          <textarea id="tplAuditInput" class="input-area" rows="4" placeholder="Paste your ${esc(activeMeta.label)} response or load a risky template sample below…">${esc(state.tplAuditText)}</textarea>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-secondary" id="btnTplLoadRisky">Load Risky Template</button>
+              <button type="button" class="btn btn-sm btn-soft" id="btnTplLoadNatural">Load Safe Example</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-secondary" id="btnTplAudit">Audit Safety</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnTplRewrite">${icon("sparkle")}1-Click Natural Rewrite</button>
+            </div>
+          </div>
+
+          ${
+            res
+              ? (() => {
+                  const riskCls = res.riskLevel === "high" ? "chip-err" : res.riskLevel === "medium" ? "chip-warn" : "chip-ok";
+                  return `
+                <div class="coach-callout stack-sm" style="margin-top:14px;">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                    <span class="chip ${riskCls}">Risk: ${res.riskLevel.toUpperCase()}</span>
+                    <span style="font-size:12px;color:var(--muted);">${res.wordCount} words</span>
+                  </div>
+                  <div class="tpl-split-legend">
+                    <span style="color:var(--emerald);">Original Content: ${res.originalPct}%</span>
+                    <span style="color:var(--red);">Template Signal: ${res.templatePct}%</span>
+                  </div>
+                  <div class="tpl-split-bar" role="img" aria-label="${res.originalPct}% original content, ${res.templatePct}% template signal">
+                    <div class="tpl-split-orig" style="width:${res.originalPct}%;"></div>
+                    <div class="tpl-split-tpl" style="width:${res.templatePct}%;"></div>
+                  </div>
+                  <div style="font-size:13px;font-weight:600;color:var(--ink);">${esc(res.verdict)}</div>
+                  ${
+                    res.flaggedSpans?.length
+                      ? `<div class="word-chips">${res.flaggedSpans.map((sp) => `<span class="chip chip-err">“${esc(sp)}”</span>`).join("")}</div>`
+                      : `<div style="font-size:12.5px;color:var(--emerald);">✓ Zero memorized template spans detected.</div>`
+                  }
+                  ${
+                    res.naturalRewrite
+                      ? `
+                    <div class="tpl-rewrite-box">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                        <strong style="color:var(--emerald);font-size:12px;">Natural Flexible-Frame Rewrite (${res.rewriteSource === "live" ? "Live AI" : "Coach Frame"})</strong>
+                        <button type="button" class="btn btn-sm btn-ghost" id="btnTplUseRewrite">Use in editor</button>
+                      </div>
+                      <div>${esc(res.naturalRewrite)}</div>
+                    </div>`
+                      : ""
+                  }
+                </div>`;
+                })()
+              : ""
+          }
+        </div>`;
+        })()}
       </div>
     `;
 
@@ -2300,6 +2418,55 @@
         }
       });
     };
+
+    // Wire Wave 3 All-7 Human-Double-Marking Template Audit
+    const auditTasks = cat.templateAuditTasks || [];
+    if (auditTasks.length) {
+      const activeMeta = auditTasks.find((t) => t.id === state.tplAuditTask) || auditTasks[0];
+      document.querySelectorAll("[data-tpl-task]").forEach((b) => {
+        b.onclick = () => {
+          state.tplAuditTask = b.dataset.tplTask;
+          state.tplAuditText = "";
+          state.tplAuditResult = null;
+          renderLearn();
+        };
+      });
+      const tplTa = document.getElementById("tplAuditInput");
+      if (tplTa) tplTa.oninput = (e) => { state.tplAuditText = e.target.value; };
+      const loadRiskyBtn = document.getElementById("btnTplLoadRisky");
+      if (loadRiskyBtn) loadRiskyBtn.onclick = () => { state.tplAuditText = activeMeta.riskySample; state.tplAuditResult = null; renderLearn(); };
+      const loadSafeBtn = document.getElementById("btnTplLoadNatural");
+      if (loadSafeBtn) loadSafeBtn.onclick = () => { state.tplAuditText = activeMeta.naturalExample; state.tplAuditResult = null; renderLearn(); };
+      const runAudit = (btn, rewrite) => {
+        const txt = (tplTa ? tplTa.value : state.tplAuditText || "").trim();
+        if (!txt) { toast("Paste a draft or load a sample first", "info"); if (tplTa) tplTa.focus(); return; }
+        state.tplAuditText = txt;
+        return withBusy(btn, rewrite ? "Rewriting…" : "Auditing…", async () => {
+          try {
+            state.tplAuditResult = await api("/api/learn/template-audit", {
+              taskType: activeMeta.id,
+              text: txt,
+              rewrite
+            });
+            renderLearn();
+          } catch (err) {
+            toast(`Audit failed: ${err.message}`, "err");
+          }
+        });
+      };
+      const auditBtn = document.getElementById("btnTplAudit");
+      if (auditBtn) auditBtn.onclick = () => runAudit(auditBtn, false);
+      const rewriteBtn = document.getElementById("btnTplRewrite");
+      if (rewriteBtn) rewriteBtn.onclick = () => runAudit(rewriteBtn, true);
+      const useRewriteBtn = document.getElementById("btnTplUseRewrite");
+      if (useRewriteBtn && state.tplAuditResult?.naturalRewrite) {
+        useRewriteBtn.onclick = () => {
+          state.tplAuditText = state.tplAuditResult.naturalRewrite;
+          toast("Loaded natural rewrite into editor — click Audit Safety to verify!", "ok");
+          renderLearn();
+        };
+      }
+    }
   }
 
   function renderStudioListeningWriting(container, cat) {
@@ -2356,9 +2523,10 @@
                 <option value="en-US" ${state.wfdAccent === "en-US" ? "selected" : ""}>North American</option>
                 <option value="en-IN" ${state.wfdAccent === "en-IN" ? "selected" : ""}>South Asian Academic</option>
               </select>
-              <div class="segmented">
-                ${[0.85, 1.0, 1.15].map((sp) => `<button type="button" class="seg-btn ${state.wfdSpeed === sp ? "active" : ""}" data-wfd-speed="${sp}">${sp}x</button>`).join("")}
+              <div class="segmented" role="group" aria-label="Dictation playback speed">
+                ${[0.85, 1.0, 1.15].map((sp) => `<button type="button" class="seg-btn ${state.wfdSpeed === sp ? "active" : ""}" aria-pressed="${state.wfdSpeed === sp}" data-wfd-speed="${sp}">${sp}x</button>`).join("")}
               </div>
+              <button type="button" class="btn btn-sm btn-secondary loop-toggle ${state.wfdLoop ? "active" : ""}" id="btnWfdLoop" aria-pressed="${state.wfdLoop}">↻ Loop${state.wfdLoop ? " On" : ""}</button>
             </div>
             ${audioPlayerHtml({ id: "btnWfdPlay", label: "Play the sentence" })}
           </div>
@@ -2452,10 +2620,12 @@
     };
     document.getElementById("wfdAccentSel").onchange = (e) => { state.wfdAccent = e.target.value; };
     document.querySelectorAll("[data-wfd-speed]").forEach((b) => {
-      b.onclick = () => { state.wfdSpeed = Number(b.dataset.wfdSpeed); renderLearn(); };
+      b.onclick = () => { state.wfdSpeed = Number(b.dataset.wfdSpeed); stopAllPlayback(); renderLearn(); };
     });
+    const wfdLoopBtn = document.getElementById("btnWfdLoop");
+    if (wfdLoopBtn) wfdLoopBtn.onclick = () => { state.wfdLoop = !state.wfdLoop; if (!state.wfdLoop) stopAllPlayback(); renderLearn(); };
     const WFD_STATIC_WAV = { "wfd-d1": "item-wfd-1", "wfd-d2": "item-wfd-2", "wfd-d3": "item-wfd-3", "wfd-d4": "item-wfd-4" };
-    wirePracticePlayer("btnWfdPlay", () => ({ itemId: WFD_STATIC_WAV[drill.id], text: drill.sentence, accent: state.wfdAccent, rate: state.wfdSpeed }));
+    wirePracticePlayer("btnWfdPlay", () => ({ itemId: WFD_STATIC_WAV[drill.id], text: drill.sentence, accent: state.wfdAccent, rate: state.wfdSpeed, loop: state.wfdLoop }));
     document.getElementById("wfdStudioTextarea").oninput = (e) => { state.wfdDraft = e.target.value; };
     document.getElementById("btnWfdClear").onclick = () => { state.wfdDraft = ""; state.wfdLastResult = null; renderLearn(); };
     document.getElementById("btnWfdSample").onclick = () => { state.wfdDraft = drill.sampleStudentAttempt; renderLearn(); };
@@ -4402,10 +4572,26 @@
     const polyPts = ptsData.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p.score).toFixed(1)}`).join(" ");
     const targetY = mapY(d.targetBand).toFixed(1);
 
+    const nowMs = Date.now();
+    const isMistakeDueClient = (m) => {
+      if (m.resolved) return false;
+      if (!m.nextReviewAt) return true;
+      const t = Date.parse(m.nextReviewAt);
+      return !Number.isFinite(t) || t <= nowMs;
+    };
+    const formatDueLabel = (m) => {
+      if (isMistakeDueClient(m)) return "Due today";
+      const days = Math.max(1, Math.ceil((Date.parse(m.nextReviewAt) - nowMs) / 86400000));
+      return `In ${days}d`;
+    };
     const openMistakes = (d.mistakes || []).filter((m) => !m.resolved);
-    const filteredMistakes = state.mistakeFilter === "all"
-      ? openMistakes
-      : openMistakes.filter((m) => m.category === state.mistakeFilter);
+    const dueMistakes = openMistakes.filter(isMistakeDueClient);
+    const filteredMistakes =
+      state.mistakeFilter === "due"
+        ? dueMistakes
+        : state.mistakeFilter === "all"
+          ? openMistakes
+          : openMistakes.filter((m) => m.category === state.mistakeFilter);
 
     const badgeTone = (cat) =>
       cat === "spelling" ? "chip-warn" : cat === "consonants" ? "chip-blue" : cat === "collocations" ? "chip-ok" : "chip-err";
@@ -4586,15 +4772,16 @@
                 </div>
                 <div class="no-print" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
                   <span style="font-size:12px;color:var(--muted);">${esc(it.summaryNote)}</span>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                     <button type="button" class="btn btn-sm btn-soft" data-coach-explain="${esc(it.itemId)}">${icon("sparkle")}Explain my score</button>
+                    <button type="button" class="btn btn-sm btn-ghost loop-toggle ${state.nepaliCoach ? "active" : ""}" data-toggle-nepali="${esc(it.itemId)}" aria-pressed="${state.nepaliCoach}" title="Optional Nepali takeaway inside AI Coach (exam stays 100% English)">नेपालीमा बुझ्नुहोस्${state.nepaliCoach ? " ✓" : ""}</button>
                     <button type="button" class="btn btn-sm btn-secondary" data-open-studio="${esc(it.recommendedStudio)}">Practise this skill</button>
                     <button type="button" class="btn btn-sm btn-primary" data-drill-type="${esc(it.type)}">Try a similar question${icon("right")}</button>
                   </div>
                 </div>
                 ${(() => {
-                  const ck = `${state.lastExamReport.examId}:${it.itemId}`;
-                  const ex = state.coachExplanations[ck];
+                  const ck = `${state.lastExamReport.examId}:${it.itemId}:${state.nepaliCoach ? "ne" : "en"}`;
+                  const ex = state.coachExplanations[ck] || state.coachExplanations[`${state.lastExamReport.examId}:${it.itemId}:en`];
                   if (!ex) return "";
                   return `
                     <div class="coach-why-box">
@@ -4606,6 +4793,11 @@
                         ${(ex.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}
                       </ul>
                       <div style="font-weight:600;color:var(--emerald);">Tip: ${esc(ex.tip || "")}</div>
+                      ${
+                        state.nepaliCoach && ex.nepaliSummary
+                          ? `<div class="nepali-coach-callout"><span class="nepali-coach-label">नेपालीमा मुख्य बुँदा (Optional Helper)</span><div>${esc(ex.nepaliSummary)}</div></div>`
+                          : ""
+                      }
                     </div>
                   `;
                 })()}
@@ -4796,17 +4988,18 @@
           </div>
         </div>
 
-        <!-- Personal Mistake Bank -->
+        <!-- Personal Mistake Bank (Leitner Spaced Repetition) -->
         <div class="card no-print">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
             <div>
-              <h2 class="card-title">Mistakes to fix · ${openMistakes.length}</h2>
-              <p class="card-sub">Collected automatically from your mocks and practice.</p>
+              <h2 class="card-title">Mistakes to fix · ${openMistakes.length} <span class="srs-box-pill ${dueMistakes.length > 0 ? "due" : "scheduled"}" style="margin-left:6px;vertical-align:middle;">${dueMistakes.length} due today</span></h2>
+              <p class="card-sub">Leitner Spaced Repetition (Boxes 1–4: 1d → 3d → 7d → 21d) across all 22 PTE question types.</p>
             </div>
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;min-width:0;">
-              ${openMistakes.length > 0 && !state.mistakeDrill ? `<button type="button" class="btn btn-primary btn-sm" id="btnStartMistakeDrill">Fix ${Math.min(5, openMistakes.length)} now${icon("right")}</button>` : ""}
+              ${openMistakes.length > 0 && !state.mistakeDrill ? `<button type="button" class="btn btn-primary btn-sm" id="btnStartMistakeDrill">Fix ${Math.min(5, dueMistakes.length || openMistakes.length)} now${icon("right")}</button>` : ""}
               <div class="segmented filter-row" role="group" aria-label="Filter mistakes">
                 ${[
+                  ["due", `Due Today (${dueMistakes.length})`],
                   ["all", "All"],
                   ["spelling", "Spelling"],
                   ["consonants", "Consonants"],
@@ -4824,25 +5017,31 @@
           <div>
             ${
               filteredMistakes.length === 0
-                ? `<div class="coach-callout" style="color:var(--muted);">Nothing here yet. Mistakes from your mocks and practice (like spelling in Write from Dictation) will show up here.</div>`
+                ? `<div class="coach-callout" style="color:var(--muted);">${state.mistakeFilter === "due" && openMistakes.length > 0 ? "All caught up for today! Switch to All to preview upcoming scheduled boxes." : "Nothing here yet. Mistakes from your mocks and practice across all 22 question types will show up here."}</div>`
                 : filteredMistakes
-                    .map(
-                      (m) => `
+                    .map((m) => {
+                      const boxNum = m.box || 1;
+                      const due = isMistakeDueClient(m);
+                      return `
                   <div class="mistake-row">
                     <div class="mistake-left">
-                      <span class="chip ${badgeTone(m.category)}">${esc(m.badge)}</span>
+                      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                        <span class="chip ${badgeTone(m.category)}">${esc(m.badge)}</span>
+                        <span class="srs-box-pill ${due ? "due" : "scheduled"}">Box ${boxNum}/4 · ${esc(formatDueLabel(m))}</span>
+                      </div>
                       <div>
                         <div style="font-weight:600;color:var(--ink);">${esc(m.summary)}</div>
                         <div style="font-size:12px;color:var(--muted);">${esc(m.detail)}</div>
                       </div>
                     </div>
-                    <div class="mistake-actions">
+                    <div class="mistake-actions srs-review-actions">
                       <button type="button" class="btn btn-sm btn-secondary" data-open-studio="${esc(m.studio)}">Practise</button>
-                      <button type="button" class="btn btn-sm btn-soft" data-resolve-mistake="${esc(m.id)}">${icon("check")}Mark fixed</button>
+                      <button type="button" class="btn btn-sm btn-soft" data-srs-pass="${esc(m.id)}" title="Advance Leitner box (1d → 3d → 7d → 21d)">${icon("check")}Got it</button>
+                      <button type="button" class="btn btn-sm btn-ghost" data-srs-miss="${esc(m.id)}" title="Reset to Box 1 for immediate review">↺ Again</button>
                     </div>
                   </div>
-                `
-                    )
+                `;
+                    })
                     .join("")
             }
           </div>
@@ -4886,8 +5085,9 @@
     const startDrillBtn = document.getElementById("btnStartMistakeDrill");
     if (startDrillBtn) {
       startDrillBtn.onclick = () => {
+        const pool = dueMistakes.length > 0 ? dueMistakes : openMistakes;
         state.mistakeDrill = {
-          queue: openMistakes.slice(0, 5),
+          queue: pool.slice(0, 5),
           idx: 0,
           cleared: 0,
           input: "",
@@ -4925,7 +5125,8 @@
               dr.idx += 1;
               dr.input = "";
               dr.lastFeedback = null;
-              toast(out.feedback || "Correct — fixed!", "ok");
+              const boxMsg = out.mistake?.resolved ? "Mastered & cleared!" : `Moved to Box ${out.mistake?.box || 2}/4`;
+              toast(out.feedback || boxMsg, "ok");
               await refreshDashboard().catch(() => {});
             } else {
               dr.lastFeedback = out;
@@ -4949,18 +5150,45 @@
       };
     }
 
+    const fetchCoachExplain = async (itemId) => {
+      if (!state.lastExamReport?.examId) return;
+      const out = await api(`/api/exam/${encodeURIComponent(state.lastExamReport.examId)}/coach-explain`, {
+        itemId,
+        nepaliCoach: state.nepaliCoach
+      });
+      state.coachExplanations[`${state.lastExamReport.examId}:${itemId}:${state.nepaliCoach ? "ne" : "en"}`] = out;
+    };
+
     document.querySelectorAll("[data-coach-explain]").forEach((b) => {
       b.onclick = async () => {
         if (!state.lastExamReport?.examId) return;
         const itemId = b.dataset.coachExplain;
         await withBusy(b, "Explaining…", async () => {
           try {
-            const out = await api(`/api/exam/${encodeURIComponent(state.lastExamReport.examId)}/coach-explain`, { itemId });
-            state.coachExplanations[`${state.lastExamReport.examId}:${itemId}`] = out;
+            await fetchCoachExplain(itemId);
           } catch (err) {
             toast(`Couldn't get an explanation: ${err.message}`, "err");
           }
         });
+        renderProgress();
+      };
+    });
+
+    document.querySelectorAll("[data-toggle-nepali]").forEach((b) => {
+      b.onclick = async () => {
+        state.nepaliCoach = !state.nepaliCoach;
+        try { localStorage.setItem("syfour_pte_nepali_coach", state.nepaliCoach ? "1" : "0"); } catch {}
+        const itemId = b.dataset.toggleNepali;
+        const alreadyLoaded = Boolean(
+          state.coachExplanations[`${state.lastExamReport?.examId}:${itemId}:en`] ||
+          state.coachExplanations[`${state.lastExamReport?.examId}:${itemId}:ne`]
+        );
+        if (state.nepaliCoach && alreadyLoaded && itemId) {
+          await withBusy(b, "लोड हुँदैछ…", async () => {
+            try { await fetchCoachExplain(itemId); } catch {}
+          });
+        }
+        toast(state.nepaliCoach ? "नेपालीमा बुझ्नुहोस् enabled in AI Coach" : "Nepali Coach helper hidden", "info");
         renderProgress();
       };
     });
@@ -4971,15 +5199,32 @@
     document.querySelectorAll("[data-open-studio]").forEach((b) => {
       b.onclick = () => { goStudio(b.dataset.openStudio); };
     });
-    document.querySelectorAll("[data-resolve-mistake]").forEach((b) => {
-      b.onclick = () => withBusy(b, "Saving…", async () => {
+    const reviewMistake = (btn, mistakeId, passed) =>
+      withBusy(btn, "Saving…", async () => {
         try {
-          await api("/api/student/mistakes/resolve", { learnerId: LEARNER_ID, mistakeId: b.dataset.resolveMistake, resolved: true });
-          toast("Marked as fixed", "ok");
+          const out = await api(`/api/student/mistakes/${encodeURIComponent(mistakeId)}/review`, {
+            learnerId: LEARNER_ID,
+            passed
+          });
+          if (passed) {
+            toast(out.mistake?.resolved ? "Mastered Box 4 — cleared!" : `Scheduled for Box ${out.mistake?.box || 2}/4`, "ok");
+          } else {
+            toast("Reset to Box 1 — due for immediate review", "info");
+          }
           await refreshDashboard();
           renderProgress();
-        } catch (err) { toast(`Couldn't save: ${err.message}`, "err"); }
+        } catch (err) {
+          toast(`Couldn't update review schedule: ${err.message}`, "err");
+        }
       });
+    document.querySelectorAll("[data-srs-pass]").forEach((b) => {
+      b.onclick = () => reviewMistake(b, b.dataset.srsPass, true);
+    });
+    document.querySelectorAll("[data-srs-miss]").forEach((b) => {
+      b.onclick = () => reviewMistake(b, b.dataset.srsMiss, false);
+    });
+    document.querySelectorAll("[data-resolve-mistake]").forEach((b) => {
+      b.onclick = () => reviewMistake(b, b.dataset.resolveMistake, true);
     });
   }
 
@@ -5018,6 +5263,8 @@
       presetSel.value = activeTarget.id;
     }
     syncPinModalUi(d);
+    const nepaliChk = document.getElementById("profNepaliCoachToggle");
+    if (nepaliChk) nepaliChk.checked = Boolean(state.nepaliCoach);
     document.getElementById("profCurrentId").textContent = LEARNER_ID;
     document.getElementById("profSwitchInput").value = "";
     const swPinWrap = document.getElementById("profSwitchPinWrap");
@@ -5071,12 +5318,24 @@
     }
   });
 
+  const nepaliProfileChk = document.getElementById("profNepaliCoachToggle");
+  if (nepaliProfileChk) {
+    nepaliProfileChk.addEventListener("change", () => {
+      state.nepaliCoach = Boolean(nepaliProfileChk.checked);
+      try { localStorage.setItem("syfour_pte_nepali_coach", state.nepaliCoach ? "1" : "0"); } catch {}
+    });
+  }
+
   const saveProfileBtn = document.getElementById("btnSaveProfile");
   saveProfileBtn.addEventListener("click", () => withBusy(saveProfileBtn, "Saving…", async () => {
     const displayName = document.getElementById("profNameInput").value.trim();
     const examDate = document.getElementById("profDateInput").value.trim() || null;
     const targetPreset = document.getElementById("profPresetSelect").value;
     const statusEl = document.getElementById("profModalStatus");
+    if (nepaliProfileChk) {
+      state.nepaliCoach = Boolean(nepaliProfileChk.checked);
+      try { localStorage.setItem("syfour_pte_nepali_coach", state.nepaliCoach ? "1" : "0"); } catch {}
+    }
     try {
       await api("/api/student/profile", { learnerId: LEARNER_ID, displayName, examDate, targetPreset });
       await refreshDashboard();
@@ -5086,6 +5345,64 @@
       statusEl.textContent = `Couldn't save: ${err.message}`;
     }
   }));
+
+  const exportBtn = document.getElementById("btnExportProgress");
+  if (exportBtn) {
+    exportBtn.addEventListener("click", () => {
+      const d = state.dashboard;
+      if (!d) { toast("Dashboard still loading", "info"); return; }
+      const snapshot = {
+        schemaVersion: 1,
+        appVersion: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        learnerId: LEARNER_ID,
+        displayName: d.displayName,
+        targetBand: d.targetBand,
+        targetPreset: d.targetPreset,
+        examDate: d.examDate || null,
+        mistakes: d.mistakes || [],
+        history: d.history || []
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `syfour-pte-${LEARNER_ID}-backup.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.getElementById("profModalStatus").textContent = "Progress backup downloaded (.json).";
+      toast("Progress exported (.json)", "ok");
+    });
+  }
+
+  const importBtn = document.getElementById("btnImportProgress");
+  const importFileInp = document.getElementById("profImportFile");
+  if (importBtn && importFileInp) {
+    importBtn.addEventListener("click", () => {
+      importFileInp.value = "";
+      importFileInp.click();
+    });
+    importFileInp.addEventListener("change", async () => {
+      const file = importFileInp.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById("profModalStatus");
+      try {
+        const rawText = await file.text();
+        const parsed = JSON.parse(rawText);
+        if (!parsed || typeof parsed !== "object") throw new Error("Invalid JSON backup file.");
+        const out = await api("/api/student/import", { learnerId: LEARNER_ID, snapshot: parsed });
+        await refreshDashboard();
+        openProfileModal();
+        statusEl.textContent = `Imported ${out.importedMistakes} mistakes and ${out.importedHistory} mock runs.`;
+        toast("Progress imported cleanly", "ok");
+      } catch (err) {
+        statusEl.textContent = `Import failed: ${err.message}`;
+        toast(`Import failed: ${err.message}`, "err");
+      }
+    });
+  }
 
   const savePinBtn = document.getElementById("btnSavePin");
   if (savePinBtn) {
