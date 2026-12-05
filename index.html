@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Syfour Prep — PTE Academic (Post-Aug-2025)</title>
+  <meta name="theme-color" content="#F1F2F4" />
   <meta name="description" content="New Post-2025 PTE? Test If Your Template Will Get Flagged — Syfour Prep PTE Academic study studios, realistic full mocks, quick timed exams, and mistake bank." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,6 +12,8 @@
   <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div class="app-shell" id="appShell">
     <!-- Left Navigation Rail (Desktop) -->
     <aside class="sidebar" aria-label="Primary navigation">
@@ -77,25 +80,27 @@
           </div>
         </div>
         <div class="mobile-header-actions">
-          <span class="chip chip-blue" id="mobileScoreBadge">Est. 71/90</span>
-          <button type="button" class="btn btn-sm btn-secondary" id="btnMobileProfile">Profile</button>
+          <span class="chip chip-blue" id="mobileScoreBadge">Target 65+</span>
+          <button type="button" class="btn btn-secondary btn-icon mobile-profile-btn" id="btnMobileProfile" aria-label="Profile">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          </button>
         </div>
       </header>
 
-      <main class="content-wrap">
+      <main class="content-wrap" id="main" tabindex="-1">
         <!-- ==================== VIEW 1: HOME ==================== -->
         <section id="view-home" class="view-section">
           <div class="page-head home-head">
             <div>
               <h1 class="page-title" id="homeGreeting">Good morning</h1>
-              <p class="page-sub" id="homeVisaSub">Post-Aug-2025 PTE Academic · Per-skill minimum readiness</p>
+              <p class="page-sub" id="homeVisaSub">PTE Academic (2025 format) · Every skill must reach your target</p>
             </div>
             <div class="target-control">
-              <span class="target-control-label">Visa Target</span>
+              <span class="target-control-label">Your target</span>
               <div class="segmented" role="group" aria-label="Target visa score">
                 <button type="button" class="seg-btn" data-target-band="50" id="goal50">50+</button>
                 <button type="button" class="seg-btn active" data-target-band="65" id="goal65">65+ Skilled</button>
-                <button type="button" class="seg-btn" data-target-band="79" id="goal79">79+ PR</button>
+                <button type="button" class="seg-btn" data-target-band="79" id="goal79">79+ Max points</button>
               </div>
             </div>
           </div>
@@ -103,6 +108,8 @@
           <div id="homeMetaRow" class="meta-strip"></div>
 
           <div id="resumeExamBanner" class="resume-banner hidden"></div>
+
+          <div id="firstRunSlot"></div>
 
           <!-- Estimated Readiness Hero Card -->
           <div class="card readiness-hero-card">
@@ -116,17 +123,17 @@
 
             <div class="readiness-grid">
               <div class="readiness-score-box">
-                <div class="score-ring-wrap">
+                <div class="score-ring-wrap no-score">
                   <svg class="score-ring-svg" viewBox="0 0 132 132" aria-hidden="true">
                     <circle class="score-ring-track" cx="66" cy="66" r="56" />
                     <circle class="score-ring-arc" id="homeScoreRing" cx="66" cy="66" r="56" stroke-dasharray="351.86" stroke-dashoffset="92" />
                   </svg>
                   <div class="score-ring-center">
-                    <span class="score-big" id="homeOverallScore">71</span>
+                    <span class="score-big" id="homeOverallScore">—</span>
                     <span class="score-denom">/ 90</span>
                   </div>
                 </div>
-                <div class="score-caption" id="homeScoreCaption">Psychometric Scaled Score</div>
+                <div class="score-caption" id="homeScoreCaption">Estimated score</div>
               </div>
               <div class="skill-bars-wrap" id="homeSkillBars"></div>
             </div>
@@ -135,7 +142,7 @@
 
             <div class="floor-legend">
               <span id="homeVisaNote">Post-Aug-2025 Skilled / Graduate / Nursing visas require clearing 65+ in every skill independently.</span>
-              <button type="button" class="btn btn-sm btn-secondary" data-go-view="progress">Score Profile →</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-go-view="progress">See full score profile</button>
             </div>
           </div>
 
@@ -144,8 +151,8 @@
             <div class="card">
               <div class="card-head-row" style="margin-bottom:10px;">
                 <div>
-                  <h2 class="card-title">Today's 25-Min Study Plan</h2>
-                  <p class="card-sub">Adaptive sequence built from your current skill floor and mistake bank.</p>
+                  <h2 class="card-title">Today's plan · 25 min</h2>
+                  <p class="card-sub">Built from your weakest skill and recent mistakes.</p>
                 </div>
                 <span class="chip chip-neutral">3 steps</span>
               </div>
@@ -155,25 +162,25 @@
             <div class="stack">
               <div class="card cta-card-primary">
                 <div class="cta-card-top">
-                  <span class="chip chip-blue">Full Simulation</span>
-                  <span class="cta-meta-text">2h 15m · 65 scored + Intro</span>
+                  <span class="chip chip-blue">Start here</span>
+                  <span class="cta-meta-text">25 min · 18 items</span>
                 </div>
-                <h2 class="card-title">Realistic Full Mock Exam</h2>
-                <p class="card-sub">Complete 3-part test-center stamina with single-play audio locks and strict Post-2025 Human+AI template checks.</p>
+                <h2 class="card-title">Express Mock — 25 minutes</h2>
+                <p class="card-sub">All 3 parts in one short sitting. Gives you a real score in every skill.</p>
                 <div class="cta-card-action">
-                  <button type="button" class="btn btn-primary btn-full" id="btnHomeFullExam">Start Full Mock →</button>
+                  <button type="button" class="btn btn-primary btn-full" id="btnHomeQuickExam">Start Express Mock</button>
                 </div>
               </div>
 
               <div class="card cta-card-secondary">
                 <div class="cta-card-top">
-                  <span class="chip chip-neutral">Fast Benchmark</span>
-                  <span class="cta-meta-text">25 min · 18 items</span>
+                  <span class="chip chip-neutral">Full simulation</span>
+                  <span class="cta-meta-text">2h 15m · 65 scored + intro</span>
                 </div>
-                <h2 class="card-title">Quick Timed Exam — Express Mini-Mock</h2>
-                <p class="card-sub">All 3 exam parts compressed into one focused sitting with identical strictness and instant score report.</p>
+                <h2 class="card-title">Full Mock Exam — 2h 15m</h2>
+                <p class="card-sub">Exam-day stamina: every task type, audio plays once, strict timing.</p>
                 <div class="cta-card-action">
-                  <button type="button" class="btn btn-secondary btn-full" id="btnHomeQuickExam">Start Express Mock</button>
+                  <button type="button" class="btn btn-secondary btn-full" id="btnHomeFullExam">Start Full Mock</button>
                 </div>
               </div>
             </div>
@@ -190,25 +197,25 @@
           </div>
 
           <div class="studio-tabs" role="tablist" aria-label="Learning Studios">
-            <button type="button" class="studio-tab active" role="tab" aria-selected="true" data-studio="pronunciation">
+            <button type="button" class="studio-tab active" role="tab" aria-selected="true" id="tab-pronunciation" aria-controls="learnStudioContent" data-studio="pronunciation">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
-              <span>Pronunciation &amp; Speaking</span>
+              <span class="tab-long">Pronunciation &amp; Speaking</span><span class="tab-short">Speaking</span>
             </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio="frameworks">
+            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-frameworks" aria-controls="learnStudioContent" data-studio="frameworks">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
-              <span>Speaking Frameworks</span>
+              <span class="tab-long">Speaking Frameworks</span><span class="tab-short">Templates</span>
             </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio="listening-writing">
+            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-listening-writing" aria-controls="learnStudioContent" data-studio="listening-writing">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/></svg>
-              <span>Listening to Writing</span>
+              <span class="tab-long">Listening to Writing</span><span class="tab-short">Listening</span>
             </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio="reading-writing">
+            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-reading-writing" aria-controls="learnStudioContent" data-studio="reading-writing">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              <span>Reading &amp; Writing</span>
+              <span class="tab-long">Reading &amp; Writing</span><span class="tab-short">Reading</span>
             </button>
           </div>
 
-          <div id="learnStudioContent"></div>
+          <div id="learnStudioContent" role="tabpanel" aria-labelledby="tab-pronunciation"></div>
         </section>
 
         <!-- ==================== VIEW 3: EXAMS HUB ==================== -->
@@ -277,15 +284,15 @@
   </div>
 
   <!-- Student Profile, Exam Countdown & Cross-Device Sync Modal -->
-  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Student Profile &amp; Exam Date">
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 class="card-title" style="margin:0;">Student Profile &amp; Exam Goal</h2>
+          <h2 class="card-title" id="profileModalTitle" style="margin:0;">Student Profile &amp; Exam Goal</h2>
           <p class="card-sub">Personalize your countdown or switch to another study handle.</p>
         </div>
-        <button type="button" class="btn btn-sm btn-secondary icon-close-btn" id="btnCloseProfileModal" aria-label="Close profile modal">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseProfileModal" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
@@ -308,8 +315,8 @@
             </select>
           </div>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
-          <button type="button" class="btn btn-primary btn-sm" id="btnSaveProfile">Save Profile</button>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btnSaveProfile">Save Profile</button>
         </div>
 
         <hr class="modal-divider" />
@@ -317,11 +324,12 @@
         <div class="sync-panel">
           <label for="profSwitchInput" class="field-label">Switch / Sync Study Handle (across devices)</label>
           <div class="sync-id-row">Current ID: <code id="profCurrentId"></code></div>
-          <div style="display:flex;gap:8px;">
-            <input type="text" id="profSwitchInput" class="input-area input-compact" style="flex:1;" placeholder="e.g. aarav@syfour.app or srijana_2026" />
-            <button type="button" class="btn btn-secondary btn-sm" id="btnSwitchProfile">Switch</button>
+          <div class="sync-input-row">
+            <input type="text" id="profSwitchInput" class="input-area input-compact" placeholder="Enter study handle" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <button type="button" class="btn btn-secondary" id="btnSwitchProfile">Switch</button>
           </div>
-          <div id="profModalStatus" class="modal-status"></div>
+          <p class="field-warn">Anyone with this handle can open this profile — don't use your email.</p>
+          <div id="profModalStatus" class="modal-status" role="status" aria-live="polite"></div>
         </div>
       </div>
     </div>
