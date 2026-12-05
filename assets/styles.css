@@ -1143,6 +1143,7 @@ a { color: var(--blue); }
 }
 
 .select-pill {
+  min-width: 0;
   max-width: 100%;
   min-height: 36px;
   border: 1px solid var(--control-border);
@@ -1152,7 +1153,16 @@ a { color: var(--blue); }
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
+  text-overflow: ellipsis;
   transition: border-color 130ms ease;
+}
+.card > div,
+.card .field-inline {
+  min-width: 0;
+  max-width: 100%;
+}
+.card .select-pill {
+  max-width: 100%;
 }
 .select-pill:hover { border-color: #6f7889; }
 
@@ -4097,6 +4107,7 @@ body.exam-open { overflow: hidden; }
   .btn-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .reorder-btns .btn-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .word-chip, .opt, .seg-btn, .studio-tab, .drill-type-chip { min-height: 44px; }
+  .hiw-word { min-height: 38px; padding: 6px 8px; }
   .input-area, .select-pill, .blank-input { font-size: 16px; } /* prevent iOS focus zoom */
   .kbd-hint { display: none; }
 }
@@ -4115,10 +4126,13 @@ body.exam-open { overflow: hidden; }
 }
 
 @media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   body { background: #fff !important; }
+  .app-shell, .main-col { display: block !important; min-height: auto !important; }
   .sidebar, .mobile-header, .mobile-nav, .mobile-legal-footer, .no-print, .exam-fullscreen,
-  .toast, .skip-link, .scoring-overlay, .confirm-backdrop { display: none !important; }
+  .toast, .skip-link, .scoring-overlay, .confirm-backdrop, .modal-backdrop,
+  #view-progress .page-head { display: none !important; }
   .content-wrap { max-width: 100%; padding: 0; margin: 0; }
-  .card { box-shadow: none !important; break-inside: avoid; border-color: #d1d5db; }
-  .review-item-card { break-inside: avoid; }
+  .card { box-shadow: none !important; border-color: #d1d5db; break-inside: auto; }
+  .score-report-card, .review-item-card, .enabling-row { break-inside: avoid; }
 }

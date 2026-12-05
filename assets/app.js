@@ -2,6 +2,8 @@
 (function () {
   "use strict";
 
+  const APP_VERSION = "m8-fix1";
+
   let LEARNER_ID = (() => {
     try {
       const saved = localStorage.getItem("syfour_pte_learner_id");
@@ -164,15 +166,18 @@
    * Plays a stimulus clip. Order: $0 static WAV -> live TTS -> browser speech.
    * onStart(durationSec|null), onProgress(fraction 0..1, elapsedSec, durationSec), onEnd().
    */
-  async function playStimulusAudio({ itemId, text, accent = "en-AU", rate = 1.0, onEnd, onStart, onProgress }) {
+  async function playStimulusAudio({ itemId, text, accent = "en-AU", rate = 1.0, beepEnding = false, onLoading, onEnd, onStart, onProgress, onBlocked }) {
     stopAllPlayback();
     const myToken = playbackToken;
     let ended = false;
+    let fallbackTimer = null;
     const finish = () => {
       if (ended || myToken !== playbackToken) return;
       ended = true;
       if (activeProgressTimer) { clearInterval(activeProgressTimer); activeProgressTimer = null; }
+      if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
       activeAudioEl = null;
+      if (beepEnding) { try { playTestBeep(); } catch {} }
       if (onProgress) { try { onProgress(1, null, null); } catch {} }
       if (onEnd) onEnd();
     };
@@ -191,28 +196,45 @@
           try { onStart(Number.isFinite(el.duration) ? el.duration / rate : null); } catch {}
         }
       };
-      await el.play();
+      try {
+        await el.play();
+        if (onStart && myToken === playbackToken) {
+          try { onStart(Number.isFinite(el.duration) && el.duration > 0 ? el.duration / rate : null); } catch {}
+        }
+        return "played";
+      } catch (err) {
+        activeAudioEl = null;
+        if (err && (err.name === "NotAllowedError" || /notallowed|interact|autoplay/i.test(String(err.message || "")))) {
+          if (onBlocked && myToken === playbackToken) {
+            try { onBlocked(); } catch {}
+            return "blocked";
+          }
+        }
+        throw err;
+      }
     };
     // 1. Try pre-generated $0 static WAV first
     if (itemId) {
+      if (onLoading) { try { onLoading("Loading audio…"); } catch {} }
       try {
         const audioUrl = `${AUDIO_BASE}/${encodeURIComponent(itemId)}.wav`;
         const probe = await fetch(audioUrl, { method: "HEAD" });
         if (myToken !== playbackToken) return;
         if (probe.ok) {
-          await playEl(new Audio(audioUrl));
-          return;
+          const outcome = await playEl(new Audio(audioUrl));
+          if (outcome === "played" || outcome === "blocked") return;
         }
       } catch {}
     }
     // 2. Try server live TTS when enabled
     if (state.config?.ttsEnabled && text) {
+      if (onLoading) { try { onLoading("Generating audio…"); } catch {} }
       try {
         const res = await api("/api/tts", { learnerId: LEARNER_ID, text });
         if (myToken !== playbackToken) return;
         if (res.audioBase64) {
-          await playEl(new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.audioBase64}`));
-          return;
+          const outcome = await playEl(new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.audioBase64}`));
+          if (outcome === "played" || outcome === "blocked") return;
         }
       } catch {}
     }
@@ -225,8 +247,7 @@
         u.onend = finish;
         u.onerror = finish;
         window.speechSynthesis.speak(u);
-        // Estimated progress + safety timeout (headless browsers may never fire onend)
-        const estMs = Math.max(1800, Math.min(30000, text.split(/\s+/).length * 420 / Math.max(0.5, rate)));
+        const estMs = Math.max(2000, Math.min(35000, text.split(/\s+/).length * 460 / Math.max(0.5, rate)));
         const startedAt = Date.now();
         if (onStart) { try { onStart(estMs / 1000); } catch {} }
         activeProgressTimer = setInterval(() => {
@@ -234,7 +255,16 @@
           const el = Date.now() - startedAt;
           if (onProgress) { try { onProgress(Math.min(0.98, el / estMs), el / 1000, estMs / 1000); } catch {} }
         }, 200);
-        setTimeout(finish, estMs + 600);
+        const pollSpeechEnd = () => {
+          if (ended || myToken !== playbackToken) return;
+          const elapsed = Date.now() - startedAt;
+          if (window.speechSynthesis && window.speechSynthesis.speaking && elapsed < estMs + 15000) {
+            fallbackTimer = setTimeout(pollSpeechEnd, 500);
+            return;
+          }
+          finish();
+        };
+        fallbackTimer = setTimeout(pollSpeechEnd, estMs + 900);
         return;
       } catch {}
     }
@@ -436,30 +466,46 @@
     if (time !== undefined) { const t = document.getElementById(`${id}Time`); if (t) t.textContent = time; }
   }
 
-  /** Practice-mode wiring: toggles play/stop with progress. */
+  /** Practice-mode wiring: toggles play/stop with explicit loading/generating spinner and progress. */
   function wirePracticePlayer(id, getOpts) {
     const btn = document.getElementById(id);
     if (!btn) return;
+    const baseLabel = (document.getElementById(`${id}Label`)?.textContent || "Play audio").trim();
     btn.onclick = () => {
       const wrap = document.getElementById(`${id}Wrap`);
       if (wrap && (wrap.dataset.state === "playing" || wrap.dataset.state === "loading")) {
         stopAllPlayback();
-        setAudioPlayer(id, "ready", { frac: 0, time: "" });
+        setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" });
         return;
       }
       const o = getOpts();
-      setAudioPlayer(id, "loading", { frac: 0 });
+      setAudioPlayer(id, "loading", { label: "Loading audio…", frac: 0, time: "" });
       playStimulusAudio({
         ...o,
-        onStart: (dur) => setAudioPlayer(id, "playing", { time: dur ? fmtClock(dur) : "" }),
+        onLoading: (msg) => setAudioPlayer(id, "loading", { label: msg || "Generating audio…", frac: 0, time: "" }),
+        onStart: (dur) => setAudioPlayer(id, "playing", { label: "Playing…", time: dur ? fmtClock(dur) : "" }),
         onProgress: (f, el, dur) => {
           const w = document.getElementById(`${id}Wrap`);
-          if (w && w.dataset.state === "loading") setAudioPlayer(id, "playing");
+          if (w && w.dataset.state === "loading") setAudioPlayer(id, "playing", { label: "Playing…" });
           setAudioPlayer(id, w ? w.dataset.state : "playing", { frac: f, time: dur && el != null ? `${fmtClock(el)} / ${fmtClock(dur)}` : undefined });
         },
-        onEnd: () => { setAudioPlayer(id, "ready", { frac: 0, time: "" }); if (o.onEnd) o.onEnd(); }
+        onBlocked: () => {
+          setAudioPlayer(id, "ready", { label: "Tap to play audio", frac: 0, time: "" });
+          toast("Tap play to start the audio", "info");
+        },
+        onEnd: () => { setAudioPlayer(id, "ready", { label: baseLabel, frac: 0, time: "" }); if (o.onEnd) o.onEnd(); }
       });
     };
+  }
+
+  /** Pick a MediaRecorder MIME type supported by the current browser (handles iOS Safari audio/mp4). */
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    for (const mime of candidates) {
+      try { if (MediaRecorder.isTypeSupported(mime)) return mime; } catch {}
+    }
+    return "";
   }
 
   let toastTimer = null;
@@ -662,6 +708,16 @@
       api(`/api/student/dashboard?learnerId=${encodeURIComponent(LEARNER_ID)}`),
       api("/api/config")
     ]);
+    if (cfg && cfg.appVersion && cfg.appVersion !== APP_VERSION) {
+      try {
+        const key = `syfour_pte_reloaded_${cfg.appVersion}`;
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, "1");
+          location.reload();
+          return;
+        }
+      } catch {}
+    }
     state.dashboard = dash;
     state.config = cfg;
 
@@ -1237,7 +1293,8 @@
       b.onclick = () => { state.raSpeed = Number(b.dataset.raSpeed); stopAllPlayback(); renderLearn(); };
     });
     document.getElementById("btnRaGuides").onclick = () => { state.raGuides = !state.raGuides; renderLearn(); };
-    wirePracticePlayer("btnRaPlay", () => ({ text: lesson.plainText, accent: state.raAccent, rate: state.raSpeed }));
+    const RA_STATIC_WAV = { "ra-l1": "item-ra-2", "ra-l2": "item-ra-3", "ra-l3": "item-ra-4" };
+    wirePracticePlayer("btnRaPlay", () => ({ itemId: RA_STATIC_WAV[lesson.id], text: lesson.plainText, accent: state.raAccent, rate: state.raSpeed }));
     wirePracticePlayer("btnLadderPlay", () => ({ text: ladder.sentence, accent: state.raAccent, rate: state.raSpeed }));
     document.querySelectorAll("[data-ladder]").forEach((b) => {
       b.onclick = () => { state.ladderLen = Number(b.dataset.ladder); state.ladderInput = ""; state.ladderResult = null; state.ladderReveal = false; cancelStudioRecording(); stopAllPlayback(); renderLearn(); };
@@ -1363,15 +1420,22 @@
     }
     micBlocked = false;
     const chunks = [];
-    const recorder = new MediaRecorder(stream);
+    const prefMime = pickRecorderMime();
+    const recorder = prefMime ? new MediaRecorder(stream, { mimeType: prefMime }) : new MediaRecorder(stream);
+    let actualMime = prefMime || recorder.mimeType || "audio/webm";
     const r = { id, recorder, stream, chunks, maxSec, startMs: Date.now(), processingLabel, cancelled: false, meter: null, tick: null };
     studioRec = r;
-    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        chunks.push(ev.data);
+        if (ev.data.type) actualMime = ev.data.type;
+      }
+    };
     recorder.onstop = async () => {
       try { stream.getTracks().forEach((t) => t.stop()); } catch {}
       if (r.cancelled) return;
       if (studioRec === r) studioRec = null;
-      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const blob = new Blob(chunks, { type: actualMime || recorder.mimeType || "audio/webm" });
       const dur = Math.max(1, Math.round((Date.now() - r.startMs) / 1000));
       if (blob.size < 800 || dur < 1) {
         setRecorder(id, "idle", { label: "We didn't catch that — tap to try again", hint: "Speak a little closer to the mic." });
@@ -1592,8 +1656,21 @@
     };
     document.getElementById("btnFwBad").onclick = () => { state.fwMode = "bad"; renderLearn(); };
     document.getElementById("btnFwGood").onclick = () => { state.fwMode = "good"; renderLearn(); };
-    document.getElementById("btnSgdAudio").onclick = () => {
-      playStimulusAudio({ text: sgd.speakers.map((s) => `${s.name} says: ${s.line}`).join(" "), accent: "en-AU", rate: 1.0 });
+    const sgdAudioBtn = document.getElementById("btnSgdAudio");
+    sgdAudioBtn.onclick = () => {
+      if (sgdAudioBtn.dataset.playing === "1") { stopAllPlayback(); sgdAudioBtn.dataset.playing = ""; sgdAudioBtn.innerHTML = `${icon("play")}Play discussion`; return; }
+      sgdAudioBtn.dataset.playing = "1";
+      sgdAudioBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Generating audio…';
+      const SGD_STATIC_WAV = { "sgd-lab-1": "item-sgd-2" };
+      playStimulusAudio({
+        itemId: SGD_STATIC_WAV[sgd.id],
+        text: sgd.speakers.map((s) => `${s.name} says: ${s.line}`).join(" "),
+        accent: "en-AU",
+        rate: 1.0,
+        onLoading: (msg) => { if (sgdAudioBtn.dataset.playing === "1") sgdAudioBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span>${esc(msg || "Generating audio…")}`; },
+        onStart: () => { if (sgdAudioBtn.dataset.playing === "1") sgdAudioBtn.innerHTML = `${icon("stop")}Stop`; },
+        onEnd: () => { sgdAudioBtn.dataset.playing = ""; sgdAudioBtn.innerHTML = `${icon("play")}Play discussion`; }
+      });
     };
     document.getElementById("btnSgdFill").onclick = () => {
       sgd.speakers.forEach((sp, i) => {
@@ -1617,25 +1694,31 @@
       state.fwTryText = state.fwTryKind === "sgd" ? sgd.modelSummary : rts.naturalOpener;
       renderLearn();
     };
-    document.getElementById("btnFwScan").onclick = async () => {
+    const fwScanBtn = document.getElementById("btnFwScan");
+    fwScanBtn.onclick = () => {
       const text = (state.fwTryText || "").trim() || (state.fwTryKind === "sgd" ? sgd.modelSummary : rts.naturalOpener);
       state.fwTryText = text;
-      state.fwTryResult = await api("/api/learn/framework-check", {
-        learnerId: LEARNER_ID,
-        kind: state.fwTryKind,
-        sgdLessonId: sgd.id,
-        rtsRegIdx: state.rtsRegIdx,
-        transcript: text
+      return withBusy(fwScanBtn, "Scanning…", async () => {
+        try {
+          state.fwTryResult = await api("/api/learn/framework-check", {
+            learnerId: LEARNER_ID,
+            kind: state.fwTryKind,
+            sgdLessonId: sgd.id,
+            rtsRegIdx: state.rtsRegIdx,
+            transcript: text
+          });
+          await refreshDashboard();
+          renderLearn();
+        } catch (err) {
+          toast(`Couldn't scan response: ${err.message}`, "err");
+        }
       });
-      await refreshDashboard();
-      renderLearn();
     };
   }
 
   function renderStudioListeningWriting(container, cat) {
     const drill = cat.wfdDrills[state.wfdDrillIdx] || cat.wfdDrills[0];
     const sst = cat.sstCompression[state.sstLessonIdx] || cat.sstCompression[0];
-    const waveHeights = [7, 15, 22, 11, 25, 17, 10, 23, 15, 20, 11, 24, 18, 12, 19, 13];
 
     let diffHtml = `<div style="font-size:12px;color:var(--muted);">Listen to the sentence, type exactly what you hear, and click Check Sequence &amp; Spelling.</div>`;
     if (state.wfdLastResult && state.wfdLastResult.drill.id === drill.id) {
@@ -1672,7 +1755,7 @@
       <div class="grid-2">
         <!-- Left: Write from Dictation Multi-Accent Trainer -->
         <div class="card">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;min-width:0;">
             <h2 class="card-title">Write from Dictation · Multi-Accent Trainer</h2>
             <select class="select-pill" id="wfdDrillSel">
               ${cat.wfdDrills.map((d, i) => `<option value="${i}" ${i === state.wfdDrillIdx ? "selected" : ""}>Drill ${i + 1}: ${esc(d.title)}</option>`).join("")}
@@ -1694,7 +1777,7 @@
             ${audioPlayerHtml({ id: "btnWfdPlay", label: "Play the sentence" })}
           </div>
 
-          <textarea id="wfdStudioTextarea" class="input-area" rows="3" placeholder="Type the exact sentence you hear…" aria-label="Your dictation">${esc(state.wfdDraft !== null ? state.wfdDraft : "")}</textarea>
+          <textarea id="wfdStudioTextarea" class="input-area" rows="3" spellcheck="false" autocomplete="off" placeholder="Type the exact sentence you hear…" aria-label="Your dictation">${esc(state.wfdDraft !== null ? state.wfdDraft : "")}</textarea>
 
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 16px;">
             <div style="display:flex;gap:8px;">
@@ -1709,10 +1792,10 @@
 
         <!-- Right: Summarize Spoken Text 50-70w Compression -->
         <div class="card">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;min-width:0;">
             <h2 class="card-title" style="margin:0;">Summarize Spoken Text · 50–70w Compression</h2>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <select class="select-pill" id="sstLessonSel" aria-label="Choose SST lecture">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%;width:100%;">
+              <select class="select-pill" id="sstLessonSel" aria-label="Choose SST lecture" style="flex:1 1 200px;max-width:100%;">
                 ${cat.sstCompression.map((l, i) => `<option value="${i}" ${i === state.sstLessonIdx ? "selected" : ""}>Lecture ${i + 1}: ${esc(l.title)}</option>`).join("")}
               </select>
               <button type="button" class="btn btn-sm btn-secondary" id="btnSstAudio">${icon("play")}Play lecture</button>
@@ -1724,7 +1807,7 @@
             <button type="button" class="seg-btn ${state.sstStep === 3 ? "active" : ""}" data-sst-step="3">3. 58-Word Safe</button>
           </div>
 
-          <textarea id="sstStudioTextarea" class="input-area" rows="5" style="font-size:14px;">${esc(state.sstText)}</textarea>
+          <textarea id="sstStudioTextarea" class="input-area" rows="5" spellcheck="false" style="font-size:14px;">${esc(state.sstText)}</textarea>
 
           <div style="margin-top:14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;">
@@ -1785,7 +1868,8 @@
     document.querySelectorAll("[data-wfd-speed]").forEach((b) => {
       b.onclick = () => { state.wfdSpeed = Number(b.dataset.wfdSpeed); renderLearn(); };
     });
-    wirePracticePlayer("btnWfdPlay", () => ({ text: drill.sentence, accent: state.wfdAccent, rate: state.wfdSpeed }));
+    const WFD_STATIC_WAV = { "wfd-d1": "item-wfd-1", "wfd-d2": "item-wfd-2", "wfd-d3": "item-wfd-3", "wfd-d4": "item-wfd-4" };
+    wirePracticePlayer("btnWfdPlay", () => ({ itemId: WFD_STATIC_WAV[drill.id], text: drill.sentence, accent: state.wfdAccent, rate: state.wfdSpeed }));
     document.getElementById("wfdStudioTextarea").oninput = (e) => { state.wfdDraft = e.target.value; };
     document.getElementById("btnWfdClear").onclick = () => { state.wfdDraft = ""; state.wfdLastResult = null; renderLearn(); };
     document.getElementById("btnWfdSample").onclick = () => { state.wfdDraft = drill.sampleStudentAttempt; renderLearn(); };
@@ -1806,13 +1890,27 @@
     sstAudioBtn.onclick = () => {
       if (sstAudioBtn.dataset.playing === "1") { stopAllPlayback(); sstAudioBtn.dataset.playing = ""; sstAudioBtn.innerHTML = `${icon("play")}Play lecture`; return; }
       sstAudioBtn.dataset.playing = "1";
-      sstAudioBtn.innerHTML = `${icon("stop")}Stop`;
-      playStimulusAudio({ text: sst.audioScript, accent: state.wfdAccent, rate: 1.0, onEnd: () => { sstAudioBtn.dataset.playing = ""; sstAudioBtn.innerHTML = `${icon("play")}Play lecture`; } });
+      sstAudioBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Generating audio…';
+      const SST_STATIC_WAV = { "sst-l1": "item-sst-2" };
+      playStimulusAudio({
+        itemId: SST_STATIC_WAV[sst.id],
+        text: sst.audioScript,
+        accent: state.wfdAccent,
+        rate: 1.0,
+        onLoading: (msg) => { if (sstAudioBtn.dataset.playing === "1") sstAudioBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span>${esc(msg || "Generating audio…")}`; },
+        onStart: () => { if (sstAudioBtn.dataset.playing === "1") sstAudioBtn.innerHTML = `${icon("stop")}Stop`; },
+        onEnd: () => { sstAudioBtn.dataset.playing = ""; sstAudioBtn.innerHTML = `${icon("play")}Play lecture`; }
+      });
     };
-    document.getElementById("btnSstCheckPoints").onclick = async () => {
-      state.sstLabResult = await api("/api/learn/sst-check", { text: state.sstText, lessonId: sst.id });
-      renderLearn();
-    };
+    const sstCheckBtn = document.getElementById("btnSstCheckPoints");
+    sstCheckBtn.onclick = () => withBusy(sstCheckBtn, "Checking…", async () => {
+      try {
+        state.sstLabResult = await api("/api/learn/sst-check", { text: state.sstText, lessonId: sst.id });
+        renderLearn();
+      } catch (err) {
+        toast(`Couldn't check summary: ${err.message}`, "err");
+      }
+    });
     document.querySelectorAll("[data-sst-step]").forEach((b) => {
       b.onclick = () => {
         state.sstStep = Number(b.dataset.sstStep);
@@ -1837,14 +1935,15 @@
     const rop = cat.reorderCohesion[state.ropLessonIdx] || cat.reorderCohesion[0];
     const swt = cat.swtBuilders[state.swtLessonIdx] || cat.swtBuilders[0];
     const activeBlank = fib.blanks[state.fibSelectedBlank] || fib.blanks[0];
+    const activeChosen = state.fibAnswers[`${fib.id}:${activeBlank.index}`] || "";
 
     const passageHtml = esc(fib.template).replace(/___(\d+)___/g, (_m, idxStr) => {
       const idx = Number(idxStr);
       const b = fib.blanks[idx];
-      const chosen = state.fibAnswers[`${fib.id}:${idx}`] || b.correct;
+      const chosen = state.fibAnswers[`${fib.id}:${idx}`] || "";
       const activeCls = idx === state.fibSelectedBlank ? "chip-active" : "";
-      const colorCls = chosen === b.correct ? "chip-ok" : "chip-err";
-      return `<button type="button" class="chip ${colorCls} ${activeCls}" data-fib-blank="${idx}" style="margin:0 4px;">${idx + 1}. ${esc(chosen)} ▾</button>`;
+      const colorCls = !chosen ? "chip-blue" : chosen === b.correct ? "chip-ok" : "chip-err";
+      return `<button type="button" class="chip ${colorCls} ${activeCls}" data-fib-blank="${idx}" style="margin:0 4px;">${idx + 1}. ${chosen ? esc(chosen) : "Choose…"} ▾</button>`;
     });
 
     container.innerHTML = `
@@ -1853,7 +1952,7 @@
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
             <div>
               <h2 class="card-title">Reading &amp; Writing FIB · Collocation Explorer</h2>
-              <p class="card-sub">Click any blank to test options and inspect why the right collocation works and distractors fail.</p>
+              <p class="card-sub">Tap a blank and choose the word that fits best, then inspect why the collocation works.</p>
             </div>
             <select class="select-pill" id="fibLessonSel">
               ${cat.fibCollocations.map((f, i) => `<option value="${i}" ${i === state.fibLessonIdx ? "selected" : ""}>${esc(f.title)}</option>`).join("")}
@@ -1866,18 +1965,22 @@
 
           <div class="coach-callout stack-sm">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-              <strong>Blank #${activeBlank.index + 1} · Test Options:</strong>
+              <strong>Blank #${activeBlank.index + 1} · Pick the best word:</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${activeBlank.options
+                ${seededShuffle(activeBlank.options, `${fib.id}:${activeBlank.index}`)
                   .map((opt) => {
-                    const sel = (state.fibAnswers[`${fib.id}:${activeBlank.index}`] || activeBlank.correct) === opt;
+                    const sel = activeChosen === opt;
                     return `<button type="button" class="btn btn-sm ${sel ? "btn-primary" : "btn-secondary"}" data-fib-pick="${esc(opt)}">${esc(opt)}</button>`;
                   })
                   .join("")}
               </div>
             </div>
-            <div><strong style="color:var(--emerald);">Why "${esc(activeBlank.correct)}" fits:</strong> ${esc(activeBlank.whyRight)}</div>
-            <div style="color:var(--muted);"><strong style="color:var(--red);">Why distractors fail:</strong> ${esc(activeBlank.whyDistractorsFail)}</div>
+            ${
+              activeChosen
+                ? `<div><strong style="color:var(--emerald);">${activeChosen === activeBlank.correct ? "✓ Correct — " : ""}Why "${esc(activeBlank.correct)}" fits:</strong> ${esc(activeBlank.whyRight)}</div>
+                   <div style="color:var(--muted);"><strong style="color:var(--red);">Why distractors fail:</strong> ${esc(activeBlank.whyDistractorsFail)}</div>`
+                : `<div style="color:var(--muted);">Choose an option above to check your answer and see the collocation explanation.</div>`
+            }
           </div>
         </div>
 
@@ -1886,9 +1989,9 @@
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
               <div>
                 <h3 class="card-title">${esc(rop.title)}</h3>
-                <p class="card-sub">Scored by correct adjacent pairs (A→B). Follow pronoun &amp; cause links.</p>
+                <p class="card-sub">Scored by correct adjacent pairs. Follow pronoun &amp; cause links.</p>
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:100%;">
                 <select class="select-pill" id="ropLessonSel" aria-label="Choose Reorder chain">
                   ${cat.reorderCohesion.map((l, i) => `<option value="${i}" ${i === state.ropLessonIdx ? "selected" : ""}>Chain ${i + 1}: ${esc(l.title.split("·")[0].trim())}</option>`).join("")}
                 </select>
@@ -1904,9 +2007,9 @@
               <div class="stack-sm">
                 ${rop.orderedBoxes
                   .map(
-                    (box) => `
+                    (box, idx) => `
                   <div class="coach-callout">
-                    <div style="font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;">${esc(box.id)} · ${esc(box.role)}</div>
+                    <div style="font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;">Step ${idx + 1} · ${esc(box.role)}</div>
                     <div style="margin-top:4px;">${esc(box.text)}</div>
                   </div>
                   ${box.linkToNext ? `<div style="text-align:center;font-size:12px;font-weight:600;color:var(--emerald);">↓ ${esc(box.linkToNext)}</div>` : ""}
@@ -1927,15 +2030,15 @@
                         const pair = checks[idx];
                         return `
                         <div class="reorder-card">
-                          <div style="font-size:13px;"><strong>${esc(pid)}.</strong> ${esc(box?.text || "")}</div>
+                          <div style="font-size:13px;"><span class="reorder-pos" style="display:inline-flex;margin-right:8px;" aria-hidden="true">${idx + 1}</span>${esc(box?.text || "")}</div>
                           <div style="display:flex;gap:4px;flex-shrink:0;">
-                            <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-up="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
-                            <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-down="${idx}" ${idx === order.length - 1 ? "disabled" : ""}>↓</button>
+                            <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-up="${idx}" aria-label="Move paragraph ${idx + 1} up" ${idx === 0 ? "disabled" : ""}>↑</button>
+                            <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-down="${idx}" aria-label="Move paragraph ${idx + 1} down" ${idx === order.length - 1 ? "disabled" : ""}>↓</button>
                           </div>
                         </div>
                         ${
                           pair
-                            ? `<div style="text-align:center;"><span class="pair-badge ${pair.correct ? "ok" : "bad"}">${pair.correct ? "✓ +1" : "✕ 0"} ${esc(pair.from)} → ${esc(pair.to)}: ${esc(pair.explanation)}</span></div>`
+                            ? `<div style="text-align:center;"><span class="pair-badge ${pair.correct ? "ok" : "bad"}">${pair.correct ? "✓ +1" : "✕ 0"} Link ${idx + 1} → ${idx + 2}: ${esc(pair.explanation)}</span></div>`
                             : ""
                         }
                       `;
@@ -1943,7 +2046,7 @@
                       .join("")}
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
                       <span style="font-size:12px;font-weight:700;color:var(--ink);">
-                        ${state.ropCheckResult ? `Adjacent Pairs Score: ${state.ropCheckResult.result.score} / ${state.ropCheckResult.result.maxScore}` : "Arrange boxes A–D in logical cohesion order."}
+                        ${state.ropCheckResult ? `Adjacent Pairs Score: ${state.ropCheckResult.result.score} / ${state.ropCheckResult.result.maxScore}` : "Arrange the paragraphs in logical order."}
                       </span>
                       <button type="button" class="btn btn-primary btn-sm" id="btnRopCheck">Check Adjacent Pairs</button>
                     </div>
@@ -1959,7 +2062,7 @@
                 <h3 class="card-title">SWT Single-Sentence Gate</h3>
                 <p class="card-sub">Strictly 1 sentence · 5–75 words · Ending full stop</p>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%;">
                 <select class="select-pill" id="swtLessonSel" aria-label="Choose SWT passage">
                   ${cat.swtBuilders.map((l, i) => `<option value="${i}" ${i === state.swtLessonIdx ? "selected" : ""}>Passage ${i + 1}: ${esc(l.title)}</option>`).join("")}
                 </select>
@@ -1967,7 +2070,7 @@
               </div>
             </div>
             <p style="font-size:13px;color:var(--muted);background:var(--fill);padding:10px 12px;border-radius:10px;margin:0 0 12px;">${esc(swt.passage)}</p>
-            <textarea id="swtStudioTextarea" class="input-area" rows="4" style="font-size:14px;">${esc(state.swtText)}</textarea>
+            <textarea id="swtStudioTextarea" class="input-area" rows="4" spellcheck="false" style="font-size:14px;">${esc(state.swtText)}</textarea>
             <div id="swtGateMsg" style="font-size:12px;margin-top:10px;color:var(--muted);"></div>
           </div>
         </div>
@@ -2022,29 +2125,41 @@
     });
     const ropCheckBtn = document.getElementById("btnRopCheck");
     if (ropCheckBtn) {
-      ropCheckBtn.onclick = async () => {
-        state.ropCheckResult = await api("/api/learn/reorder-check", {
-          lessonId: rop.id,
-          order: state.ropOrder || ["C", "A", "D", "B"]
-        });
-        renderLearn();
-      };
+      ropCheckBtn.onclick = () => withBusy(ropCheckBtn, "Checking…", async () => {
+        try {
+          state.ropCheckResult = await api("/api/learn/reorder-check", {
+            lessonId: rop.id,
+            order: state.ropOrder || ["C", "A", "D", "B"]
+          });
+          renderLearn();
+        } catch (err) {
+          toast(`Couldn't check order: ${err.message}`, "err");
+        }
+      });
     }
 
     const swtArea = document.getElementById("swtStudioTextarea");
+    let swtDebounce = null;
     const runSwtCheck = async () => {
-      state.swtText = swtArea.value;
-      const { formGate } = await api("/api/learn/swt-check", { text: state.swtText });
-      const pill = document.getElementById("swtGatePill");
-      const msg = document.getElementById("swtGateMsg");
-      if (!pill || !msg) return;
-      pill.textContent = formGate.passed ? "PASS · 1/1 Form" : "ZERO-OUT RISK";
-      pill.className = `chip ${formGate.passed ? "chip-ok" : "chip-err"}`;
-      msg.textContent = formGate.passed
-        ? `${formGate.wordCount} words · 1 sentence — passes strict PTE Academic SWT form gate.`
-        : formGate.reasons.join(" ");
+      const currentText = swtArea.value;
+      state.swtText = currentText;
+      try {
+        const { formGate } = await api("/api/learn/swt-check", { text: currentText });
+        const pill = document.getElementById("swtGatePill");
+        const msg = document.getElementById("swtGateMsg");
+        if (!pill || !msg) return;
+        pill.textContent = formGate.passed ? "PASS · 1/1 Form" : "ZERO-OUT RISK";
+        pill.className = `chip ${formGate.passed ? "chip-ok" : "chip-err"}`;
+        msg.textContent = formGate.passed
+          ? `${formGate.wordCount} words · 1 sentence — passes strict PTE Academic SWT form gate.`
+          : formGate.reasons.join(" ");
+      } catch {}
     };
-    swtArea.oninput = runSwtCheck;
+    swtArea.oninput = () => {
+      state.swtText = swtArea.value;
+      clearTimeout(swtDebounce);
+      swtDebounce = setTimeout(runSwtCheck, 350);
+    };
     runSwtCheck();
   }
 
@@ -2292,13 +2407,14 @@
 
   async function resumeExamById(examId) {
     try {
-      const st = await api(`/api/exam/${encodeURIComponent(examId)}/state`);
+      const st = await api(`/api/exam/${encodeURIComponent(examId)}/state?learnerId=${encodeURIComponent(LEARNER_ID)}`);
       openExamOverlay({
         examId: st.examId,
         blueprint: st.blueprint,
         currentIndex: st.currentIndex || 0,
         playedAudioIds: st.playedAudioIds || [],
         evaluations: st.evaluations || {},
+        rawResponses: st.rawResponses || {},
         readingRemainingSec: st.readingRemainingSec,
         listeningRemainingSec: st.listeningRemainingSec,
         skipCheck: true
@@ -2319,7 +2435,7 @@
     state.examIdx = Math.min(init.currentIndex, Math.max(0, init.blueprint.items.length - 1));
     state.examPlayed = new Set(init.playedAudioIds);
     state.examSubmitted = new Set(Object.keys(init.evaluations));
-    state.examAnswers = {};
+    state.examAnswers = init.rawResponses ? { ...init.rawResponses } : {};
     state.readingLeft = init.readingRemainingSec;
     state.listeningLeft = init.listeningRemainingSec;
     state.examPhase = init.skipCheck ? "running" : "check";
@@ -2994,7 +3110,13 @@
     if (state.examPlayed.has(item.id) || state.speakingStage === "audio") return;
     const myIdx = state.examIdx;
     const text = spec.modality === "speaking" ? speakingAudioText(item) : item.audioScript;
-    state.examPlayed.add(item.id);
+    let markedPlayed = false;
+    const markPlayed = () => {
+      if (markedPlayed) return;
+      markedPlayed = true;
+      state.examPlayed.add(item.id);
+      api(`/api/exam/${encodeURIComponent(state.exam.id)}/audio-played`, { learnerId: LEARNER_ID, itemId: item.id }).catch(() => {});
+    };
     if (spec.modality === "speaking") {
       state.speakingStage = "audio";
       setPhase("Listen", "phase-listen", null);
@@ -3003,16 +3125,39 @@
       state.speakingStage = "audio";
     }
     setAudioPlayer("btnPlayExamAudio", "loading", { label: "Loading audio…" });
-    api(`/api/exam/${encodeURIComponent(state.exam.id)}/audio-played`, { itemId: item.id }).catch(() => {});
     playStimulusAudio({
       itemId: item.id,
       text,
       accent: "en-AU",
       rate: 1.0,
-      onStart: (dur) => setAudioPlayer("btnPlayExamAudio", "playing", { label: "Playing…", time: dur ? fmtClock(dur) : "" }),
-      onProgress: (f, el, dur) => setAudioPlayer("btnPlayExamAudio", "playing", { frac: f, time: dur && el != null ? `${fmtClock(el)} / ${fmtClock(dur)}` : undefined }),
+      beepEnding: !!item.audioBeepEnding,
+      onLoading: (msg) => {
+        if (!state.exam || state.examIdx !== myIdx) return;
+        setAudioPlayer("btnPlayExamAudio", "loading", { label: msg || "Generating audio…" });
+      },
+      onStart: (dur) => {
+        if (!state.exam || state.examIdx !== myIdx) return;
+        markPlayed();
+        setAudioPlayer("btnPlayExamAudio", "playing", { label: "Playing…", time: dur ? fmtClock(dur) : "" });
+      },
+      onProgress: (f, el, dur) => {
+        if (!state.exam || state.examIdx !== myIdx) return;
+        setAudioPlayer("btnPlayExamAudio", "playing", { frac: f, time: dur && el != null ? `${fmtClock(el)} / ${fmtClock(dur)}` : undefined });
+      },
+      onBlocked: () => {
+        if (!state.exam || state.examIdx !== myIdx) return;
+        // Mobile Safari/Chrome blocked autoplay without gesture: leave unlocked and let learner tap Play
+        state.speakingStage = "audio_blocked";
+        setAudioPlayer("btnPlayExamAudio", "ready", { label: "Tap to play audio", frac: 0, time: "" });
+        if (spec.modality === "speaking") {
+          setPhase("Tap Play", "phase-listen", null);
+          setRecorder("btnExamRecToggle", "idle", { label: "Tap Play above to hear the prompt", hint: "Recording starts after the audio finishes" });
+        }
+        toast("Tap Play to hear the prompt audio", "info");
+      },
       onEnd: () => {
         if (!state.exam || state.examIdx !== myIdx) return;
+        markPlayed();
         setAudioPlayer("btnPlayExamAudio", "locked", { label: "Audio finished", frac: 1, time: "" });
         if (spec.modality === "speaking") beginPrepOrRecord(entry);
         else state.speakingStage = "idle";
@@ -3042,8 +3187,8 @@
     if (st === "recording") { stopExamMicRecording("Stopped"); return; }
     if (st === "prep") { startExamMicRecording(entry); return; }
     if (st === "typed" || micBlocked) { micBlocked = false; startExamMicRecording(entry); return; }
-    if (st === "audio_wait" || st === "audio") {
-      setRecorder("btnExamRecToggle", "idle", { hint: "Recording starts after the audio" });
+    if (st === "audio_wait" || st === "audio" || st === "audio_blocked") {
+      setRecorder("btnExamRecToggle", "idle", { hint: "Listen to the prompt audio first — recording starts right after" });
       return;
     }
     if (st === "idle" && !(entry.spec.singlePlayAudio && speakingAudioText(entry.item))) { startExamMicRecording(entry); return; }
@@ -3120,8 +3265,10 @@
 
   async function startExamMicRecording(entry) {
     const { spec } = entry;
-    if (state.speakingStage === "recording" || state.speakingStage === "done") return;
+    if (state.speakingStage === "recording" || state.speakingStage === "starting" || state.speakingStage === "done") return;
     const myIdx = state.examIdx;
+    // Guarantee prompt audio / speechSynthesis is completely silenced before mic opens
+    stopAllPlayback();
     state.speakingStage = "starting";
     state.recordLeft = spec.recordSeconds || 0;
     playTestBeep();
@@ -3129,7 +3276,12 @@
     let stream;
     try {
       if (!navigator.mediaDevices || !window.MediaRecorder) throw Object.assign(new Error("unsupported"), { name: "NotSupportedError" });
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Brief 220ms guard so the start beep finishes decaying before recording begins
+      const [media] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+        new Promise((r) => setTimeout(r, 220))
+      ]);
+      stream = media;
     } catch (err) {
       if (!state.exam || state.examIdx !== myIdx) return;
       micBlocked = true;
@@ -3151,16 +3303,22 @@
     state.mediaChunks = [];
     state.recStartMs = Date.now();
     state.silenceStartMs = Date.now();
-    const rec = new MediaRecorder(stream);
+    const prefMime = pickRecorderMime();
+    const rec = prefMime ? new MediaRecorder(stream, { mimeType: prefMime }) : new MediaRecorder(stream);
     state.mediaRecorder = rec;
-    state.recordedMime = rec.mimeType || "audio/webm";
+    state.recordedMime = prefMime || rec.mimeType || "audio/webm";
     let resolveDone;
     state.recordingDone = new Promise((r) => { resolveDone = r; });
-    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) state.mediaChunks.push(ev.data); };
+    rec.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        state.mediaChunks.push(ev.data);
+        if (ev.data.type) state.recordedMime = ev.data.type;
+      }
+    };
     rec.onstop = async () => {
       try {
         if (state.mediaChunks.length > 0) {
-          const blob = new Blob(state.mediaChunks, { type: state.recordedMime });
+          const blob = new Blob(state.mediaChunks, { type: state.recordedMime || rec.mimeType || "audio/webm" });
           state.recordedBase64 = await blobToBase64(blob);
           state.recordedDuration = Math.max(2, Math.round((Date.now() - state.recStartMs) / 1000));
         }
@@ -3723,7 +3881,7 @@
         ${historyPillsHtml}
         ${latestReportHtml}
 
-        <div class="grid-equal-2 no-print">
+        <div class="grid-equal-2">
           <!-- Left: 6 Enabling Skills Breakdown -->
           <div class="card">
             <h2 class="card-title">Sub-skills</h2>
@@ -3757,7 +3915,7 @@
           </div>
 
           <!-- Right: Score Trajectory -->
-          <div class="card">
+          <div class="card no-print">
             <h2 class="card-title" style="margin-bottom:10px;">Score over time</h2>
             ${trajectoryHtml || `<svg viewBox="0 0 410 185" style="width:100%;height:auto;display:block;" role="img" aria-label="PTE score trajectory chart">
               <defs>
