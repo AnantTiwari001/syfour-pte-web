@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=m8-fix1" />
+  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave2" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -60,7 +60,7 @@
         <button type="button" class="profile-chip profile-chip-btn" id="btnOpenProfileModal" title="Profile, Exam Date &amp; Sync">
           <div class="profile-avatar" id="sidebarAvatar">S</div>
           <div class="profile-meta">
-            <div class="profile-label" id="sidebarProfileLine">Student · Target 65+</div>
+            <div class="profile-label" id="sidebarProfileLine">Student · AU Proficient</div>
             <div class="profile-sub" id="providerStatusLine">Offline Mock Mode</div>
           </div>
           <svg class="profile-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -81,7 +81,7 @@
           </div>
         </div>
         <div class="mobile-header-actions">
-          <span class="chip chip-blue" id="mobileScoreBadge">Target 65+</span>
+          <span class="chip chip-blue" id="mobileScoreBadge">AU Proficient</span>
           <button type="button" class="btn btn-secondary btn-icon mobile-profile-btn" id="btnMobileProfile" aria-label="Profile">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
           </button>
@@ -94,14 +94,25 @@
           <div class="page-head home-head">
             <div>
               <h1 class="page-title" id="homeGreeting">Good morning</h1>
-              <p class="page-sub" id="homeVisaSub">PTE Academic (2025 format) · Every skill must reach your target</p>
+              <p class="page-sub" id="homeVisaSub">PTE Academic (Post-Aug-2025) · Every skill must clear its visa floor independently</p>
             </div>
             <div class="target-control">
-              <span class="target-control-label">Your target</span>
-              <div class="segmented" role="group" aria-label="Target visa score">
-                <button type="button" class="seg-btn" data-target-band="50" id="goal50">50+</button>
-                <button type="button" class="seg-btn active" data-target-band="65" id="goal65">65+ Skilled</button>
-                <button type="button" class="seg-btn" data-target-band="79" id="goal79">79+ Max points</button>
+              <label for="homePresetSelect" class="target-control-label">Visa / Score Target (Post-Aug-2025)</label>
+              <div class="target-preset-bar">
+                <select id="homePresetSelect" class="input-area input-compact target-preset-select" aria-label="Post-Aug-2025 Visa Target Preset">
+                  <option value="au_student_500">AU Student 500 (Overall 47 · Min 36)</option>
+                  <option value="au_competent">AU Competent (L47 · R48 · W51 · S54)</option>
+                  <option value="au_proficient" selected>AU Proficient · 10 pts (L58 · R59 · W69 · S76)</option>
+                  <option value="au_superior">AU Superior · 20 pts (L69 · R70 · W85 · S88)</option>
+                  <option value="uniform_50">Uniform 50+ (All skills ≥ 50)</option>
+                  <option value="uniform_65">Uniform 65+ (All skills ≥ 65)</option>
+                  <option value="uniform_79">Uniform 79+ (All skills ≥ 79)</option>
+                </select>
+              </div>
+              <div class="segmented segmented-compact" role="group" aria-label="Quick Australia DHA presets">
+                <button type="button" class="seg-btn" data-target-preset="au_competent" id="goal50">Competent</button>
+                <button type="button" class="seg-btn active" data-target-preset="au_proficient" id="goal65">Proficient (10pt)</button>
+                <button type="button" class="seg-btn" data-target-preset="au_superior" id="goal79">Superior (20pt)</button>
               </div>
             </div>
           </div>
@@ -117,9 +128,9 @@
             <div class="card-head-row">
               <div>
                 <h2 class="card-title">Estimated Readiness</h2>
-                <p class="card-sub">Every communicative skill must clear your visa minimum independently.</p>
+                <p class="card-sub">Every communicative skill must clear its Post-Aug-2025 visa floor independently — no averaging.</p>
               </div>
-              <span class="chip chip-blue" id="homeFloorPill">Min 65 per skill</span>
+              <span class="chip chip-blue" id="homeFloorPill">L58 · R59 · W69 · S76</span>
             </div>
 
             <div class="readiness-grid">
@@ -142,7 +153,7 @@
             <div id="homeVerdictStrip" class="verdict-strip"></div>
 
             <div class="floor-legend">
-              <span id="homeVisaNote">Post-Aug-2025 Skilled / Graduate / Nursing visas require clearing 65+ in every skill independently.</span>
+              <span id="homeVisaNote">Post-Aug-7-2025 Australia DHA Proficient English (10 pts): Listening 58, Reading 59, Writing 69, Speaking 76.</span>
               <button type="button" class="btn btn-sm btn-secondary" data-go-view="progress">See full score profile</button>
             </div>
           </div>
@@ -153,7 +164,7 @@
               <div class="card-head-row" style="margin-bottom:10px;">
                 <div>
                   <h2 class="card-title">Today's plan · 25 min</h2>
-                  <p class="card-sub">Built from your weakest skill and recent mistakes.</p>
+                  <p class="card-sub">Ranked by your biggest gap against your visa component floors.</p>
                 </div>
                 <span class="chip chip-neutral">3 steps</span>
               </div>
@@ -188,19 +199,23 @@
           </div>
         </section>
 
-        <!-- ==================== VIEW 2: LEARN (4 STUDIOS) ==================== -->
+        <!-- ==================== VIEW 2: LEARN (5 STUDIOS) ==================== -->
         <section id="view-learn" class="view-section hidden">
           <div class="page-head" style="margin-bottom:14px;">
             <div>
               <h1 class="page-title">PTE Academic Learning Studio</h1>
-              <p class="page-sub">Skill-specific coaching without exam-clock pressure — slow audio, explanations &amp; instant fixes</p>
+              <p class="page-sub">Skill-specific coaching without exam-clock pressure — slow audio, interactive labs &amp; instant fixes</p>
             </div>
           </div>
 
           <div class="studio-tabs" role="tablist" aria-label="Learning Studios">
             <button type="button" class="studio-tab active" role="tab" aria-selected="true" id="tab-pronunciation" aria-controls="learnStudioContent" data-studio="pronunciation">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
-              <span class="tab-long">Pronunciation &amp; Speaking</span><span class="tab-short">Speaking</span>
+              <span class="tab-long">Pronunciation &amp; ASQ</span><span class="tab-short">Speaking</span>
+            </button>
+            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-image-lecture" aria-controls="learnStudioContent" data-studio="image-lecture">
+              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 14v-3M12 14V8M16 14v-5"/><path d="M8 21h8"/></svg>
+              <span class="tab-long">Image &amp; Lecture</span><span class="tab-short">DI &amp; RL</span>
             </button>
             <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-frameworks" aria-controls="learnStudioContent" data-studio="frameworks">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
@@ -212,7 +227,7 @@
             </button>
             <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-reading-writing" aria-controls="learnStudioContent" data-studio="reading-writing">
               <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              <span class="tab-long">Reading &amp; Writing</span><span class="tab-short">Reading</span>
+              <span class="tab-long">Reading &amp; Essay</span><span class="tab-short">R &amp; W</span>
             </button>
           </div>
 
@@ -284,13 +299,13 @@
     <footer class="exam-footer" id="examFooter"></footer>
   </div>
 
-  <!-- Student Profile, Exam Countdown & Cross-Device Sync Modal -->
+  <!-- Student Profile, Exam Countdown, PIN Lock & Cross-Device Sync Modal -->
   <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
     <div class="modal-card">
       <div class="modal-head">
         <div>
           <h2 class="card-title" id="profileModalTitle" style="margin:0;">Student Profile &amp; Exam Goal</h2>
-          <p class="card-sub">Personalize your countdown or switch to another study handle.</p>
+          <p class="card-sub">Set your Post-Aug-2025 visa floors, PIN-protect your handle, or sync across devices.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseProfileModal" aria-label="Close">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -308,16 +323,38 @@
             <input type="date" id="profDateInput" class="input-area input-compact" />
           </div>
           <div>
-            <label for="profBandSelect" class="field-label">Visa Minimum Floor</label>
-            <select id="profBandSelect" class="input-area input-compact">
-              <option value="50">50+ Vocational</option>
-              <option value="65">65+ Skilled / Nursing</option>
-              <option value="79">79+ PR Superior</option>
+            <label for="profPresetSelect" class="field-label">Visa Component Target</label>
+            <select id="profPresetSelect" class="input-area input-compact">
+              <option value="au_student_500">AU Student 500 (47 / min 36)</option>
+              <option value="au_competent">AU Competent (L47 R48 W51 S54)</option>
+              <option value="au_proficient">AU Proficient 10pt (L58 R59 W69 S76)</option>
+              <option value="au_superior">AU Superior 20pt (L69 R70 W85 S88)</option>
+              <option value="uniform_50">Uniform 50+ (All ≥ 50)</option>
+              <option value="uniform_65">Uniform 65+ (All ≥ 65)</option>
+              <option value="uniform_79">Uniform 79+ (All ≥ 79)</option>
             </select>
           </div>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" id="btnSaveProfile">Save Profile</button>
+        </div>
+
+        <hr class="modal-divider" />
+
+        <div class="pin-panel">
+          <div class="pin-panel-head">
+            <label for="profNewPinInput" class="field-label" style="margin:0;">Profile PIN Lock (optional, 4–6 digits)</label>
+            <span class="chip chip-neutral" id="profPinBadge">Unlocked</span>
+          </div>
+          <p class="card-sub" style="margin:4px 0 8px;">Prevents others from opening your study handle on a shared computer or lab.</p>
+          <div id="profCurrentPinWrap" class="hidden" style="margin-bottom:8px;">
+            <input type="password" inputmode="numeric" maxlength="6" id="profCurrentPinInput" class="input-area input-compact" placeholder="Current PIN (required to change or remove)" autocomplete="off" />
+          </div>
+          <div class="sync-input-row">
+            <input type="password" inputmode="numeric" maxlength="6" id="profNewPinInput" class="input-area input-compact" placeholder="Set 4–6 digit PIN (e.g. 2580)" autocomplete="off" />
+            <button type="button" class="btn btn-secondary" id="btnSavePin">Set PIN</button>
+            <button type="button" class="btn btn-ghost hidden" id="btnRemovePin">Remove</button>
+          </div>
         </div>
 
         <hr class="modal-divider" />
@@ -329,7 +366,13 @@
             <input type="text" id="profSwitchInput" class="input-area input-compact" placeholder="Enter study handle" autocomplete="off" autocapitalize="off" spellcheck="false" />
             <button type="button" class="btn btn-secondary" id="btnSwitchProfile">Switch</button>
           </div>
-          <p class="field-warn">Anyone with this handle can open this profile — don't use your email.</p>
+          <div id="profSwitchPinWrap" class="hidden" style="margin-top:8px;">
+            <div class="sync-input-row">
+              <input type="password" inputmode="numeric" maxlength="6" id="profSwitchPinInput" class="input-area input-compact" placeholder="Enter 4–6 digit PIN for this handle" autocomplete="off" />
+              <button type="button" class="btn btn-primary" id="btnSwitchProfilePin">Unlock</button>
+            </div>
+          </div>
+          <p class="field-warn">Don't use your personal email as a handle. Add a PIN above if you study on shared devices.</p>
           <div id="profModalStatus" class="modal-status" role="status" aria-live="polite"></div>
         </div>
       </div>
@@ -337,7 +380,7 @@
   </div>
 
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=m8-fix1"></script>
-  <script src="/assets/app.js?v=m8-fix1"></script>
+  <script src="/assets/telemetry.js?v=m8-wave2"></script>
+  <script src="/assets/app.js?v=m8-wave2"></script>
 </body>
 </html>

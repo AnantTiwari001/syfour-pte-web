@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "m8-fix1";
+  const APP_VERSION = "m8-wave2";
 
   let LEARNER_ID = (() => {
     try {
@@ -23,6 +23,7 @@
     learn: null,
     config: null,
     lastExamReport: null,
+    audioVolume: 0.9,
 
     // Learn studio local states
     raLessonIdx: 0,
@@ -34,6 +35,18 @@
     ladderLen: 10,
     ladderInput: "",
     ladderResult: null,
+    asqIdx: 0,
+    asqInput: "",
+    asqScore: { correct: 0, attempted: 0 },
+    asqLastResult: null,
+
+    diLabIdx: 0,
+    diInput: "",
+    diResult: null,
+    rlLabIdx: 0,
+    rlInput: "",
+    rlResult: null,
+    rlNotes: {},
 
     fwIdx: 0,
     fwMode: "good",
@@ -64,6 +77,9 @@
     swtLessonIdx: 0,
     swtText: "",
     swtGate: null,
+    essayLabIdx: 0,
+    essayText: "",
+    essayResult: null,
 
     customDrillTypes: new Set(["write_from_dictation", "reading_writing_fib"]),
     customDrillPartTab: 1,
@@ -79,6 +95,9 @@
     examPhase: "check", // 'check' | 'running'
     examIdx: 0,
     examAnswers: {},
+    examNotes: {},
+    ropTouched: new Set(),
+    examTimeLocked: false,
     examPlayed: new Set(),
     examSubmitted: new Set(),
     readingLeft: 0,
@@ -183,6 +202,7 @@
     };
     const playEl = async (el) => {
       el.playbackRate = rate;
+      el.volume = Math.max(0, Math.min(1, state.audioVolume ?? 0.9));
       activeAudioEl = el;
       el.onended = finish;
       el.onerror = finish;
@@ -244,6 +264,7 @@
         const u = new SpeechSynthesisUtterance(text);
         u.lang = accent;
         u.rate = rate;
+        u.volume = Math.max(0, Math.min(1, state.audioVolume ?? 0.9));
         u.onend = finish;
         u.onerror = finish;
         window.speechSynthesis.speak(u);
@@ -298,6 +319,121 @@
   const icon = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
   const plural = (n, word, many) => `${n} ${n === 1 ? word : (many || `${word}s`)}`;
   const isEditable = (el) => !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(el.type)) || el.isContentEditable);
+
+  // ---------- Pearson-style Editor Toolbar & 3-Zone Word Counter ----------
+  let editorClipboard = "";
+  function countWordsStr(text) {
+    return (String(text || "").trim().match(/\S+/g) || []).length;
+  }
+  function countSwtSentences(text) {
+    const cleaned = String(text || "")
+      .trim()
+      .replace(/\b(?:Dr|Mr|Mrs|Ms|Prof|St|etc|e\.g|i\.e|vs|U\.S|U\.K|Ph\.D|a\.m|p\.m|No|Vol|Fig)\./gi, (m) => m.replace(/\./g, "_"))
+      .replace(/\d\.\d/g, (m) => m.replace(".", "_"));
+    if (!cleaned) return 0;
+    const ends = cleaned.match(/[.!?]+(?=\s+|$)/g);
+    return ends ? ends.length : 1;
+  }
+  function writingZoneInfo(kind, text) {
+    const wc = countWordsStr(text);
+    if (kind === "summarize_written_text") {
+      const sents = countSwtSentences(text);
+      const zero = wc < 5 || wc > 75 || sents > 1;
+      const ok = wc >= 5 && wc <= 75 && sents === 1 && /[.!?]\s*$/.test(String(text || "").trim());
+      return {
+        wc,
+        sents,
+        tone: zero ? "err" : ok ? "ok" : "warn",
+        label: zero
+          ? `${wc}w · ${sents} sent — Zero-out risk`
+          : ok
+            ? `${wc}w · 1 sentence — Safe 1/1 Form`
+            : `${wc}w · ${sents} sent — End with a full stop`
+      };
+    }
+    if (kind === "summarize_spoken_text") {
+      const zero = wc < 40 || wc > 100;
+      const ok = wc >= 50 && wc <= 70;
+      return {
+        wc,
+        tone: zero ? "err" : ok ? "ok" : "warn",
+        label: zero ? `${wc}w — Zero-out risk (<40 or >100)` : ok ? `${wc}w — Safe 2/2 Form (50–70w)` : `${wc}w — Partial 1/2 Form (aim 50–70w)`
+      };
+    }
+    // write_essay (200-300w full, 120-380 partial, <120 or >380 zero-out)
+    const zero = wc < 120 || wc > 380;
+    const ok = wc >= 200 && wc <= 300;
+    return {
+      wc,
+      tone: zero ? "err" : ok ? "ok" : "warn",
+      label: zero ? `${wc}w — Zero-out risk (<120 or >380)` : ok ? `${wc}w — Safe 2/2 Form (200–300w)` : `${wc}w — Partial 1/2 Form (aim 200–300w)`
+    };
+  }
+  function editorToolbarHtml(toolbarId, zone) {
+    return `
+      <div class="editor-toolbar" id="${toolbarId}">
+        <div class="editor-actions">
+          <button type="button" class="editor-btn" data-ed-act="cut">Cut</button>
+          <button type="button" class="editor-btn" data-ed-act="copy">Copy</button>
+          <button type="button" class="editor-btn" data-ed-act="paste">Paste</button>
+        </div>
+        <span class="wc-zone-pill wc-zone-${zone.tone}" id="${toolbarId}Zone">${esc(zone.label)}</span>
+      </div>`;
+  }
+  function wireEditorToolbar(toolbarId, textareaId, kind, onChange) {
+    const bar = document.getElementById(toolbarId);
+    const ta = document.getElementById(textareaId);
+    if (!bar || !ta) return;
+    const refreshZone = () => {
+      const z = writingZoneInfo(kind, ta.value);
+      const pill = document.getElementById(`${toolbarId}Zone`);
+      if (pill) {
+        pill.className = `wc-zone-pill wc-zone-${z.tone}`;
+        pill.textContent = z.label;
+      }
+    };
+    bar.querySelectorAll("[data-ed-act]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (ta.disabled || ta.readOnly) return;
+        const act = btn.dataset.edAct;
+        const start = ta.selectionStart ?? 0;
+        const end = ta.selectionEnd ?? 0;
+        const selected = ta.value.slice(start, end);
+        if (act === "cut") {
+          if (!selected) { toast("Select text first to Cut", "info"); ta.focus(); return; }
+          editorClipboard = selected;
+          try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(selected); } catch {}
+          ta.value = ta.value.slice(0, start) + ta.value.slice(end);
+          ta.setSelectionRange(start, start);
+          ta.focus();
+          refreshZone();
+          if (onChange) onChange(ta.value);
+        } else if (act === "copy") {
+          if (!selected) { toast("Select text first to Copy", "info"); ta.focus(); return; }
+          editorClipboard = selected;
+          try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(selected); } catch {}
+          toast("Copied selection", "info");
+          ta.focus();
+        } else if (act === "paste") {
+          let clip = editorClipboard;
+          try {
+            if (navigator.clipboard?.readText) {
+              const sys = await navigator.clipboard.readText();
+              if (sys) clip = sys;
+            }
+          } catch {}
+          if (!clip) { toast("Nothing copied yet — use Cut or Copy first", "info"); ta.focus(); return; }
+          ta.value = ta.value.slice(0, start) + clip + ta.value.slice(end);
+          const pos = start + clip.length;
+          ta.setSelectionRange(pos, pos);
+          ta.focus();
+          refreshZone();
+          if (onChange) onChange(ta.value);
+        }
+      };
+    });
+    ta.addEventListener("input", refreshZone);
+  }
 
   let micBlocked = false; // remembered for the session once permission fails
 
@@ -432,8 +568,9 @@
     };
   }
 
-  /** Compact audio player with real progress. mode: "practice" (replayable) | "exam" (plays once). */
+  /** Compact audio player with real progress + volume slider. mode: "practice" (replayable) | "exam" (plays once). */
   function audioPlayerHtml({ id, label = "Play audio", mode = "practice", locked = false }) {
+    const volPct = Math.round((state.audioVolume ?? 0.9) * 100);
     return `
       <div class="aplayer" id="${id}Wrap" data-state="${locked ? "locked" : "ready"}" data-mode="${mode}">
         <button type="button" class="aplayer-btn" id="${id}" aria-label="${esc(label)}" ${locked ? "disabled" : ""}>
@@ -446,6 +583,10 @@
           </div>
           <div class="aplayer-track"><div class="aplayer-fill" id="${id}Fill" style="width:${locked ? 100 : 0}%"></div></div>
         </div>
+        <label class="aplayer-vol" title="Audio volume">
+          ${icon("volume")}
+          <input type="range" class="aplayer-vol-range" min="0" max="100" step="5" value="${volPct}" aria-label="Audio volume" />
+        </label>
         ${mode === "exam" ? `<span class="aplayer-badge">${icon("lock")}Plays once</span>` : ""}
       </div>`;
   }
@@ -622,7 +763,51 @@
 
   // ---------- View & Tab Navigation (hash routing so Back/Forward work) ----------
   const VIEWS = ["home", "learn", "exams", "progress"];
-  const STUDIOS = ["pronunciation", "frameworks", "listening-writing", "reading-writing"];
+  const STUDIOS = ["pronunciation", "image-lecture", "frameworks", "listening-writing", "reading-writing"];
+
+  function getActiveTarget(d) {
+    if (d && d.activeTarget && d.activeTarget.skillFloors) return d.activeTarget;
+    const band = (d && d.targetBand) || 65;
+    if (band === 79) {
+      return {
+        id: "au_superior",
+        shortLabel: "AU Superior (20pt)",
+        label: "Australia Superior English · 20 pts",
+        band: 79,
+        minOverall: null,
+        skillFloors: { listening: 69, reading: 70, writing: 85, speaking: 88 },
+        note: "Post-Aug-7-2025 Australia DHA Superior English (20 pts): Listening 69, Reading 70, Writing 85, Speaking 88."
+      };
+    }
+    if (band === 50) {
+      return {
+        id: "au_competent",
+        shortLabel: "AU Competent",
+        label: "Australia Competent English",
+        band: 50,
+        minOverall: null,
+        skillFloors: { listening: 47, reading: 48, writing: 51, speaking: 54 },
+        note: "Post-Aug-7-2025 Australia DHA Competent English: Listening 47, Reading 48, Writing 51, Speaking 54."
+      };
+    }
+    return {
+      id: "au_proficient",
+      shortLabel: "AU Proficient (10pt)",
+      label: "Australia Proficient English · 10 pts",
+      band: 65,
+      minOverall: null,
+      skillFloors: { listening: 58, reading: 59, writing: 69, speaking: 76 },
+      note: "Post-Aug-7-2025 Australia DHA Proficient English (10 pts): Listening 58, Reading 59, Writing 69, Speaking 76."
+    };
+  }
+
+  function floorSummaryPill(target) {
+    const f = target.skillFloors;
+    if (f.listening === f.reading && f.reading === f.writing && f.writing === f.speaking) {
+      return target.minOverall ? `Overall ${target.minOverall} · Min ${f.listening}` : `Min ${f.listening} per skill`;
+    }
+    return `L${f.listening} · R${f.reading} · W${f.writing} · S${f.speaking}`;
+  }
 
   function routeHash() {
     return state.view === "learn" ? `#/learn/${state.studio}` : `#/${state.view}`;
@@ -732,11 +917,12 @@
       mobileBadge.classList.toggle("hidden", openMistakes === 0);
     }
 
+    const activeTarget = getActiveTarget(dash);
     document.getElementById("sidebarAvatar").textContent = (dash.displayName || "S").slice(0, 1).toUpperCase();
-    document.getElementById("sidebarProfileLine").textContent = dash.displayName || "Student";
-    document.getElementById("mobileScoreBadge").textContent = hasScore(dash) ? `Est. ${dash.overallScore}/90` : `Target ${dash.targetBand}+`;
+    document.getElementById("sidebarProfileLine").textContent = `${dash.displayName || "Student"}${dash.pinProtected ? " 🔒" : ""}`;
+    document.getElementById("mobileScoreBadge").textContent = hasScore(dash) ? `Est. ${dash.overallScore}/90` : activeTarget.shortLabel;
 
-    document.getElementById("providerStatusLine").textContent = `${dash.targetBand}+ · ${cfg.aiEnabled ? "AI Live" : "Offline"}`;
+    document.getElementById("providerStatusLine").textContent = `${activeTarget.shortLabel} · ${cfg.aiEnabled ? "AI Live" : "Offline"}`;
 
     if (state.view === "home") renderHome();
     if (state.view === "exams") renderExamsHub();
@@ -773,9 +959,9 @@
           <button type="button" class="btn btn-ghost btn-icon" id="btnFirstRunDismiss" aria-label="Dismiss getting started">${icon("x")}</button>
         </div>
         <ol class="first-run-steps">
-          <li><span class="step-num">1</span><div><strong>Pick your target</strong><span>65 for most skilled visas, 79+ for maximum points.</span></div></li>
+          <li><span class="step-num">1</span><div><strong>Pick your Post-Aug-2025 visa preset</strong><span>AU Proficient (L58 R59 W69 S76) or AU Superior (L69 R70 W85 S88).</span></div></li>
           <li><span class="step-num">2</span><div><strong>Take the 25-minute Express Mock</strong><span>Measures your real baseline across all 4 skills.</span></div></li>
-          <li><span class="step-num">3</span><div><strong>Follow today's plan</strong><span>Short daily drills aimed at your weakest skill.</span></div></li>
+          <li><span class="step-num">3</span><div><strong>Follow today's plan</strong><span>Short daily drills ranked by your largest visa component gap.</span></div></li>
         </ol>
         <div class="first-run-actions">
           <button type="button" class="btn btn-primary" id="btnFirstRunMock">${icon("play")}Start 25-min Express Mock</button>
@@ -788,10 +974,20 @@
     if (!d) return;
 
     const scored = hasScore(d);
+    const activeTarget = getActiveTarget(d);
     const name = looksAutoHandle(d.displayName) ? "" : d.displayName;
     document.getElementById("homeGreeting").textContent = name ? `${greetingText()}, ${name}` : `${greetingText()} — welcome`;
-    document.querySelectorAll("[data-target-band]").forEach((btn) => {
-      const on = Number(btn.dataset.targetBand) === d.targetBand;
+    const presetSel = document.getElementById("homePresetSelect");
+    if (presetSel) {
+      if (Array.isArray(d.visaTargetPresets) && d.visaTargetPresets.length > 0 && presetSel.options.length !== d.visaTargetPresets.length) {
+        presetSel.innerHTML = d.visaTargetPresets
+          .map((p) => `<option value="${esc(p.id)}">${esc(p.label)} (${floorSummaryPill(p)})</option>`)
+          .join("");
+      }
+      presetSel.value = activeTarget.id;
+    }
+    document.querySelectorAll("[data-target-preset]").forEach((btn) => {
+      const on = btn.dataset.targetPreset === activeTarget.id;
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
@@ -846,9 +1042,8 @@
       document.getElementById("btnHomeSetExamDate").onclick = openProfileModal;
     }
 
-    const visa = (d.visaTargets || []).find((v) => v.band === d.targetBand) || { minPerSkill: d.targetBand, note: "" };
-    document.getElementById("homeFloorPill").textContent = `Target ${visa.minPerSkill} in every skill`;
-    document.getElementById("homeVisaNote").textContent = visa.note;
+    document.getElementById("homeFloorPill").textContent = floorSummaryPill(activeTarget);
+    document.getElementById("homeVisaNote").textContent = activeTarget.note;
     document.getElementById("homeOverallScore").textContent = scored ? String(d.overallScore) : "—";
     document.getElementById("homeScoreCaption").textContent = scored
       ? "Estimated score · from your mock results"
@@ -892,67 +1087,67 @@
       banner.innerHTML = "";
     }
 
-    // 4 skill bars with the target notch. Emerald = at/above target, amber = below. Dashed when no score yet.
+    // 4 skill bars with per-skill Post-Aug-2025 DHA component floor ticks
     const skills = [
       { key: "speaking", label: "Speaking", studio: "pronunciation" },
       { key: "writing", label: "Writing", studio: "reading-writing" },
       { key: "reading", label: "Reading", studio: "reading-writing" },
       { key: "listening", label: "Listening", studio: "listening-writing" }
     ];
-    const floorPct = Math.round(((visa.minPerSkill - 10) / 80) * 100);
     const skillScores = skills.map((s) => {
       const raw = d.communicativeSkills ? d.communicativeSkills[s.key] : null;
-      return { ...s, val: scored && typeof raw === "number" ? raw : null };
+      const floor = activeTarget.skillFloors[s.key] ?? d.targetBand;
+      const val = scored && typeof raw === "number" ? raw : null;
+      return { ...s, val, floor, gap: val != null ? val - floor : null };
     });
     const known = skillScores.filter((s) => s.val != null);
-    const belowFloor = known.filter((s) => s.val < visa.minPerSkill).sort((a, b) => a.val - b.val);
+    const belowFloor = known.filter((s) => s.gap < 0).sort((a, b) => a.gap - b.gap);
 
     const ringEl = document.getElementById("homeScoreRing");
     if (ringEl) {
       const circ = 351.86;
       const frac = scored ? Math.max(0.05, Math.min(1, (d.overallScore - 10) / 80)) : 0;
       ringEl.style.strokeDashoffset = (circ * (1 - frac)).toFixed(1);
-      ringEl.classList.toggle("pass", scored && belowFloor.length === 0);
-      ringEl.classList.toggle("warn", scored && belowFloor.length > 0);
+      const overallPass = !activeTarget.minOverall || (scored && d.overallScore >= activeTarget.minOverall);
+      ringEl.classList.toggle("pass", scored && belowFloor.length === 0 && overallPass);
+      ringEl.classList.toggle("warn", scored && (belowFloor.length > 0 || !overallPass));
       const wrap = ringEl.closest(".score-ring-wrap");
       if (wrap) wrap.classList.toggle("no-score", !scored);
     }
 
-    document.getElementById("homeSkillBars").innerHTML =
-      `<div class="skill-bar-row" style="margin-bottom:-8px;" aria-hidden="true"><span></span><div class="skill-floor-header"><span class="skill-floor-flag" style="left:${floorPct}%">Target ${visa.minPerSkill}</span></div><span></span></div>` +
-      skillScores
-        .map((s) => {
-          if (s.val == null) {
-            return `
-            <div class="skill-bar-row">
-              <span class="skill-bar-label">${s.label}</span>
-              <div class="skill-track skill-bar empty" aria-label="${s.label}: no score yet">
-                <div class="skill-floor-tick" style="left:${floorPct}%"></div>
-              </div>
-              <div class="skill-val-group"><span class="skill-val" style="color:var(--muted)">—</span></div>
-            </div>`;
-          }
-          const pct = Math.max(4, Math.min(100, Math.round(((s.val - 10) / 80) * 100)));
-          const gap = s.val - visa.minPerSkill;
-          const barColor = gap < 0 ? "amber bar-low" : "emerald bar-ok";
-          const deltaHtml = gap < 0
-            ? `<span class="skill-delta gap" aria-label="${-gap} points below target">${gap}</span>`
-            : `<span class="skill-delta ok" aria-label="At or above target">${icon("check")}</span>`;
+    document.getElementById("homeSkillBars").innerHTML = skillScores
+      .map((s) => {
+        const sFloorPct = Math.max(4, Math.min(98, Math.round(((s.floor - 10) / 80) * 100)));
+        if (s.val == null) {
           return `
-            <div class="skill-bar-row">
-              <span class="skill-bar-label">${s.label}</span>
-              <div class="skill-track" role="img" aria-label="${s.label} ${s.val} of 90, target ${visa.minPerSkill}">
-                <div class="skill-fill ${barColor}" style="width:${pct}%"></div>
-                <div class="skill-floor-tick" style="left:${floorPct}%" title="Target ${visa.minPerSkill}"></div>
-              </div>
-              <div class="skill-val-group">
-                <span class="skill-val" style="color:${gap < 0 ? "var(--amber)" : "var(--ink)"}">${s.val}</span>
-                ${deltaHtml}
-              </div>
+          <div class="skill-bar-row">
+            <span class="skill-bar-label">${s.label}<span class="skill-floor-tag">≥${s.floor}</span></span>
+            <div class="skill-track skill-bar empty" aria-label="${s.label}: no score yet, floor ${s.floor}">
+              <div class="skill-floor-tick" style="left:${sFloorPct}%" title="Min ${s.floor}"></div>
             </div>
-          `;
-        })
-        .join("");
+            <div class="skill-val-group"><span class="skill-val" style="color:var(--muted)">—</span></div>
+          </div>`;
+        }
+        const pct = Math.max(4, Math.min(100, Math.round(((s.val - 10) / 80) * 100)));
+        const barColor = s.gap < 0 ? "amber bar-low" : "emerald bar-ok";
+        const deltaHtml = s.gap < 0
+          ? `<span class="skill-delta gap" aria-label="${-s.gap} points below floor ${s.floor}">${s.gap}</span>`
+          : `<span class="skill-delta ok" aria-label="At or above floor ${s.floor}">${icon("check")}</span>`;
+        return `
+          <div class="skill-bar-row">
+            <span class="skill-bar-label">${s.label}<span class="skill-floor-tag">≥${s.floor}</span></span>
+            <div class="skill-track" role="img" aria-label="${s.label} ${s.val} of 90, floor ${s.floor}">
+              <div class="skill-fill ${barColor}" style="width:${pct}%"></div>
+              <div class="skill-floor-tick" style="left:${sFloorPct}%" title="Min ${s.floor}"></div>
+            </div>
+            <div class="skill-val-group">
+              <span class="skill-val" style="color:${s.gap < 0 ? "var(--amber)" : "var(--ink)"}">${s.val}</span>
+              ${deltaHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
 
     // Verdict strip
     const verdictEl = document.getElementById("homeVerdictStrip");
@@ -960,7 +1155,7 @@
       if (!scored || known.length === 0) {
         verdictEl.className = "verdict-strip verdict-info";
         verdictEl.innerHTML = `
-          <div class="verdict-left"><span>Take the 25-minute Express Mock to measure your real starting score in all 4 skills.</span></div>
+          <div class="verdict-left"><span>Take the 25-minute Express Mock to check all 4 skills against <strong>${esc(activeTarget.shortLabel)}</strong> (${floorSummaryPill(activeTarget)}).</span></div>
           <button type="button" class="btn btn-sm btn-primary" id="btnVerdictMock">${icon("play")}Start Express Mock</button>
         `;
         const vb = document.getElementById("btnVerdictMock");
@@ -969,17 +1164,17 @@
         verdictEl.className = "verdict-strip verdict-ok";
         verdictEl.innerHTML = `
           <div class="verdict-left">
-            <span>All 4 skills are at or above ${visa.minPerSkill}. Keep your stamina up with a timed mock.</span>
+            <span>All 4 skills clear <strong>${esc(activeTarget.shortLabel)}</strong> (${floorSummaryPill(activeTarget)}). Keep your stamina up with a timed mock.</span>
           </div>
           <button type="button" class="btn btn-sm btn-secondary" data-go-view="exams">Mock tests${icon("right")}</button>
         `;
       } else {
         const weakest = belowFloor[0];
-        const gapPts = visa.minPerSkill - weakest.val;
+        const gapPts = weakest.floor - weakest.val;
         verdictEl.className = "verdict-strip verdict-warn";
         verdictEl.innerHTML = `
           <div class="verdict-left">
-            <span>${plural(belowFloor.length, "skill")} below ${visa.minPerSkill}. Focus first on <strong>${weakest.label}</strong> (${weakest.val}, needs +${gapPts}).</span>
+            <span>${plural(belowFloor.length, "skill")} below ${esc(activeTarget.shortLabel)}. Largest gap: <strong>${weakest.label}</strong> (${weakest.val} vs ${weakest.floor}, needs +${gapPts}).</span>
           </div>
           <button type="button" class="btn btn-sm btn-primary" id="btnHomeFixWeakest">Practise ${weakest.label}${icon("right")}</button>
         `;
@@ -996,7 +1191,7 @@
     // Today's 25-Min Study Plan
     const planEl = document.getElementById("homeDailyPlan");
     const icons = {
-      amber: `<svg class="nav-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+      amber: `<svg class="nav-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
       blue: `<svg class="nav-icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>`,
       emerald: `<svg class="nav-icon" viewBox="0 0 24 24"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5A2.5 2.5 0 0 1 22 22V5.5Z"/></svg>`,
       teal: `<svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/></svg>`
@@ -1036,7 +1231,7 @@
     });
   }
 
-  // ---------- VIEW 2: LEARN (4 SEPARATE STUDIOS) ----------
+  // ---------- VIEW 2: LEARN (5 SEPARATE STUDIOS) ----------
   function learnSkeletonHtml() {
     return `
       <div class="stack" aria-busy="true" aria-label="Loading practice">
@@ -1071,6 +1266,7 @@
     }
     if (seq !== learnRenderSeq || state.view !== "learn") return;
     if (state.studio === "pronunciation") renderStudioPronunciation(container, cat);
+    else if (state.studio === "image-lecture") renderStudioImageLecture(container, cat);
     else if (state.studio === "frameworks") renderStudioFrameworks(container, cat);
     else if (state.studio === "listening-writing") renderStudioListeningWriting(container, cat);
     else renderStudioReadingWriting(container, cat);
@@ -1279,6 +1475,52 @@
               : ""
           }
         </div>
+
+        <!-- Answer Short Question (ASQ) Rapid-Fire Deck -->
+        ${(() => {
+          const asqList = cat.asqDrills || [];
+          if (!asqList.length) return "";
+          const cur = asqList[state.asqIdx % asqList.length] || asqList[0];
+          const res = state.asqLastResult && state.asqLastResult.drillId === cur.id ? state.asqLastResult : null;
+          const catLabel = cur.category || "Academic";
+          return `
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:10px;">
+            <div>
+              <h2 class="card-title">Answer Short Question · Rapid-Fire (${(state.asqIdx % asqList.length) + 1} / ${asqList.length})</h2>
+              <p class="card-sub">Answer in 1–3 crisp words. Builds Listening + Speaking + Vocabulary speed.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="chip chip-blue">Score: ${state.asqScore.correct} / ${state.asqScore.attempted}</span>
+              <span class="chip chip-neutral">${esc(catLabel)}</span>
+            </div>
+          </div>
+          <div class="asq-rapid-box">
+            ${audioPlayerHtml({ id: "btnAsqPlay", label: "Listen to question" })}
+            <div class="asq-q-text">${esc(cur.question)}</div>
+            <div style="margin-bottom:10px;">
+              ${recorderHtml({ id: "btnAsqRecord", label: "Speak your 1–3 word answer", hint: "Or type it below and press Enter.", maxSec: 10, compact: true, kbd: false })}
+              <div id="asqMicHelp"></div>
+            </div>
+            <form class="ladder-type-row" id="asqForm" autocomplete="off">
+              <input type="text" id="asqInput" class="input-area input-compact" placeholder="Type 1–3 word answer (e.g., ${esc(catLabel.toLowerCase())} term)…" value="${esc(state.asqInput)}" />
+              <button type="submit" class="btn btn-primary btn-sm" id="btnAsqCheck">Check</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAsqNext">Next Q →</button>
+            </form>
+            ${
+              res
+                ? `
+              <div class="coach-callout ${res.correct ? "callout-ok" : "callout-err"}" style="margin-top:12px;">
+                <div style="font-weight:700;color:${res.correct ? "var(--emerald)" : "var(--red)"};">
+                  ${res.correct ? `✓ Correct (${esc(res.matchedAnswer)})` : `✕ Expected: ${esc(res.expectedLabel)}`}
+                </div>
+                <div style="font-size:12.5px;margin-top:4px;color:var(--ink);">${esc(res.tip)}</div>
+              </div>`
+                : ""
+            }
+          </div>
+        </div>`;
+        })()}
       </div>
     `;
 
@@ -1354,10 +1596,80 @@
     });
     document.getElementById("btnRaRecord").onclick = () => toggleStudioRecord(lesson);
 
+    // Wire ASQ Rapid-Fire
+    const asqList = cat.asqDrills || [];
+    if (asqList.length) {
+      const curAsq = asqList[state.asqIdx % asqList.length] || asqList[0];
+      wirePracticePlayer("btnAsqPlay", () => ({ text: curAsq.question, accent: state.raAccent, rate: 1.0 }));
+      const asqInp = document.getElementById("asqInput");
+      if (asqInp) asqInp.oninput = (e) => { state.asqInput = e.target.value; };
+      const asqForm = document.getElementById("asqForm");
+      if (asqForm) {
+        asqForm.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const ans = (asqInp ? asqInp.value : state.asqInput || "").trim();
+          if (!ans) { toast("Speak or type a 1–3 word answer first", "info"); if (asqInp) asqInp.focus(); return; }
+          const btn = document.getElementById("btnAsqCheck");
+          await withBusy(btn, "Checking…", async () => {
+            try {
+              const out = await api("/api/learn/asq-check", { drillId: curAsq.id, response: ans });
+              const firstForQ = !state.asqLastResult || state.asqLastResult.drillId !== curAsq.id;
+              if (firstForQ) {
+                state.asqScore.attempted += 1;
+                if (out.correct) state.asqScore.correct += 1;
+              }
+              state.asqLastResult = out;
+              renderLearn();
+            } catch (err) {
+              toast(`Couldn't check answer: ${err.message}`, "err");
+            }
+          });
+        };
+      }
+      const asqNext = document.getElementById("btnAsqNext");
+      if (asqNext) {
+        asqNext.onclick = () => {
+          state.asqIdx = (state.asqIdx + 1) % asqList.length;
+          state.asqInput = "";
+          state.asqLastResult = null;
+          stopAllPlayback();
+          cancelStudioRecording();
+          renderLearn();
+        };
+      }
+      const asqRecBtn = document.getElementById("btnAsqRecord");
+      if (asqRecBtn) {
+        asqRecBtn.onclick = () =>
+          startStudioRecording({
+            id: "btnAsqRecord",
+            maxSec: 10,
+            helpSlot: "asqMicHelp",
+            processingLabel: "Checking short answer…",
+            onBlob: async (blob) => {
+              const b64 = await blobToBase64(blob);
+              const out = await api("/api/learn/asq-check", {
+                drillId: curAsq.id,
+                audioBase64: b64,
+                mimeType: blob.type || "audio/webm"
+              });
+              const firstForQ = !state.asqLastResult || state.asqLastResult.drillId !== curAsq.id;
+              if (firstForQ) {
+                state.asqScore.attempted += 1;
+                if (out.correct) state.asqScore.correct += 1;
+              }
+              state.asqInput = out.response || out.submitted || "";
+              state.asqLastResult = out;
+              renderLearn();
+            }
+          });
+      }
+    }
+
     // Restore persisted mic state
     if (micBlocked) {
       setRecorder("btnRaRecord", "unavailable", { label: "Microphone unavailable", hint: "Tap to try again" });
       setRecorder("btnLadderRecord", "unavailable", { label: "Microphone unavailable", hint: "Use the typing box below" });
+      setRecorder("btnAsqRecord", "unavailable", { label: "Microphone unavailable", hint: "Use the typing box below" });
     }
     if (studioRec && document.getElementById(studioRec.id)) {
       setRecorder(studioRec.id, "recording", { label: "Recording — tap to stop", hint: "" });
@@ -1370,7 +1682,7 @@
     return i < 0 ? 0 : i;
   }
 
-  // ---------- Studio recorder (shared by Read Aloud + Repeat Sentence) ----------
+  // ---------- Studio recorder (shared by Read Aloud, Repeat Sentence, ASQ, DI, RL) ----------
   let studioRec = null; // { id, recorder, stream, meter, tick, startMs, maxSec, chunks, cancelled }
 
   function cancelStudioRecording() {
@@ -1406,7 +1718,7 @@
     try {
       if (!navigator.mediaDevices || !window.MediaRecorder) throw Object.assign(new Error("unsupported"), { name: "NotSupportedError" });
       setRecorder(id, "processing", { label: "Allow microphone access…", hint: "" });
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
       micBlocked = true;
       const info = micErrorInfo(err);
@@ -1510,6 +1822,280 @@
       };
       reader.readAsDataURL(blob);
     });
+  }
+
+  // ---------- STUDIO 2: DESCRIBE IMAGE & RETELL LECTURE (Post-Aug-2025 Human Double-Marked) ----------
+  function renderStudioImageLecture(container, cat) {
+    const diLabs = cat.describeImage || [];
+    const rlLabs = cat.retellLecture || [];
+    const di = diLabs[state.diLabIdx] || diLabs[0];
+    const rl = rlLabs[state.rlLabIdx] || rlLabs[0];
+    if (!di || !rl) {
+      container.innerHTML = `<div class="card"><p class="card-sub">Image &amp; Lecture labs are loading…</p></div>`;
+      return;
+    }
+    const diRes = state.diResult && state.diResult.labId === di.id ? state.diResult : null;
+    const rlRes = state.rlResult && state.rlResult.labId === rl.id ? state.rlResult : null;
+    const rlNoteVals = state.rlNotes[rl.id] || ["", "", ""];
+    const diSteps = di.structurePrompts
+      ? [di.structurePrompts.overview, di.structurePrompts.peakContrast, di.structurePrompts.conclusion].filter(Boolean)
+      : [];
+    const rlCols = [
+      { heading: "1. Core Topic & Scope", prompt: "Main subject & context…", sampleNote: rl.noteColumns?.topic || "" },
+      { heading: "2. Key Findings & Data", prompt: "Exact numbers, causes, mechanisms…", sampleNote: rl.noteColumns?.findings || "" },
+      { heading: "3. Implication / Caveat", prompt: "Takeaway, limit, or recommendation…", sampleNote: rl.noteColumns?.implication || "" }
+    ];
+
+    container.innerHTML = `
+      <div class="stack">
+        <!-- Card 1: Describe Image Lab -->
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:12px;">
+            <div>
+              <h2 class="card-title">Describe Image Studio · ${esc(di.title)}</h2>
+              <p class="card-sub">Post-Aug-2025 human double-marked: cite specific numbers, stages, or comparisons instead of memorized chart scripts.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%;">
+              <span class="chip chip-blue">${esc(di.chartLabel || (di.chartType || "CHART").toUpperCase())}</span>
+              <select class="select-pill" id="diLabSel" aria-label="Choose Describe Image chart">
+                ${diLabs.map((l, i) => `<option value="${i}" ${i === state.diLabIdx ? "selected" : ""}>${i + 1}. ${esc(l.title)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <div class="di-svg-stage">${di.svgChart}</div>
+              <div class="coach-callout stack-sm">
+                <strong>3-Step Natural Structure (40s)</strong>
+                <ul style="margin:4px 0 0 18px;padding:0;font-size:13px;">
+                  ${diSteps.map((st) => `<li>${esc(st)}</li>`).join("")}
+                </ul>
+              </div>
+            </div>
+            <div class="stack-sm">
+              ${recorderHtml({ id: "btnDiRecord", label: "Record 40s image description", hint: "State overview → 2–3 exact values/stages → takeaway.", maxSec: 40, compact: true })}
+              <div id="diMicHelp"></div>
+              <label for="diTypedInput" class="field-label">Or type / edit your description to check Content &amp; Template Safety</label>
+              <textarea id="diTypedInput" class="input-area" rows="4" placeholder="Describe the chart using exact categories and numbers…">${esc(state.diInput)}</textarea>
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-secondary" id="btnDiLoadTrap">Test Risky Template</button>
+                  <button type="button" class="btn btn-sm btn-soft" id="btnDiLoadModel">Load Band-79 Model</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btnDiCheck">Check Content &amp; Safety</button>
+              </div>
+              ${
+                diRes
+                  ? (() => {
+                      const risk = diRes.templateDetection?.templateRisk || "low";
+                      const riskCls = risk === "high" ? "chip-err" : risk === "medium" ? "chip-warn" : "chip-ok";
+                      const fbList = Array.isArray(diRes.feedback) ? diRes.feedback : [diRes.feedback].filter(Boolean);
+                      return `
+                    <div class="coach-callout stack-sm">
+                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+                        <span class="chip ${diRes.coveredCount >= 4 ? "chip-ok" : "chip-warn"}">Facts: ${diRes.coveredCount} / ${diRes.totalFacts}</span>
+                        <span class="chip ${riskCls}">Template Risk: ${risk.toUpperCase()}</span>
+                        <span style="font-size:12px;color:var(--muted);">${diRes.wordCount} words</span>
+                      </div>
+                      <div class="kp-grid">
+                        ${(diRes.factChecks || []).map((f) => `<div class="kp-pill ${f.hit ? "hit" : ""}">${f.hit ? "✓" : "○"} ${esc(f.label)}</div>`).join("")}
+                      </div>
+                      <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;color:var(--ink);">
+                        ${fbList.map((f) => `<li>${esc(f)}</li>`).join("")}
+                      </ul>
+                    </div>`;
+                    })()
+                  : ""
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Retell Lecture Lab -->
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:12px;">
+            <div>
+              <h2 class="card-title">Retell Lecture Studio · ${esc(rl.title)}</h2>
+              <p class="card-sub">Listen once, capture Topic / Findings / Implication notes, then retell naturally in 40 seconds.</p>
+            </div>
+            <select class="select-pill" id="rlLabSel" aria-label="Choose Retell Lecture topic">
+              ${rlLabs.map((l, i) => `<option value="${i}" ${i === state.rlLabIdx ? "selected" : ""}>Lecture ${i + 1}: ${esc(l.title)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            ${audioPlayerHtml({ id: "btnRlPlay", label: "Listen to lecture clip" })}
+          </div>
+
+          <div class="noteboard-grid" style="margin-bottom:14px;">
+            ${rlCols.map((col, idx) => `
+              <div class="noteboard-col">
+                <div class="noteboard-head">${esc(col.heading)}</div>
+                <textarea class="rl-note-col" data-rl-col="${idx}" rows="2" placeholder="${esc(col.prompt)}">${esc(rlNoteVals[idx] || "")}</textarea>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="stack-sm">
+            ${recorderHtml({ id: "btnRlRecord", label: "Record 40s lecture retell", hint: "Connect Topic → Findings → Implication without filler scripts.", maxSec: 40, compact: true })}
+            <div id="rlMicHelp"></div>
+            <textarea id="rlTypedInput" class="input-area" rows="3" placeholder="Or type your 40-second lecture retell here…">${esc(state.rlInput)}</textarea>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-secondary" id="btnRlFillNotes">Load Model Notes</button>
+                <button type="button" class="btn btn-sm btn-soft" id="btnRlLoadModel">Load Natural Retell</button>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnRlCheck">Check Key Points &amp; Safety</button>
+            </div>
+            ${
+              rlRes
+                ? (() => {
+                    const risk = rlRes.templateDetection?.templateRisk || "low";
+                    const riskCls = risk === "high" ? "chip-err" : risk === "medium" ? "chip-warn" : "chip-ok";
+                    const fbList = Array.isArray(rlRes.feedback) ? rlRes.feedback : [rlRes.feedback].filter(Boolean);
+                    return `
+                  <div class="coach-callout stack-sm">
+                    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+                      <span class="chip ${rlRes.coveredCount >= 3 ? "chip-ok" : "chip-warn"}">Key Points: ${rlRes.coveredCount} / ${rlRes.totalPoints}</span>
+                      <span class="chip ${riskCls}">Template Risk: ${risk.toUpperCase()}</span>
+                      <span style="font-size:12px;color:var(--muted);">${rlRes.wordCount} words</span>
+                    </div>
+                    <div class="kp-grid">
+                      ${(rlRes.pointChecks || []).map((p) => `<div class="kp-pill ${p.hit ? "hit" : ""}">${p.hit ? "✓" : "○"} ${esc(p.label)}</div>`).join("")}
+                    </div>
+                    <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;color:var(--ink);">
+                      ${fbList.map((f) => `<li>${esc(f)}</li>`).join("")}
+                    </ul>
+                  </div>`;
+                  })()
+                : ""
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("diLabSel").onchange = (e) => {
+      state.diLabIdx = Number(e.target.value);
+      state.diInput = "";
+      state.diResult = null;
+      cancelStudioRecording();
+      renderLearn();
+    };
+    document.getElementById("rlLabSel").onchange = (e) => {
+      state.rlLabIdx = Number(e.target.value);
+      state.rlInput = "";
+      state.rlResult = null;
+      cancelStudioRecording();
+      stopAllPlayback();
+      renderLearn();
+    };
+    const diTa = document.getElementById("diTypedInput");
+    if (diTa) diTa.oninput = (e) => { state.diInput = e.target.value; };
+    document.getElementById("btnDiLoadTrap").onclick = () => { state.diInput = di.templateTrap; renderLearn(); };
+    document.getElementById("btnDiLoadModel").onclick = () => { state.diInput = di.modelResponse; renderLearn(); };
+    const diCheckBtn = document.getElementById("btnDiCheck");
+    diCheckBtn.onclick = () => {
+      const txt = (diTa ? diTa.value : state.diInput || "").trim();
+      if (!txt) { toast("Speak or type your description first", "info"); if (diTa) diTa.focus(); return; }
+      state.diInput = txt;
+      return withBusy(diCheckBtn, "Checking…", async () => {
+        try {
+          state.diResult = await api("/api/learn/describe-image-check", {
+            learnerId: LEARNER_ID,
+            labId: di.id,
+            transcript: txt,
+            responseMode: "typed"
+          });
+          refreshDashboard().catch(() => {});
+          renderLearn();
+        } catch (err) {
+          toast(`Couldn't check description: ${err.message}`, "err");
+        }
+      });
+    };
+    document.getElementById("btnDiRecord").onclick = () =>
+      startStudioRecording({
+        id: "btnDiRecord",
+        maxSec: 40,
+        helpSlot: "diMicHelp",
+        processingLabel: "Checking image description…",
+        onBlob: async (blob) => {
+          const b64 = await blobToBase64(blob);
+          const out = await api("/api/learn/describe-image-check", {
+            learnerId: LEARNER_ID,
+            labId: di.id,
+            audioBase64: b64,
+            mimeType: blob.type || "audio/webm"
+          });
+          state.diInput = out.transcript || "";
+          state.diResult = out;
+          refreshDashboard().catch(() => {});
+          renderLearn();
+        }
+      });
+
+    wirePracticePlayer("btnRlPlay", () => ({ text: rl.audioScript, accent: state.raAccent, rate: 1.0 }));
+    container.querySelectorAll(".rl-note-col").forEach((ta) => {
+      ta.oninput = () => {
+        const arr = [...(state.rlNotes[rl.id] || ["", "", ""])];
+        arr[Number(ta.dataset.rlCol)] = ta.value;
+        state.rlNotes[rl.id] = arr;
+      };
+    });
+    document.getElementById("btnRlFillNotes").onclick = () => {
+      state.rlNotes[rl.id] = rlCols.map((c) => c.sampleNote);
+      renderLearn();
+    };
+    const rlTa = document.getElementById("rlTypedInput");
+    if (rlTa) rlTa.oninput = (e) => { state.rlInput = e.target.value; };
+    document.getElementById("btnRlLoadModel").onclick = () => { state.rlInput = rl.modelRetell; renderLearn(); };
+    const rlCheckBtn = document.getElementById("btnRlCheck");
+    rlCheckBtn.onclick = () => {
+      const txt = (rlTa ? rlTa.value : state.rlInput || "").trim();
+      if (!txt) { toast("Speak or type your retell first", "info"); if (rlTa) rlTa.focus(); return; }
+      state.rlInput = txt;
+      return withBusy(rlCheckBtn, "Checking…", async () => {
+        try {
+          state.rlResult = await api("/api/learn/retell-check", {
+            learnerId: LEARNER_ID,
+            labId: rl.id,
+            transcript: txt,
+            responseMode: "typed"
+          });
+          refreshDashboard().catch(() => {});
+          renderLearn();
+        } catch (err) {
+          toast(`Couldn't check retell: ${err.message}`, "err");
+        }
+      });
+    };
+    document.getElementById("btnRlRecord").onclick = () =>
+      startStudioRecording({
+        id: "btnRlRecord",
+        maxSec: 40,
+        helpSlot: "rlMicHelp",
+        processingLabel: "Checking lecture retell…",
+        onBlob: async (blob) => {
+          const b64 = await blobToBase64(blob);
+          const out = await api("/api/learn/retell-check", {
+            learnerId: LEARNER_ID,
+            labId: rl.id,
+            audioBase64: b64,
+            mimeType: blob.type || "audio/webm"
+          });
+          state.rlInput = out.transcript || "";
+          state.rlResult = out;
+          refreshDashboard().catch(() => {});
+          renderLearn();
+        }
+      });
+
+    if (micBlocked) {
+      setRecorder("btnDiRecord", "unavailable", { label: "Microphone unavailable", hint: "Type your description below" });
+      setRecorder("btnRlRecord", "unavailable", { label: "Microphone unavailable", hint: "Type your retell below" });
+    }
   }
 
   function renderStudioFrameworks(container, cat) {
@@ -2023,14 +2609,18 @@
                     const byId = Object.fromEntries(rop.orderedBoxes.map((b) => [b.id, b]));
                     const checks = state.ropCheckResult?.pairChecks || [];
                     return `
-                  <div class="stack-sm">
+                  <div class="stack-sm" id="studioRopList">
                     ${order
                       .map((pid, idx) => {
                         const box = byId[pid];
                         const pair = checks[idx];
                         return `
-                        <div class="reorder-card">
-                          <div style="font-size:13px;"><span class="reorder-pos" style="display:inline-flex;margin-right:8px;" aria-hidden="true">${idx + 1}</span>${esc(box?.text || "")}</div>
+                        <div class="reorder-card" draggable="true" data-studio-rop-idx="${idx}">
+                          <div style="display:flex;align-items:flex-start;gap:6px;font-size:13px;">
+                            <span class="reorder-grip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+                            <span class="reorder-pos" style="display:inline-flex;flex-shrink:0;" aria-hidden="true">${idx + 1}</span>
+                            <span>${esc(box?.text || "")}</span>
+                          </div>
                           <div style="display:flex;gap:4px;flex-shrink:0;">
                             <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-up="${idx}" aria-label="Move paragraph ${idx + 1} up" ${idx === 0 ? "disabled" : ""}>↑</button>
                             <button type="button" class="btn btn-sm btn-secondary" data-studio-rop-down="${idx}" aria-label="Move paragraph ${idx + 1} down" ${idx === order.length - 1 ? "disabled" : ""}>↓</button>
@@ -2046,7 +2636,7 @@
                       .join("")}
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
                       <span style="font-size:12px;font-weight:700;color:var(--ink);">
-                        ${state.ropCheckResult ? `Adjacent Pairs Score: ${state.ropCheckResult.result.score} / ${state.ropCheckResult.result.maxScore}` : "Arrange the paragraphs in logical order."}
+                        ${state.ropCheckResult ? `Adjacent Pairs Score: ${state.ropCheckResult.result.score} / ${state.ropCheckResult.result.maxScore}` : "Drag paragraphs (or tap ↑ / ↓) into logical order."}
                       </span>
                       <button type="button" class="btn btn-primary btn-sm" id="btnRopCheck">Check Adjacent Pairs</button>
                     </div>
@@ -2070,10 +2660,90 @@
               </div>
             </div>
             <p style="font-size:13px;color:var(--muted);background:var(--fill);padding:10px 12px;border-radius:10px;margin:0 0 12px;">${esc(swt.passage)}</p>
+            ${editorToolbarHtml("swtStudioToolbar", writingZoneInfo("summarize_written_text", state.swtText))}
             <textarea id="swtStudioTextarea" class="input-area" rows="4" spellcheck="false" style="font-size:14px;">${esc(state.swtText)}</textarea>
             <div id="swtGateMsg" style="font-size:12px;margin-top:10px;color:var(--muted);"></div>
           </div>
         </div>
+
+        <!-- Write Essay (200-300w) Builder Studio -->
+        ${(() => {
+          const essayLabs = cat.essayBuilders || [];
+          if (!essayLabs.length) return "";
+          const es = essayLabs[state.essayLabIdx] || essayLabs[0];
+          const esRes = state.essayResult && state.essayResult.labId === es.id ? state.essayResult : null;
+          const esZone = writingZoneInfo("write_essay", state.essayText);
+          const outlineCards = es.outline
+            ? [
+                { label: "1. Introduction", targetWords: "35–45w", guidance: es.outline.intro || "" },
+                { label: "2. Body Paragraph 1", targetWords: "70–85w", guidance: es.outline.body1 || "" },
+                { label: "3. Body Paragraph 2", targetWords: "70–85w", guidance: es.outline.body2 || "" },
+                { label: "4. Conclusion", targetWords: "35–45w", guidance: es.outline.conclusion || "" }
+              ]
+            : [];
+          return `
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:12px;">
+            <div>
+              <h2 class="card-title">Write Essay Studio · 200–300w Builder</h2>
+              <p class="card-sub">Post-Aug-2025 human double-marked: 4 focused paragraphs, 200–300 words, zero boilerplate templates.</p>
+            </div>
+            <select class="select-pill" id="essayLabSel" aria-label="Choose Essay topic">
+              ${essayLabs.map((l, i) => `<option value="${i}" ${i === state.essayLabIdx ? "selected" : ""}>Topic ${i + 1}: ${esc(l.title)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div class="coach-callout" style="margin-bottom:12px;">
+            <strong>Prompt:</strong> ${esc(es.prompt)}
+          </div>
+
+          <div class="essay-outline-grid">
+            ${outlineCards.map((o) => `
+              <div class="essay-outline-card">
+                <strong>${esc(o.label)} (${esc(o.targetWords)})</strong>
+                <div style="color:var(--ink);">${esc(o.guidance)}</div>
+              </div>
+            `).join("")}
+          </div>
+
+          ${editorToolbarHtml("essayStudioToolbar", esZone)}
+          <textarea id="essayStudioTextarea" class="input-area" rows="8" spellcheck="false" placeholder="Write your 4-paragraph, 200–300 word essay here…">${esc(state.essayText)}</textarea>
+
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-secondary" id="btnEssayTrap">Test Risky Template</button>
+              <button type="button" class="btn btn-sm btn-soft" id="btnEssayModel">Load 230w Band-79 Model</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnEssayClear">Clear</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnEssayCheck">Check Form, Ideas &amp; Safety</button>
+          </div>
+
+          ${
+            esRes
+              ? (() => {
+                  const risk = esRes.templateDetection?.templateRisk || "low";
+                  const riskCls = risk === "high" ? "chip-err" : risk === "medium" ? "chip-warn" : "chip-ok";
+                  const formCls = esRes.formZone === "safe" ? "chip-ok" : esRes.formZone === "partial" ? "chip-warn" : "chip-err";
+                  return `
+                <div class="coach-callout stack-sm" style="margin-top:12px;">
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                    <span class="chip ${formCls}">${esRes.wordCount} words · ${esRes.formZone === "safe" ? "2/2 Form" : esRes.formZone === "partial" ? "1/2 Form" : "0/2 Zero-Out"}</span>
+                    <span class="chip ${esRes.paragraphCount >= 3 ? "chip-ok" : "chip-warn"}">${esRes.paragraphCount} paragraphs</span>
+                    <span class="chip ${riskCls}">Template Risk: ${risk.toUpperCase()}</span>
+                    <span class="chip chip-blue">Concepts: ${esRes.coveredCount}/${esRes.totalConcepts}</span>
+                  </div>
+                  <div class="kp-grid">
+                    ${esRes.conceptChecks.map((c) => `<div class="kp-pill ${c.hit ? "hit" : ""}">${c.hit ? "✓" : "○"} ${esc(c.label)}</div>`).join("")}
+                  </div>
+                  <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;">
+                    ${(esRes.feedback || []).map((f) => `<li>${esc(f)}</li>`).join("")}
+                  </ul>
+                </div>`;
+                })()
+              : ""
+          }
+        </div>`;
+        })()}
       </div>
     `;
 
@@ -2103,26 +2773,41 @@
       state.ropCheckResult = null;
       renderLearn();
     };
+    const moveStudioRop = (from, to) => {
+      const arr = [...(state.ropOrder || ["C", "A", "D", "B"])];
+      if (from === to || from < 0 || to < 0 || from >= arr.length || to >= arr.length) return;
+      const [moved] = arr.splice(from, 1);
+      arr.splice(to, 0, moved);
+      state.ropOrder = arr;
+      state.ropCheckResult = null;
+      renderLearn();
+    };
     document.querySelectorAll("[data-studio-rop-up]").forEach((b) => {
-      b.onclick = () => {
-        const i = Number(b.dataset.studioRopUp);
-        const arr = [...(state.ropOrder || ["C", "A", "D", "B"])];
-        [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
-        state.ropOrder = arr;
-        state.ropCheckResult = null;
-        renderLearn();
-      };
+      b.onclick = () => { const i = Number(b.dataset.studioRopUp); moveStudioRop(i, i - 1); };
     });
     document.querySelectorAll("[data-studio-rop-down]").forEach((b) => {
-      b.onclick = () => {
-        const i = Number(b.dataset.studioRopDown);
-        const arr = [...(state.ropOrder || ["C", "A", "D", "B"])];
-        [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
-        state.ropOrder = arr;
-        state.ropCheckResult = null;
-        renderLearn();
+      b.onclick = () => { const i = Number(b.dataset.studioRopDown); moveStudioRop(i, i + 1); };
+    });
+    // HTML5 drag-and-drop for Practice Shuffle ROP cards
+    let dragStudioIdx = null;
+    document.querySelectorAll("[data-studio-rop-idx]").forEach((card) => {
+      const idx = Number(card.dataset.studioRopIdx);
+      card.ondragstart = (ev) => {
+        dragStudioIdx = idx;
+        card.classList.add("dragging");
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(idx)); }
+      };
+      card.ondragend = () => { card.classList.remove("dragging"); dragStudioIdx = null; };
+      card.ondragover = (ev) => { ev.preventDefault(); card.classList.add("drag-over"); };
+      card.ondragleave = () => card.classList.remove("drag-over");
+      card.ondrop = (ev) => {
+        ev.preventDefault();
+        card.classList.remove("drag-over");
+        const from = dragStudioIdx !== null ? dragStudioIdx : Number(ev.dataTransfer?.getData("text/plain"));
+        if (Number.isInteger(from) && from !== idx) moveStudioRop(from, idx);
       };
     });
+
     const ropCheckBtn = document.getElementById("btnRopCheck");
     if (ropCheckBtn) {
       ropCheckBtn.onclick = () => withBusy(ropCheckBtn, "Checking…", async () => {
@@ -2160,7 +2845,57 @@
       clearTimeout(swtDebounce);
       swtDebounce = setTimeout(runSwtCheck, 350);
     };
+    wireEditorToolbar("swtStudioToolbar", "swtStudioTextarea", "summarize_written_text", (val) => {
+      state.swtText = val;
+      clearTimeout(swtDebounce);
+      swtDebounce = setTimeout(runSwtCheck, 200);
+    });
     runSwtCheck();
+
+    // Wire Write Essay 200-300w Builder
+    const essayLabs = cat.essayBuilders || [];
+    if (essayLabs.length) {
+      const es = essayLabs[state.essayLabIdx] || essayLabs[0];
+      const esSel = document.getElementById("essayLabSel");
+      if (esSel) {
+        esSel.onchange = (e) => {
+          state.essayLabIdx = Number(e.target.value);
+          state.essayText = "";
+          state.essayResult = null;
+          renderLearn();
+        };
+      }
+      const esTa = document.getElementById("essayStudioTextarea");
+      if (esTa) esTa.oninput = (e) => { state.essayText = e.target.value; };
+      wireEditorToolbar("essayStudioToolbar", "essayStudioTextarea", "write_essay", (val) => { state.essayText = val; });
+      const trapBtn = document.getElementById("btnEssayTrap");
+      if (trapBtn) trapBtn.onclick = () => { state.essayText = es.templateTrap; state.essayResult = null; renderLearn(); };
+      const modelBtn = document.getElementById("btnEssayModel");
+      if (modelBtn) modelBtn.onclick = () => { state.essayText = es.sampleBand79; state.essayResult = null; renderLearn(); };
+      const clrBtn = document.getElementById("btnEssayClear");
+      if (clrBtn) clrBtn.onclick = () => { state.essayText = ""; state.essayResult = null; renderLearn(); };
+      const esCheckBtn = document.getElementById("btnEssayCheck");
+      if (esCheckBtn) {
+        esCheckBtn.onclick = () => {
+          const txt = (esTa ? esTa.value : state.essayText || "").trim();
+          if (!txt) { toast("Write or load a draft essay first", "info"); if (esTa) esTa.focus(); return; }
+          state.essayText = txt;
+          return withBusy(esCheckBtn, "Checking…", async () => {
+            try {
+              state.essayResult = await api("/api/learn/essay-check", {
+                learnerId: LEARNER_ID,
+                labId: es.id,
+                text: txt
+              });
+              refreshDashboard().catch(() => {});
+              renderLearn();
+            } catch (err) {
+              toast(`Couldn't check essay: ${err.message}`, "err");
+            }
+          });
+        };
+      }
+    }
   }
 
   // ---------- VIEW 3: EXAMS HUB ----------
@@ -2436,6 +3171,9 @@
     state.examPlayed = new Set(init.playedAudioIds);
     state.examSubmitted = new Set(Object.keys(init.evaluations));
     state.examAnswers = init.rawResponses ? { ...init.rawResponses } : {};
+    state.examNotes = {};
+    state.ropTouched = new Set(Object.keys(init.evaluations));
+    state.examTimeLocked = false;
     state.readingLeft = init.readingRemainingSec;
     state.listeningLeft = init.listeningRemainingSec;
     state.examPhase = init.skipCheck ? "running" : "check";
@@ -2637,7 +3375,7 @@
         try {
           if (!navigator.mediaDevices || !window.MediaRecorder) throw Object.assign(new Error("unsupported"), { name: "NotSupportedError" });
           setRecorder("btnCheckMic", "processing", { label: "Allow microphone access…" });
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
           micBlocked = false;
           state.mediaStream = stream;
           setRecorder("btnCheckMic", "recording", { label: "Listening… tap to stop", hint: "Say: “Hello, this is a mic test.”" });
@@ -2685,6 +3423,7 @@
     state.recordedDuration = 0;
     state.recordingDone = null;
     state.speakingStage = "idle";
+    state.examTimeLocked = false;
     state.audioWaitLeft = 3;
     state.prepLeft = spec.prepSeconds || 0;
     state.recordLeft = spec.recordSeconds || 0;
@@ -2745,6 +3484,56 @@
     return `<button type="button" class="rfib-blank ${filled ? "filled" : ""} ${selected ? "selected" : ""}" data-rfib-idx="${idx}" aria-label="Blank ${idx + 1}${filled ? `: ${esc(val)}. Tap to clear` : ": empty. Tap to select"}">${filled ? esc(val) : `<span class="rfib-num">${idx + 1}</span>`}</button>`;
   }
 
+  function examNotepadHtml(item, spec) {
+    const needsPad = item.type === "summarize_group_discussion" || item.type === "retell_lecture" || spec.part === 3;
+    if (!needsPad) return "";
+    const saved = state.examNotes[item.id];
+    if (item.type === "summarize_group_discussion") {
+      const cols = Array.isArray(saved) ? saved : ["", "", ""];
+      const names = ["Speaker 1", "Speaker 2", "Speaker 3"];
+      return `
+        <details class="exam-notepad" open>
+          <summary>Erasable Notepad · 3-Speaker Columns (not scored)</summary>
+          <div class="exam-notepad-grid">
+            ${names.map((n, i) => `
+              <div>
+                <div class="field-label" style="margin:0;">${n}</div>
+                <textarea rows="3" data-exam-note-col="${i}" placeholder="${n} stance / key terms…" aria-label="${n} notes">${esc(cols[i] || "")}</textarea>
+              </div>
+            `).join("")}
+          </div>
+        </details>`;
+    }
+    const text = typeof saved === "string" ? saved : "";
+    return `
+      <details class="exam-notepad" ${item.type === "retell_lecture" || item.type === "summarize_spoken_text" ? "open" : ""}>
+        <summary>Erasable Notepad (optional · not scored)</summary>
+        <textarea rows="3" id="examSingleNotepad" placeholder="Jot down keywords, numbers, and speaker contrasts while you listen…" aria-label="Exam erasable notepad">${esc(text)}</textarea>
+      </details>`;
+  }
+
+  function lockCurrentExamInputs(reason) {
+    if (state.examTimeLocked) return;
+    state.examTimeLocked = true;
+    const stage = document.getElementById("examStageInner");
+    if (!stage) return;
+    if (!document.getElementById("examTimeLockBanner")) {
+      const b = document.createElement("div");
+      b.id = "examTimeLockBanner";
+      b.className = "time-locked-banner";
+      b.setAttribute("role", "alert");
+      b.innerHTML = `${icon("clock")}<span>${esc(reason || "Time is up — click Next to submit your saved answer.")}</span>`;
+      stage.insertBefore(b, stage.firstChild);
+    }
+    stage.querySelectorAll("textarea, input, select, button[data-rfib-idx], button[data-bank-word], button[data-move-up], button[data-move-down], button[data-hiw-idx], .editor-btn").forEach((el) => {
+      if (el.id === "examSingleNotepad" || el.hasAttribute("data-exam-note-col")) return;
+      if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") el.readOnly = true;
+      el.disabled = true;
+    });
+    stage.querySelectorAll('[draggable="true"]').forEach((el) => el.setAttribute("draggable", "false"));
+    toast(reason || "Time is up — click Next to submit", "info");
+  }
+
   function renderExamHeaderAndStage(entry) {
     const bp = state.exam.blueprint;
     const { item, spec } = entry;
@@ -2766,6 +3555,7 @@
     const audioBlock = hasAudio
       ? audioPlayerHtml({ id: "btnPlayExamAudio", label: alreadyPlayed ? "Audio played" : "Audio starts in 3…", mode: "exam", locked: alreadyPlayed })
       : "";
+    const notepadBlock = examNotepadHtml(item, spec);
 
     let taskBody = "";
     let wide = false;
@@ -2776,14 +3566,6 @@
         taskBody = `<div class="notice notice-err">${icon("alert", "notice-ico")}<div class="notice-body"><strong>This question didn't load</strong><span>Tap Next to skip it. It won't count against you.</span></div></div>`;
         state.speakingStage = "broken";
       } else {
-        const noteboard =
-          item.type === "summarize_group_discussion" && item.turns
-            ? `
-            <details class="typed-fallback notes-box">
-              <summary>Notepad (optional)</summary>
-              <textarea class="input-area" rows="3" aria-label="Your notes" placeholder="Jot down key points while you listen…"></textarea>
-            </details>`
-            : "";
         wide = !!item.svgChart;
         taskBody = `
           <div class="${wide ? "stage-grid" : "stack"}">
@@ -2791,7 +3573,7 @@
               ${item.svgChart ? `<div class="exam-box exam-box-paper chart-box">${item.svgChart}</div>` : ""}
               ${item.passage ? `<div class="passage-card">${esc(item.passage)}</div>` : ""}
               ${item.promptText && item.promptText !== item.passage ? `<div class="exam-box exam-box-paper prompt-box">${esc(item.promptText)}</div>` : ""}
-              ${noteboard}
+              ${notepadBlock}
             </div>
             <div class="stack">
               <div class="speak-phase"><span class="phase-pill phase-listen" id="examPhasePill">Get ready</span></div>
@@ -2808,18 +3590,22 @@
       }
     } else if (spec.modality === "writing") {
       const txt = typeof savedResp === "string" ? savedResp : "";
-      const wc = (txt.trim().match(/\S+/g) || []).length;
+      const zone = writingZoneInfo(item.type, txt);
       const range = item.type === "summarize_written_text" ? [5, 75] : item.type === "summarize_spoken_text" ? [50, 70] : [200, 300];
-      const rule = item.type === "summarize_written_text" ? "One sentence, 5–75 words" : item.type === "summarize_spoken_text" ? "50–70 words" : "200–300 words";
+      const rule = item.type === "summarize_written_text" ? "One sentence, 5–75 words" : item.type === "summarize_spoken_text" ? "50–70 words (zero-out <40 or >100)" : "200–300 words (zero-out <120 or >380)";
       wide = !!item.passage;
       taskBody = `
         <div class="${wide ? "stage-grid" : "stack"}">
           ${item.passage ? `<div class="passage-card">${esc(item.passage)}</div>` : ""}
           <div class="stack">
             ${item.promptText ? `<div class="exam-box exam-box-paper prompt-box">${esc(item.promptText)}</div>` : ""}
-            <textarea id="examWriteArea" class="input-area" rows="${item.type === "write_essay" ? 12 : 7}" aria-label="Your answer" placeholder="Write your answer here…" spellcheck="false" autocapitalize="sentences">${esc(txt)}</textarea>
+            ${notepadBlock}
+            <div>
+              ${editorToolbarHtml("examWriteToolbar", zone)}
+              <textarea id="examWriteArea" class="input-area" rows="${item.type === "write_essay" ? 12 : 7}" aria-label="Your answer" placeholder="Write your answer here…" spellcheck="false" autocapitalize="sentences">${esc(txt)}</textarea>
+            </div>
             <div class="wc-row">
-              <span>Words: <strong id="examWriteWc" class="${wc >= range[0] && wc <= range[1] ? "wc-ok" : "wc-warn"}">${wc}</strong></span>
+              <span>Words: <strong id="examWriteWc" class="${zone.tone === "ok" ? "wc-ok" : "wc-warn"}">${zone.wc}</strong></span>
               <span>${rule}</span>
             </div>
           </div>
@@ -2846,7 +3632,7 @@
       taskBody = `
         <div class="passage-card passage-blanks" id="rfibPassage">${rendered}</div>
         <div class="exam-box">
-          <div class="field-label">Word bank — tap a blank, then tap a word (or drag a word onto a blank)</div>
+          <div class="field-label">Word bank — drag a word onto a blank, or tap a blank then tap a word</div>
           <div class="word-bank" id="examWordBank">
             ${bank.map((w) => `<button type="button" class="word-chip ${used.has(w) ? "used" : ""}" draggable="${used.has(w) ? "false" : "true"}" data-bank-word="${esc(w)}" ${used.has(w) ? 'aria-disabled="true"' : ""}>${esc(w)}</button>`).join("")}
           </div>
@@ -2858,17 +3644,19 @@
         const idx = Number(idxStr);
         return `<input type="text" class="blank-inline-input blank-input" data-blank-idx="${idx}" value="${esc(vals[idx] || "")}" aria-label="Blank ${idx + 1}" autocomplete="off" autocapitalize="off" spellcheck="false" />`;
       });
-      taskBody = `<div class="passage-card passage-blanks">${rendered}</div>`;
+      taskBody = `<div class="stack"><div class="passage-card passage-blanks">${rendered}</div>${notepadBlock}</div>`;
     } else if (item.type === "reorder_paragraphs") {
       const order = Array.isArray(savedResp) ? savedResp : (item.paragraphs || []).map((p) => p.id);
       state.examAnswers[item.id] = order;
       const byId = Object.fromEntries((item.paragraphs || []).map((p) => [p.id, p]));
       taskBody = `
+        <p class="field-hint" style="margin-top:0;">Drag and drop paragraphs into the correct order (or use ↑ / ↓ buttons).</p>
         <ol class="reorder-list" id="examReorderList">
           ${order
             .map(
               (pid, i) => `
-            <li class="reorder-item">
+            <li class="reorder-item" draggable="true" data-rop-idx="${i}">
+              <span class="reorder-grip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
               <span class="reorder-pos" aria-hidden="true">${i + 1}</span>
               <div class="reorder-text">${esc(byId[pid]?.text || "")}</div>
               <div class="reorder-btns">
@@ -2885,16 +3673,22 @@
       const picked = new Set(Array.isArray(savedResp) ? savedResp.map(Number) : []);
       state.examAnswers[item.id] = [...picked];
       taskBody = `
-        <div class="passage-card hiw-passage">
-          ${(item.displayedWords || [])
-            .map((w) => `<button type="button" class="hiw-word ${picked.has(w.index) ? "selected" : ""}" aria-pressed="${picked.has(w.index)}" data-hiw-idx="${w.index}">${esc(w.text)}</button>`)
-            .join(" ")}
+        <div class="stack">
+          <div class="passage-card hiw-passage">
+            ${(item.displayedWords || [])
+              .map((w) => `<button type="button" class="hiw-word ${picked.has(w.index) ? "selected" : ""}" aria-pressed="${picked.has(w.index)}" data-hiw-idx="${w.index}">${esc(w.text)}</button>`)
+              .join(" ")}
+          </div>
+          <p class="field-hint">Tap each word that is different from what the speaker says. Tap again to undo.</p>
+          ${notepadBlock}
         </div>
-        <p class="field-hint">Tap each word that is different from what the speaker says. Tap again to undo.</p>
       `;
     } else if (item.type === "write_from_dictation") {
       taskBody = `
-        <textarea id="examWfdArea" class="input-area" rows="3" aria-label="Sentence you heard" placeholder="Type the sentence exactly as you heard it…" autocomplete="off" autocapitalize="sentences" spellcheck="false">${esc(typeof savedResp === "string" ? savedResp : "")}</textarea>
+        <div class="stack">
+          <textarea id="examWfdArea" class="input-area" rows="3" aria-label="Sentence you heard" placeholder="Type the sentence exactly as you heard it…" autocomplete="off" autocapitalize="sentences" spellcheck="false">${esc(typeof savedResp === "string" ? savedResp : "")}</textarea>
+          ${notepadBlock}
+        </div>
       `;
     } else {
       const multi = item.type === "reading_mcq_multiple" || item.type === "listening_mcq_multiple";
@@ -2920,6 +3714,7 @@
                 })
                 .join("")}
             </div>
+            ${notepadBlock}
           </div>
         </div>
       `;
@@ -2953,18 +3748,30 @@
     const playBtn = document.getElementById("btnPlayExamAudio");
     if (playBtn) playBtn.onclick = () => playExamAudio(entry);
 
+    // Wire erasable notepad persistence
+    const singlePad = document.getElementById("examSingleNotepad");
+    if (singlePad) singlePad.oninput = () => { state.examNotes[item.id] = singlePad.value; };
+    stage.querySelectorAll("[data-exam-note-col]").forEach((ta) => {
+      ta.oninput = () => {
+        const cols = Array.isArray(state.examNotes[item.id]) ? [...state.examNotes[item.id]] : ["", "", ""];
+        cols[Number(ta.dataset.examNoteCol)] = ta.value;
+        state.examNotes[item.id] = cols;
+      };
+    });
+
     const writeEl = document.getElementById("examWriteArea");
     if (writeEl) {
-      writeEl.oninput = () => {
-        state.examAnswers[item.id] = writeEl.value;
+      const updateWriteWc = (val) => {
+        state.examAnswers[item.id] = val;
         const wcEl = document.getElementById("examWriteWc");
-        const n = (writeEl.value.trim().match(/\S+/g) || []).length;
+        const z = writingZoneInfo(item.type, val);
         if (wcEl) {
-          wcEl.textContent = String(n);
-          const r = state.wcRange || [0, 9999];
-          wcEl.className = n >= r[0] && n <= r[1] ? "wc-ok" : "wc-warn";
+          wcEl.textContent = String(z.wc);
+          wcEl.className = z.tone === "ok" ? "wc-ok" : "wc-warn";
         }
       };
+      writeEl.oninput = () => updateWriteWc(writeEl.value);
+      wireEditorToolbar("examWriteToolbar", "examWriteArea", item.type, updateWriteWc);
     }
 
     const wfdEl = document.getElementById("examWfdArea");
@@ -2986,9 +3793,10 @@
       el.oninput = handler;
     });
 
-    // Reading FIB drag: select blank → tap word, drag & drop, tap filled blank to clear
+    // Reading FIB drag: drag-from-bank-to-blank, drop-to-swap, tap blank -> tap word, with preserved focus
     if (item.type === "reading_fib_drag") {
       const fill = (idx, word) => {
+        if (state.examTimeLocked) return;
         const arr = [...(state.examAnswers[item.id] || [])];
         const prevIdx = arr.indexOf(word);
         if (prevIdx >= 0) arr[prevIdx] = "";
@@ -2998,10 +3806,13 @@
         state.rfibSel = nextEmpty >= 0 ? nextEmpty : idx;
         renderExamHeaderAndStage(entry);
         restoreExamTimerDisplay(entry);
+        const focusTarget = document.querySelector(`[data-rfib-idx="${state.rfibSel}"]`);
+        if (focusTarget) focusTarget.focus();
       };
       stage.querySelectorAll("[data-rfib-idx]").forEach((b) => {
         const idx = Number(b.dataset.rfibIdx);
         b.onclick = () => {
+          if (state.examTimeLocked) return;
           const arr = [...(state.examAnswers[item.id] || [])];
           if (arr[idx]) { arr[idx] = ""; state.examAnswers[item.id] = arr; }
           state.rfibSel = idx;
@@ -3014,15 +3825,20 @@
         b.ondragleave = () => b.classList.remove("drop-hover");
         b.ondrop = (ev) => {
           ev.preventDefault();
+          b.classList.remove("drop-hover");
           const w = ev.dataTransfer ? ev.dataTransfer.getData("text/plain") : "";
           if (w) fill(idx, w);
         };
       });
       stage.querySelectorAll("[data-bank-word]").forEach((btn) => {
-        btn.ondragstart = (ev) => { if (ev.dataTransfer) ev.dataTransfer.setData("text/plain", btn.dataset.bankWord); btn.classList.add("dragging"); };
+        btn.ondragstart = (ev) => {
+          if (btn.classList.contains("used")) { ev.preventDefault(); return; }
+          if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", btn.dataset.bankWord); }
+          btn.classList.add("dragging");
+        };
         btn.ondragend = () => btn.classList.remove("dragging");
         btn.onclick = () => {
-          if (btn.classList.contains("used")) return;
+          if (btn.classList.contains("used") || state.examTimeLocked) return;
           const arr = state.examAnswers[item.id] || [];
           let idx = state.rfibSel || 0;
           if (arr[idx]) { const e = arr.findIndex((v) => !v); if (e >= 0) idx = e; }
@@ -3032,9 +3848,13 @@
     }
 
     const moveTo = (from, to) => {
+      if (state.examTimeLocked) return;
       const arr = [...state.examAnswers[item.id]];
-      [arr[from], arr[to]] = [arr[to], arr[from]];
+      if (from === to || from < 0 || to < 0 || from >= arr.length || to >= arr.length) return;
+      const [moved] = arr.splice(from, 1);
+      arr.splice(to, 0, moved);
       state.examAnswers[item.id] = arr;
+      state.ropTouched.add(item.id);
       renderExamHeaderAndStage(entry);
       restoreExamTimerDisplay(entry);
       const focusSel = to < from ? `[data-move-up="${to}"]` : `[data-move-down="${to}"]`;
@@ -3047,6 +3867,26 @@
     });
     stage.querySelectorAll("[data-move-down]").forEach((btn) => {
       btn.onclick = () => { const i = Number(btn.dataset.moveDown); moveTo(i, i + 1); };
+    });
+    // Real HTML5 Drag-and-Drop for Exam Reorder Paragraphs
+    let dragExamRopIdx = null;
+    stage.querySelectorAll("[data-rop-idx]").forEach((li) => {
+      const idx = Number(li.dataset.ropIdx);
+      li.ondragstart = (ev) => {
+        if (state.examTimeLocked) { ev.preventDefault(); return; }
+        dragExamRopIdx = idx;
+        li.classList.add("dragging");
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(idx)); }
+      };
+      li.ondragend = () => { li.classList.remove("dragging"); dragExamRopIdx = null; };
+      li.ondragover = (ev) => { ev.preventDefault(); li.classList.add("drag-over"); };
+      li.ondragleave = () => li.classList.remove("drag-over");
+      li.ondrop = (ev) => {
+        ev.preventDefault();
+        li.classList.remove("drag-over");
+        const from = dragExamRopIdx !== null ? dragExamRopIdx : Number(ev.dataTransfer?.getData("text/plain"));
+        if (Number.isInteger(from) && from !== idx) moveTo(from, idx);
+      };
     });
 
     stage.querySelectorAll("[data-hiw-idx]").forEach((btn) => {
@@ -3082,6 +3922,8 @@
     if (prevBtn && canGoBack) prevBtn.onclick = () => loadExamItem(state.examIdx - 1);
 
     document.getElementById("btnExamNext").onclick = () => submitCurrentExamItemAndAdvance(entry);
+
+    if (state.examTimeLocked) lockCurrentExamInputs("Time is up — click Next to submit your saved answer.");
   }
 
   // Re-renders (reorder / FIB) rebuild the topbar; refresh timer text immediately so it never flashes stale values
@@ -3098,6 +3940,9 @@
       if (state.speakingStage === "broken") return true;
       const typed = state.examAnswers[item.id];
       return !!state.recordedBase64 || state.speakingStage === "recording" || (typeof typed === "string" && typed.trim().length > 0);
+    }
+    if (item.type === "reorder_paragraphs") {
+      return state.ropTouched.has(item.id);
     }
     const v = state.examAnswers[item.id];
     if (Array.isArray(v)) return v.some((x) => (typeof x === "string" ? x.trim() : x != null));
@@ -3249,16 +4094,17 @@
         state.itemTimerLeft -= 1;
         setTimerValue("tItem", state.itemTimerLeft, 60);
         if (state.itemTimerLeft === 60 && !announcedMin) { announcedMin = true; announce("1 minute left"); }
-        if (state.itemTimerLeft === 0) toast("Time is up for this question — tap Next", "info");
+        if (state.itemTimerLeft === 0) lockCurrentExamInputs("Time is up for this question — click Next to submit.");
       } else if (spec.sharedTimerGroup === "reading" && state.readingLeft > 0) {
         state.readingLeft -= 1;
         setTimerValue("tShared", state.readingLeft, 60);
         if (state.readingLeft === 60) announce("1 minute of reading time left");
-        if (state.readingLeft === 0) toast("Reading time is up — tap Next to continue", "info");
+        if (state.readingLeft === 0) lockCurrentExamInputs("Reading time is up — click Next to continue.");
       } else if (spec.sharedTimerGroup === "listening_remainder" && state.listeningLeft > 0) {
         state.listeningLeft -= 1;
         setTimerValue("tShared", state.listeningLeft, 60);
         if (state.listeningLeft === 60) announce("1 minute of listening time left");
+        if (state.listeningLeft === 0) lockCurrentExamInputs("Listening time is up — click Next to submit.");
       }
     }, 1000);
   }
@@ -3649,14 +4495,17 @@
     if (state.lastExamReport?.report) {
       const rep = state.lastExamReport.report;
       const reviews = state.lastExamReport.itemReviews || [];
-      const visaTarget = (d.visaTargets || []).find((v) => v.band === d.targetBand) || { minPerSkill: d.targetBand, label: `${d.targetBand}+` };
+      const activeTarget = getActiveTarget(d);
       const commPairs = [
-        ["Speaking", rep.communicativeSkills?.speaking?.score],
-        ["Writing", rep.communicativeSkills?.writing?.score],
-        ["Reading", rep.communicativeSkills?.reading?.score],
-        ["Listening", rep.communicativeSkills?.listening?.score]
+        ["Speaking", "speaking", rep.communicativeSkills?.speaking?.score],
+        ["Writing", "writing", rep.communicativeSkills?.writing?.score],
+        ["Reading", "reading", rep.communicativeSkills?.reading?.score],
+        ["Listening", "listening", rep.communicativeSkills?.listening?.score]
       ];
-      const belowFloor = commPairs.filter(([, sc]) => typeof sc === "number" && sc < visaTarget.minPerSkill);
+      const belowFloor = commPairs.filter(([, key, sc]) => {
+        const floor = activeTarget.skillFloors[key] ?? d.targetBand;
+        return typeof sc === "number" && sc < floor;
+      });
       const anyHighTemplate = reviews.some((r) => r.templateRisk === "high");
 
       const scoredReviews = reviews.filter((r) => r.scored);
@@ -3790,32 +4639,33 @@
               </div>
               <div style="margin-top:10px;">
                 <span class="chip ${belowFloor.length === 0 ? "chip-ok" : "chip-warn"}">
-                  ${belowFloor.length === 0 ? `All skills ${visaTarget.minPerSkill}+` : `${plural(belowFloor.length, "skill")} below ${visaTarget.minPerSkill}`}
+                  ${belowFloor.length === 0 ? `Clears ${esc(activeTarget.shortLabel)}` : `${plural(belowFloor.length, "skill")} below ${esc(activeTarget.shortLabel)}`}
                 </span>
               </div>
             </div>
 
             <div class="stack-sm">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                <strong style="font-size:14px;">Skills (target ${visaTarget.minPerSkill} each)</strong>
+                <strong style="font-size:14px;">Skills (${esc(floorSummaryPill(activeTarget))})</strong>
                 <span class="chip ${anyHighTemplate ? "chip-err" : "chip-ok"}">
                   ${anyHighTemplate ? "Template penalty applied" : "No template penalty"}
                 </span>
               </div>
               ${commPairs
-                .map(([lbl, sc]) => {
+                .map(([lbl, key, sc]) => {
+                  const floor = activeTarget.skillFloors[key] ?? d.targetBand;
                   const val = typeof sc === "number" ? sc : null;
                   const pct = val !== null ? Math.max(6, Math.min(100, Math.round(((val - 10) / 80) * 100))) : 0;
-                  const repFloorPct = Math.round(((visaTarget.minPerSkill - 10) / 80) * 100);
-                  const gap = val !== null ? val - visaTarget.minPerSkill : null;
+                  const repFloorPct = Math.max(4, Math.min(98, Math.round(((floor - 10) / 80) * 100)));
+                  const gap = val !== null ? val - floor : null;
                   const tone = gap !== null && gap < 0 ? "amber" : "blue";
                   const deltaHtml = gap === null ? "" : gap < 0 ? `<span class="skill-delta gap">${gap}</span>` : `<span class="skill-delta ok">✓</span>`;
                   return `
                     <div class="skill-bar-row">
-                      <span class="skill-bar-label">${lbl}</span>
+                      <span class="skill-bar-label">${lbl}<span class="skill-floor-tag">≥${floor}</span></span>
                       <div class="skill-track">
                         <div class="skill-fill ${tone}" style="width:${pct}%"></div>
-                        <div class="skill-floor-tick" style="left:${repFloorPct}%" title="Min ${visaTarget.minPerSkill}"></div>
+                        <div class="skill-floor-tick" style="left:${repFloorPct}%" title="Min ${floor}"></div>
                       </div>
                       <div class="skill-val-group">
                         <span class="skill-val" style="color:${gap !== null && gap < 0 ? "var(--amber)" : "var(--ink)"}">${val !== null ? val : "—"}</span>
@@ -4133,14 +4983,47 @@
     });
   }
 
-  // ---------- Profile, Exam Countdown & Cross-Device Handle Switch Modal ----------
+  // ---------- Profile, Exam Countdown, PIN Lock & Cross-Device Handle Switch Modal ----------
+  function syncPinModalUi(d) {
+    const locked = Boolean(d?.pinProtected);
+    const badge = document.getElementById("profPinBadge");
+    const curWrap = document.getElementById("profCurrentPinWrap");
+    const savePinBtn = document.getElementById("btnSavePin");
+    const remPinBtn = document.getElementById("btnRemovePin");
+    if (badge) {
+      badge.textContent = locked ? "PIN Locked" : "Unlocked";
+      badge.className = `chip ${locked ? "chip-ok" : "chip-neutral"}`;
+    }
+    if (curWrap) curWrap.classList.toggle("hidden", !locked);
+    if (savePinBtn) savePinBtn.textContent = locked ? "Change PIN" : "Set PIN";
+    if (remPinBtn) remPinBtn.classList.toggle("hidden", !locked);
+    const curInp = document.getElementById("profCurrentPinInput");
+    const newInp = document.getElementById("profNewPinInput");
+    if (curInp) curInp.value = "";
+    if (newInp) newInp.value = "";
+  }
+
   function openProfileModal() {
     const d = state.dashboard;
+    const activeTarget = getActiveTarget(d);
     document.getElementById("profNameInput").value = d?.displayName || "";
     document.getElementById("profDateInput").value = d?.examDate || "";
-    document.getElementById("profBandSelect").value = String(d?.targetBand || 65);
+    const presetSel = document.getElementById("profPresetSelect");
+    if (presetSel) {
+      if (Array.isArray(d?.visaTargetPresets) && d.visaTargetPresets.length > 0 && presetSel.options.length !== d.visaTargetPresets.length) {
+        presetSel.innerHTML = d.visaTargetPresets
+          .map((p) => `<option value="${esc(p.id)}">${esc(p.label)} (${floorSummaryPill(p)})</option>`)
+          .join("");
+      }
+      presetSel.value = activeTarget.id;
+    }
+    syncPinModalUi(d);
     document.getElementById("profCurrentId").textContent = LEARNER_ID;
     document.getElementById("profSwitchInput").value = "";
+    const swPinWrap = document.getElementById("profSwitchPinWrap");
+    const swPinInp = document.getElementById("profSwitchPinInput");
+    if (swPinWrap) swPinWrap.classList.add("hidden");
+    if (swPinInp) swPinInp.value = "";
     document.getElementById("profModalStatus").textContent = "";
     profileReturnFocus = document.activeElement;
     document.getElementById("profileModal").classList.remove("hidden");
@@ -4175,14 +5058,27 @@
     if (ev.target && ev.target.id === "profileModal") closeProfileModal();
   });
 
+  // Delegated audio volume slider handler
+  document.addEventListener("input", (ev) => {
+    const t = ev.target;
+    if (t && t.classList && t.classList.contains("aplayer-vol-range")) {
+      const vol = Math.max(0, Math.min(1, Number(t.value) / 100));
+      state.audioVolume = vol;
+      if (activeAudioEl) {
+        try { activeAudioEl.volume = vol; } catch {}
+      }
+      document.querySelectorAll(".aplayer-vol-range").forEach((r) => { if (r !== t) r.value = String(Math.round(vol * 100)); });
+    }
+  });
+
   const saveProfileBtn = document.getElementById("btnSaveProfile");
   saveProfileBtn.addEventListener("click", () => withBusy(saveProfileBtn, "Saving…", async () => {
     const displayName = document.getElementById("profNameInput").value.trim();
     const examDate = document.getElementById("profDateInput").value.trim() || null;
-    const targetBand = Number(document.getElementById("profBandSelect").value);
+    const targetPreset = document.getElementById("profPresetSelect").value;
     const statusEl = document.getElementById("profModalStatus");
     try {
-      await api("/api/student/profile", { learnerId: LEARNER_ID, displayName, examDate, targetBand });
+      await api("/api/student/profile", { learnerId: LEARNER_ID, displayName, examDate, targetPreset });
       await refreshDashboard();
       closeProfileModal();
       toast("Profile saved", "ok");
@@ -4191,18 +5087,73 @@
     }
   }));
 
-  const switchProfileBtn = document.getElementById("btnSwitchProfile");
-  switchProfileBtn.addEventListener("click", () => {
+  const savePinBtn = document.getElementById("btnSavePin");
+  if (savePinBtn) {
+    savePinBtn.addEventListener("click", () => {
+      const statusEl = document.getElementById("profModalStatus");
+      const newPin = (document.getElementById("profNewPinInput")?.value || "").trim();
+      const currentPin = (document.getElementById("profCurrentPinInput")?.value || "").trim();
+      if (!/^\d{4,6}$/.test(newPin)) {
+        statusEl.textContent = "PIN must be 4 to 6 digits (numbers only).";
+        document.getElementById("profNewPinInput")?.focus();
+        return;
+      }
+      return withBusy(savePinBtn, "Saving PIN…", async () => {
+        try {
+          await api("/api/student/profile", {
+            learnerId: LEARNER_ID,
+            pin: newPin,
+            ...(currentPin ? { currentPin } : {})
+          });
+          await refreshDashboard();
+          syncPinModalUi(state.dashboard);
+          statusEl.textContent = "PIN saved — this study handle is now protected.";
+          toast("Profile PIN saved", "ok");
+        } catch (err) {
+          statusEl.textContent = err.message;
+        }
+      });
+    });
+  }
+
+  const removePinBtn = document.getElementById("btnRemovePin");
+  if (removePinBtn) {
+    removePinBtn.addEventListener("click", () => {
+      const statusEl = document.getElementById("profModalStatus");
+      const currentPin = (document.getElementById("profCurrentPinInput")?.value || "").trim();
+      if (!currentPin) {
+        statusEl.textContent = "Enter your current PIN first to remove the lock.";
+        document.getElementById("profCurrentPinInput")?.focus();
+        return;
+      }
+      return withBusy(removePinBtn, "Removing…", async () => {
+        try {
+          await api("/api/student/profile", { learnerId: LEARNER_ID, pin: null, currentPin });
+          await refreshDashboard();
+          syncPinModalUi(state.dashboard);
+          statusEl.textContent = "PIN lock removed.";
+          toast("Profile PIN removed", "info");
+        } catch (err) {
+          statusEl.textContent = err.message;
+        }
+      });
+    });
+  }
+
+  async function doSwitchHandle(pin) {
     const handle = document.getElementById("profSwitchInput").value.trim();
     const statusEl = document.getElementById("profModalStatus");
+    const swPinWrap = document.getElementById("profSwitchPinWrap");
+    const swPinInp = document.getElementById("profSwitchPinInput");
     if (handle.length < 2) {
       statusEl.textContent = "Enter at least 2 characters.";
       document.getElementById("profSwitchInput").focus();
       return;
     }
-    return withBusy(switchProfileBtn, "Switching…", async () => {
+    const busyBtn = pin ? document.getElementById("btnSwitchProfilePin") : document.getElementById("btnSwitchProfile");
+    return withBusy(busyBtn, pin ? "Unlocking…" : "Switching…", async () => {
       try {
-        const out = await api("/api/student/switch", { handle });
+        const out = await api("/api/student/switch", { handle, ...(pin ? { pin } : {}) });
         LEARNER_ID = out.learnerId;
         try { localStorage.setItem("syfour_pte_learner_id", LEARNER_ID); } catch {}
         state.lastExamReport = null;
@@ -4212,10 +5163,30 @@
         closeProfileModal();
         toast(out.existed ? `Switched to "${out.displayName}"` : `Created new profile "${out.displayName}"`, "ok");
       } catch (err) {
+        if (err.data?.error === "pin_required" || err.data?.error === "pin_invalid") {
+          if (swPinWrap) swPinWrap.classList.remove("hidden");
+          statusEl.textContent = err.message;
+          if (swPinInp) swPinInp.focus();
+          return;
+        }
         statusEl.textContent = `Couldn't switch: ${err.message}`;
       }
     });
-  });
+  }
+
+  document.getElementById("btnSwitchProfile").addEventListener("click", () => doSwitchHandle(""));
+  const switchPinBtn = document.getElementById("btnSwitchProfilePin");
+  if (switchPinBtn) {
+    switchPinBtn.addEventListener("click", () => {
+      const pin = (document.getElementById("profSwitchPinInput")?.value || "").trim();
+      if (!pin) {
+        document.getElementById("profModalStatus").textContent = "Enter the 4–6 digit PIN to unlock this handle.";
+        document.getElementById("profSwitchPinInput")?.focus();
+        return;
+      }
+      doSwitchHandle(pin);
+    });
+  }
 
   document.querySelectorAll(".nav-item, .mobile-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => setView(btn.dataset.view));
@@ -4225,26 +5196,33 @@
     btn.addEventListener("click", () => setStudio(btn.dataset.studio));
   });
 
-  document.querySelectorAll("[data-target-band]").forEach((btn) => {
+  async function applyTargetPreset(targetPreset) {
+    if (state.dashboard && state.dashboard.targetPreset === targetPreset) return;
+    try {
+      const res = await api("/api/student/target", { learnerId: LEARNER_ID, targetPreset });
+      await refreshDashboard();
+      toast(`Target set to ${res.activeTarget?.shortLabel || targetPreset}`, "ok");
+    } catch (err) {
+      toast(`Couldn't change target: ${err.message}`, "err");
+      renderHome();
+    }
+  }
+
+  const homePresetSel = document.getElementById("homePresetSelect");
+  if (homePresetSel) {
+    homePresetSel.addEventListener("change", () => applyTargetPreset(homePresetSel.value));
+  }
+
+  document.querySelectorAll("[data-target-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const targetBand = Number(btn.dataset.targetBand);
-      if (state.dashboard && state.dashboard.targetBand === targetBand) return;
-      // Optimistic UI
-      document.querySelectorAll("[data-target-band]").forEach((b) => {
+      const presetId = btn.dataset.targetPreset;
+      document.querySelectorAll("[data-target-preset]").forEach((b) => {
         const on = b === btn;
         b.classList.toggle("active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       });
-      return (async () => {
-        try {
-          await api("/api/student/target", { learnerId: LEARNER_ID, targetBand });
-          await refreshDashboard();
-          toast(`Target set to ${targetBand}+`, "ok");
-        } catch (err) {
-          toast(`Couldn't change target: ${err.message}`, "err");
-          renderHome();
-        }
-      })();
+      if (homePresetSel) homePresetSel.value = presetId;
+      applyTargetPreset(presetId);
     });
   });
 

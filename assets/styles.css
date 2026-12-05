@@ -4125,6 +4125,257 @@ body.exam-open { overflow: hidden; }
   .spinner { animation: spin 1.6s linear infinite !important; animation-iteration-count: infinite !important; animation-duration: 1.6s !important; }
 }
 
+/* ---------- Wave 2: DHA Presets, PIN Lock, New Studios & Exam Realism ---------- */
+.target-preset-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 100%;
+  margin-bottom: 6px;
+}
+.target-preset-select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+}
+.segmented-compact .seg-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.skill-floor-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.pin-panel {
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.pin-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Audio volume control inside audioPlayerHtml */
+.aplayer-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.aplayer-vol .ico {
+  width: 14px;
+  height: 14px;
+}
+.aplayer-vol-range {
+  width: 62px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+/* Pearson-style Cut / Copy / Paste editor toolbar + 3-zone word counter */
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.editor-toolbar + .input-area {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.editor-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.editor-btn:hover:not(:disabled) {
+  background: var(--blue-soft);
+  border-color: var(--blue-line);
+  color: var(--blue);
+}
+.editor-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.wc-zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.wc-zone-ok { background: var(--emerald-soft); color: var(--emerald); }
+.wc-zone-warn { background: var(--amber-soft); color: var(--amber); }
+.wc-zone-err { background: var(--red-soft); color: var(--red); }
+
+/* Drag-and-drop Reorder Paragraphs */
+.reorder-item[draggable="true"],
+.reorder-card[draggable="true"] {
+  cursor: grab;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+.reorder-item[draggable="true"]:active,
+.reorder-card[draggable="true"]:active {
+  cursor: grabbing;
+}
+.reorder-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: -2px;
+  font-size: 14px;
+  user-select: none;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+.reorder-item.dragging,
+.reorder-card.dragging {
+  opacity: 0.45;
+  border-style: dashed;
+}
+.reorder-item.drag-over,
+.reorder-card.drag-over {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  box-shadow: 0 0 0 2px rgba(31, 91, 216, 0.16);
+}
+.rfib-blank.drop-hover {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  transform: scale(1.03);
+}
+
+/* Exam Erasable Notepad & Time-Up Banner */
+.exam-notepad {
+  background: #fffdf5;
+  border: 1px solid #e8dec0;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+.exam-notepad summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7c5c10;
+  user-select: none;
+}
+.exam-notepad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (max-width: 720px) {
+  .exam-notepad-grid { grid-template-columns: 1fr; }
+}
+.exam-notepad textarea {
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #e6dcb9;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 6px;
+}
+.time-locked-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+/* Wave 2 Studios: DI SVG Stage, RL 3-Column Notes, ASQ Rapid-Fire, Essay Outline */
+.di-svg-stage {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.di-svg-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.asq-rapid-box {
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+.asq-q-text {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+.essay-outline-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media (max-width: 720px) {
+  .essay-outline-grid { grid-template-columns: 1fr; }
+}
+.essay-outline-card {
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.essay-outline-card strong {
+  display: block;
+  color: var(--blue);
+  margin-bottom: 4px;
+}
+
 @media print {
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   body { background: #fff !important; }
