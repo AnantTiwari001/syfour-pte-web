@@ -632,14 +632,411 @@
   }
 
   // ---------- Bug Report Modal (Silent Diagnostic Attachment) ----------
+  // ---------- Bug Report Modal, Crosshair Screen Selector & Flight-Recorder Context ----------
   let pendingBugCtx = null;
   let bugReturnFocus = null;
+  let bugScreenshot = null; // { dataUrl, base64, mimeType, meta: { x, y, width, height, fullScreen, outWidth, outHeight, mode }, selectionContext }
+  let snipCleanup = null;
+
+  function renderBugScreenshotPreview() {
+    const emptyEl = document.getElementById("bugScreenshotEmpty");
+    const wrapEl = document.getElementById("bugScreenshotPreviewWrap");
+    const imgEl = document.getElementById("bugScreenshotImg");
+    const badgeEl = document.getElementById("bugScreenshotMetaBadge");
+    if (!emptyEl || !wrapEl) return;
+    if (!bugScreenshot) {
+      emptyEl.classList.remove("hidden");
+      wrapEl.classList.add("hidden");
+      if (imgEl) imgEl.removeAttribute("src");
+      return;
+    }
+    emptyEl.classList.add("hidden");
+    wrapEl.classList.remove("hidden");
+    if (imgEl) imgEl.src = bugScreenshot.dataUrl;
+    if (badgeEl) {
+      const m = bugScreenshot.meta || {};
+      const dims = `${m.width || 0}×${m.height || 0}px`;
+      const boxes = bugScreenshot.selectionContext?.elements?.length || 0;
+      badgeEl.textContent = `${m.fullScreen ? "Full screen" : "Selected area"} · ${dims}${boxes ? ` · ${boxes} elements` : ""}`;
+    }
+  }
+
+  function renderBugContextPreview() {
+    const host = document.getElementById("bugContextSummaryBody");
+    if (!host) return;
+    const rec = window.__syfourTel?.buildBugContext?.() || null;
+    const viewLabel = pendingBugCtx?.examId ? "exam" : (rec?.view || state.view || "home");
+    const studioLabel = rec?.studio || state.activeLearnSession || "none";
+    const audioEng = window.SyfourAudioEngine?.getState?.();
+    const audioStatus = audioEng ? `${audioEng.status || "idle"}${audioEng.clipId ? ` (${audioEng.clipId})` : ""}` : "idle";
+    const cards = [
+      { k: "View / Session", v: `${viewLabel}${studioLabel && studioLabel !== "none" ? ` · ${studioLabel}` : ""}` },
+      { k: "Actions Logged", v: `${rec?.timeline?.length || 0} steps · ${rec?.recentApiCalls?.length || 0} API calls` },
+      { k: "Errors / Warnings", v: `${rec?.recentErrors?.length || 0} captured` },
+      { k: "Audio Engine", v: audioStatus },
+      { k: "Screen / Viewport", v: `${window.innerWidth}×${window.innerHeight}${bugScreenshot ? ` (crop ${bugScreenshot.meta?.width}×${bugScreenshot.meta?.height})` : ""}` }
+    ];
+    host.innerHTML = cards.map((c) => `<div class="bug-ctx-kv"><strong>${esc(c.k)}</strong><span>${esc(c.v)}</span></div>`).join("");
+  }
+
+  function collectSelectionDomContext(rect) {
+    const out = [];
+    const seen = new Set();
+    try {
+      const cols = 4;
+      const rows = 4;
+      for (let r = 0; r <= rows; r += 1) {
+        for (let c = 0; c <= cols; c += 1) {
+          const px = Math.min(window.innerWidth - 2, Math.max(1, Math.round(rect.x + (rect.width * c) / cols)));
+          const py = Math.min(window.innerHeight - 2, Math.max(1, Math.round(rect.y + (rect.height * r) / rows)));
+          const stack = document.elementsFromPoint ? document.elementsFromPoint(px, py) : [];
+          for (const el of stack.slice(0, 6)) {
+            if (!el || seen.has(el)) continue;
+            if (el.closest?.("#bugSnipOverlay, #bugReportModal, #bugReportModal *")) continue;
+            const tag = (el.tagName || "").toLowerCase();
+            if (!tag || tag === "html" || tag === "body") continue;
+            const er = el.getBoundingClientRect();
+            if (er.width < 8 || er.height < 8) continue;
+            if (er.width > window.innerWidth * 0.96 && er.height > window.innerHeight * 0.92) continue;
+            const isInteresting =
+              Boolean(el.id) ||
+              /^(button|a|input|select|textarea|svg|h1|h2|h3|nav|header)$/i.test(tag) ||
+              (typeof el.className === "string" && /\b(card|btn|word-popover|modal|rfib|fib|mistake|skill|hero|dock|topbar)\b/i.test(el.className));
+            if (!isInteresting) continue;
+            seen.add(el);
+            const cs = window.getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+            const txt = /^(input|textarea|select)$/i.test(tag) ? "" : String(el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+            out.push({
+              tag,
+              id: el.id || null,
+              cls: typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 4).join(" ") : null,
+              aria: el.getAttribute?.("aria-label") || null,
+              text: txt || null,
+              rect: { x: Math.round(er.left), y: Math.round(er.top), w: Math.round(er.width), h: Math.round(er.height) },
+              overflowX: el.scrollWidth > el.clientWidth + 2 ? Math.round(el.scrollWidth - el.clientWidth) : 0
+            });
+            if (out.length >= 10) return { rect, elements: out };
+          }
+        }
+      }
+    } catch {}
+    return { rect, elements: out };
+  }
+
+  function gatherSameOriginCssText() {
+    const chunks = [];
+    try {
+      for (const sheet of Array.from(document.styleSheets || [])) {
+        try {
+          if (sheet.href) {
+            const su = new URL(sheet.href, location.href);
+            if (su.origin !== location.origin) continue;
+          }
+          const rules = sheet.cssRules || [];
+          for (let i = 0; i < rules.length; i += 1) {
+            let txt = rules[i].cssText || "";
+            if (!txt || /@import/i.test(txt)) continue;
+            txt = txt.replace(/url\(["']?https?:\/\/[^)"']+["']?\)/gi, "none");
+            chunks.push(txt);
+          }
+        } catch {}
+      }
+    } catch {}
+    return chunks.join("\n") + "\n*,*::before,*::after{animation:none!important;transition:none!important;}";
+  }
+
+  function cloneVisibleDomForScreenshot() {
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const cloneRoot = document.createElement("div");
+    cloneRoot.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+    const bodyCs = getComputedStyle(document.body);
+    const rootBg = bodyCs.background || bodyCs.backgroundColor || "#f4f8ff";
+    const safeFont = (bodyCs.fontFamily || "sans-serif").replace(/"/g, "'");
+    cloneRoot.style.cssText =
+      `position:relative;width:${vw}px;height:${vh}px;overflow:hidden;margin:0;padding:0;` +
+      `background:${rootBg};color:${bodyCs.color || "#142038"};font-family:${safeFont};` +
+      `font-size:${bodyCs.fontSize || "14.5px"};line-height:${bodyCs.lineHeight || "1.55"};`;
+
+    const origBody = document.body.cloneNode(true);
+    // Strip hidden modals, overlays, scripts, and redactions
+    origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #adminBugDetailModal, #toastHost, .hidden").forEach((n) => n.remove());
+
+    const origInputs = document.body.querySelectorAll("input, textarea, select");
+    const cloneInputs = origBody.querySelectorAll("input, textarea, select");
+    const len = Math.min(origInputs.length, cloneInputs.length);
+    for (let i = 0; i < len; i += 1) {
+      const src = origInputs[i];
+      const dst = cloneInputs[i];
+      if (!src || !dst || src.tagName !== dst.tagName) continue;
+      if (src.tagName === "INPUT") {
+        if (src.type === "password") dst.setAttribute("value", "••••••••");
+        else if (src.type === "checkbox" || src.type === "radio") {
+          if (src.checked) dst.setAttribute("checked", "checked");
+          else dst.removeAttribute("checked");
+        } else dst.setAttribute("value", src.value || "");
+      } else if (src.tagName === "TEXTAREA") {
+        dst.textContent = src.value || "";
+      } else if (src.tagName === "SELECT") {
+        const opts = dst.querySelectorAll("option");
+        opts.forEach((op, oi) => {
+          if (oi === src.selectedIndex) op.setAttribute("selected", "selected");
+          else op.removeAttribute("selected");
+        });
+      }
+    }
+
+    // Offset page scroll cleanly inside fixed viewport wrapper
+    const sx = Math.round(window.scrollX || 0);
+    const sy = Math.round(window.scrollY || 0);
+    const bodyWrap = document.createElement("div");
+    bodyWrap.className = document.body.className || "";
+    bodyWrap.style.cssText =
+      `position:relative;width:${vw}px;min-height:${vh}px;` +
+      (sx !== 0 || sy !== 0 ? `transform:translate(${-sx}px,${-sy}px);` : "");
+    while (origBody.firstChild) bodyWrap.appendChild(origBody.firstChild);
+    if (sy > 0) {
+      const sb = bodyWrap.querySelector(".sidebar");
+      if (sb) sb.style.transform = `translateY(${sy}px)`;
+    }
+    cloneRoot.appendChild(bodyWrap);
+    return cloneRoot;
+  }
+
+  function drawWireframeFallback(rect, selectionCtx, outW, outH, dpr) {
+    const cvs = document.createElement("canvas");
+    cvs.width = Math.max(1, Math.round(outW * dpr));
+    cvs.height = Math.max(1, Math.round(outH * dpr));
+    const ctx2d = cvs.getContext("2d");
+    const sx = cvs.width / Math.max(1, rect.width);
+    const sy = cvs.height / Math.max(1, rect.height);
+    ctx2d.fillStyle = "#f4f8ff";
+    ctx2d.fillRect(0, 0, cvs.width, cvs.height);
+    const els = Array.isArray(selectionCtx?.elements) ? selectionCtx.elements : [];
+    for (let i = 0; i < els.length; i += 1) {
+      const el = els[i];
+      const rx = (el.rect.x - rect.x) * sx;
+      const ry = (el.rect.y - rect.y) * sy;
+      const rw = Math.max(2, el.rect.w * sx);
+      const rh = Math.max(2, el.rect.h * sy);
+      ctx2d.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.94)" : "rgba(239,246,255,0.92)";
+      ctx2d.strokeStyle = "#3b82f6";
+      ctx2d.lineWidth = 2;
+      ctx2d.fillRect(rx, ry, rw, rh);
+      ctx2d.strokeRect(rx, ry, rw, rh);
+      if (el.text) {
+        ctx2d.fillStyle = "#142038";
+        ctx2d.font = `${Math.max(12, Math.round(13 * dpr))}px sans-serif`;
+        ctx2d.fillText(String(el.text).slice(0, 46), rx + 8, ry + Math.min(rh - 6, 22));
+      }
+    }
+    const dataUrl = cvs.toDataURL("image/jpeg", 0.85);
+    return {
+      dataUrl,
+      base64: dataUrl.replace(/^data:[^;]+;base64,/, ""),
+      mimeType: "image/jpeg",
+      mode: "wireframe"
+    };
+  }
+
+  async function captureViewportRegion(rect, fullScreen) {
+    const cleanRect = {
+      x: Math.max(0, Math.min(window.innerWidth - 20, Math.round(rect.x))),
+      y: Math.max(0, Math.min(window.innerHeight - 20, Math.round(rect.y))),
+      width: Math.max(20, Math.min(window.innerWidth, Math.round(rect.width))),
+      height: Math.max(20, Math.min(window.innerHeight, Math.round(rect.height)))
+    };
+    const modal = document.getElementById("bugReportModal");
+    const snip = document.getElementById("bugSnipOverlay");
+    const fab = document.getElementById("btnOpenBugModal");
+    const prevFabVis = fab ? fab.style.visibility : "";
+    if (snip) snip.classList.add("hidden");
+    if (modal) modal.classList.add("hidden");
+    if (fab) fab.style.visibility = "hidden";
+
+    const maxSide = 1400;
+    const scale = Math.min(1, maxSide / Math.max(cleanRect.width, cleanRect.height));
+    const outW = Math.max(20, Math.round(cleanRect.width * scale));
+    const outH = Math.max(20, Math.round(cleanRect.height * scale));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    let selectionContext = { rect: cleanRect, elements: [] };
+    try {
+      selectionContext = collectSelectionDomContext(cleanRect);
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const cssText = gatherSameOriginCssText();
+      const domNode = cloneVisibleDomForScreenshot();
+      const serializer = new XMLSerializer();
+      const xhtml = serializer.serializeToString(domNode);
+      const svgMarkup =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}">` +
+        `<foreignObject x="0" y="0" width="100%" height="100%">` +
+        `<div xmlns="http://www.w3.org/1999/xhtml"><style>${cssText.replace(/<\/style>/gi, "")}</style>${xhtml}</div>` +
+        `</foreignObject></svg>`;
+
+      const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = (err) => reject(err || new Error("svg_image_error"));
+          im.src = svgUrl;
+        });
+        const cvs = document.createElement("canvas");
+        cvs.width = Math.max(1, Math.round(outW * dpr));
+        cvs.height = Math.max(1, Math.round(outH * dpr));
+        const c2d = cvs.getContext("2d");
+        c2d.fillStyle = "#f4f8ff";
+        c2d.fillRect(0, 0, cvs.width, cvs.height);
+        c2d.drawImage(img, cleanRect.x, cleanRect.y, cleanRect.width, cleanRect.height, 0, 0, cvs.width, cvs.height);
+        const dataUrl = cvs.toDataURL("image/jpeg", 0.84);
+        bugScreenshot = {
+          dataUrl,
+          base64: dataUrl.replace(/^data:[^;]+;base64,/, ""),
+          mimeType: "image/jpeg",
+          meta: { ...cleanRect, fullScreen: Boolean(fullScreen), outWidth: cvs.width, outHeight: cvs.height, mode: "dom_svg" },
+          selectionContext
+        };
+      } finally {
+        URL.revokeObjectURL(svgUrl);
+      }
+    } catch {
+      const wf = drawWireframeFallback(cleanRect, selectionContext, outW, outH, dpr);
+      bugScreenshot = {
+        dataUrl: wf.dataUrl,
+        base64: wf.base64,
+        mimeType: wf.mimeType,
+        meta: { ...cleanRect, fullScreen: Boolean(fullScreen), outWidth: outW, outHeight: outH, mode: wf.mode },
+        selectionContext
+      };
+    } finally {
+      if (fab) fab.style.visibility = prevFabVis;
+      if (modal) modal.classList.remove("hidden");
+      renderBugScreenshotPreview();
+      renderBugContextPreview();
+    }
+  }
+
+  function startBugAreaSelection() {
+    const overlay = document.getElementById("bugSnipOverlay");
+    const modal = document.getElementById("bugReportModal");
+    const box = document.getElementById("bugSnipBox");
+    const dimPill = document.getElementById("bugSnipDimPill");
+    if (!overlay || !box) return;
+
+    if (typeof snipCleanup === "function") { snipCleanup(); snipCleanup = null; }
+    if (modal) modal.classList.add("hidden");
+    box.classList.add("hidden");
+    overlay.classList.remove("hidden");
+
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let curX = 0;
+    let curY = 0;
+
+    const updateBox = () => {
+      const left = Math.min(startX, curX);
+      const top = Math.min(startY, curY);
+      const w = Math.abs(curX - startX);
+      const h = Math.abs(curY - startY);
+      box.style.left = `${Math.round(left)}px`;
+      box.style.top = `${Math.round(top)}px`;
+      box.style.width = `${Math.round(w)}px`;
+      box.style.height = `${Math.round(h)}px`;
+      if (dimPill) dimPill.textContent = `${Math.round(w)} × ${Math.round(h)}`;
+      return { x: left, y: top, width: w, height: h };
+    };
+
+    const finishOverlay = (restoreModal) => {
+      if (snipCleanup) { snipCleanup(); snipCleanup = null; }
+      overlay.classList.add("hidden");
+      box.classList.add("hidden");
+      if (restoreModal && modal) modal.classList.remove("hidden");
+    };
+
+    const onDown = (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest("#bugSnipBar")) return;
+      ev.preventDefault();
+      dragging = true;
+      startX = curX = ev.clientX;
+      startY = curY = ev.clientY;
+      box.classList.remove("hidden");
+      updateBox();
+      try { overlay.setPointerCapture?.(ev.pointerId); } catch {}
+    };
+
+    const onMove = (ev) => {
+      if (!dragging) return;
+      ev.preventDefault();
+      curX = Math.max(0, Math.min(window.innerWidth, ev.clientX));
+      curY = Math.max(0, Math.min(window.innerHeight, ev.clientY));
+      updateBox();
+    };
+
+    const onUp = (ev) => {
+      if (!dragging) return;
+      dragging = false;
+      curX = Math.max(0, Math.min(window.innerWidth, ev.clientX));
+      curY = Math.max(0, Math.min(window.innerHeight, ev.clientY));
+      let rect = updateBox();
+      if (rect.width < 16 || rect.height < 16) {
+        // Single-click fallback: snap around clicked element
+        overlay.classList.add("hidden");
+        const target = document.elementFromPoint(curX, curY);
+        if (target && !target.closest?.("#bugSnipOverlay, #bugReportModal")) {
+          const er = target.getBoundingClientRect();
+          if (er.width >= 20 && er.height >= 20) {
+            rect = { x: Math.max(0, er.left - 12), y: Math.max(0, er.top - 12), width: Math.min(window.innerWidth, er.width + 24), height: Math.min(window.innerHeight, er.height + 24) };
+          }
+        }
+        if (rect.width < 16 || rect.height < 16) {
+          rect = { x: Math.max(0, curX - 150), y: Math.max(0, curY - 90), width: Math.min(window.innerWidth, 300), height: Math.min(window.innerHeight, 180) };
+        }
+      }
+      finishOverlay(false);
+      captureViewportRegion(rect, false);
+    };
+
+    const onFull = (ev) => {
+      ev.stopPropagation();
+      finishOverlay(false);
+      captureViewportRegion({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, true);
+    };
+
+    const onCancel = (ev) => {
+      if (ev) ev.stopPropagation();
+      finishOverlay(true);
+    };
+
+    const fullBtn = document.getElementById("btnSnipFullScreen");
+    const cancelBtn = document.getElementById("btnSnipCancel");
+    overlay.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    fullBtn?.addEventListener("click", onFull);
+    cancelBtn?.addEventListener("click", onCancel);
+
+    snipCleanup = () => {
+      overlay.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      fullBtn?.removeEventListener("click", onFull);
+      cancelBtn?.removeEventListener("click", onCancel);
+    };
+  }
 
   function openBugModal(details) {
     const modal = document.getElementById("bugReportModal");
     if (!modal) return;
     pendingBugCtx = details && typeof details === "object" ? details : null;
     bugReturnFocus = document.activeElement;
+    bugScreenshot = null;
+    renderBugScreenshotPreview();
+    renderBugContextPreview();
     const noteInp = document.getElementById("bugNoteInput");
     const statusEl = document.getElementById("bugReportStatus");
     if (noteInp) noteInp.value = "";
@@ -649,9 +1046,14 @@
   }
 
   function closeBugModal() {
+    if (typeof snipCleanup === "function") { snipCleanup(); snipCleanup = null; }
+    document.getElementById("bugSnipOverlay")?.classList.add("hidden");
+    document.getElementById("bugSnipBox")?.classList.add("hidden");
     const modal = document.getElementById("bugReportModal");
     const cb = pendingBugCtx && typeof pendingBugCtx.onClose === "function" ? pendingBugCtx.onClose : null;
     pendingBugCtx = null;
+    bugScreenshot = null;
+    renderBugScreenshotPreview();
     if (modal && !modal.classList.contains("hidden")) modal.classList.add("hidden");
     if (cb) { try { cb(); } catch {} }
     try { bugReturnFocus?.focus(); } catch {}
@@ -663,8 +1065,16 @@
     document.getElementById("btnOpenBugModal")?.addEventListener("click", () => openBugModal(null));
     document.getElementById("btnCloseBugModal")?.addEventListener("click", closeBugModal);
     document.getElementById("btnCancelBugModal")?.addEventListener("click", closeBugModal);
+    document.getElementById("btnSelectBugArea")?.addEventListener("click", startBugAreaSelection);
+    document.getElementById("btnRetakeBugArea")?.addEventListener("click", startBugAreaSelection);
+    document.getElementById("btnRemoveBugArea")?.addEventListener("click", () => {
+      bugScreenshot = null;
+      renderBugScreenshotPreview();
+      renderBugContextPreview();
+    });
     modal?.addEventListener("click", (ev) => { if (ev.target?.id === "bugReportModal") closeBugModal(); });
-    document.getElementById("btnSubmitBugReport")?.addEventListener("click", () => {
+    document.getElementById("btnSubmitBugReport")?.addEventListener("click", async () => {
+      const btn = document.getElementById("btnSubmitBugReport");
       const category = document.getElementById("bugCategorySel")?.value || "other";
       const noteInp = document.getElementById("bugNoteInput");
       const statusEl = document.getElementById("bugReportStatus");
@@ -674,9 +1084,41 @@
         noteInp?.focus();
         return;
       }
-      const payload = { category, note: note.slice(0, 800), examId: pendingBugCtx?.examId || null, itemId: pendingBugCtx?.itemId || null, questionType: pendingBugCtx?.questionType || null, phase: pendingBugCtx?.phase || null, lastToast: lastToastMsg || null, learnerId: LEARNER_ID };
-      if (window.__syfourTel?.reportBug) window.__syfourTel.reportBug(payload);
-      else telEmit("tester_feedback", payload, true);
+      const audioEng = window.SyfourAudioEngine?.getState?.();
+      const appStateSnapshot = {
+        view: state.view,
+        activeLearnSession: state.activeLearnSession,
+        progressTab: state.progressTab,
+        accent: state.accent,
+        nepaliCoach: state.nepaliCoach,
+        isGuest: isGuestUser(),
+        entryFlow: state.entryFlow?.flow || null,
+        targetPreset: state.dashboard?.targetPreset || null,
+        xpTotal: state.dashboard?.xpTotal ?? null,
+        audioStatus: audioEng ? { status: audioEng.status, clipId: audioEng.clipId, rate: audioEng.rate, loop: audioEng.loop } : null
+      };
+      const payload = {
+        category,
+        note: note.slice(0, 2000),
+        examId: pendingBugCtx?.examId || null,
+        itemId: pendingBugCtx?.itemId || null,
+        questionType: pendingBugCtx?.questionType || null,
+        phase: pendingBugCtx?.phase || null,
+        lastToast: lastToastMsg || null,
+        learnerId: LEARNER_ID,
+        appStateSnapshot,
+        screenshotBase64: bugScreenshot?.base64 || null,
+        screenshotMimeType: bugScreenshot?.mimeType || null,
+        screenshotMeta: bugScreenshot?.meta || null,
+        selectionContext: bugScreenshot?.selectionContext || null
+      };
+      await withBusy(btn, "Sending…", async () => {
+        if (window.__syfourTel?.reportBug) {
+          await Promise.resolve(window.__syfourTel.reportBug(payload));
+        } else {
+          await api("/api/bug-report", payload).catch(() => telEmit("tester_feedback", payload, true));
+        }
+      });
       closeBugModal();
       toast("Thanks! Your report was sent.", "ok");
     });
@@ -721,7 +1163,50 @@
 
   function renderAdminTable(rows, columns, emptyMsg) {
     if (!Array.isArray(rows) || rows.length === 0) return `<div class="coach-callout" style="color:var(--muted);">${esc(emptyMsg)}</div>`;
-    return `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${columns.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${columns.map((c) => `<td>${esc(c.format ? c.format(r[c.key], r) : (r[c.key] ?? "—"))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    return `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${columns.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${rows.map((r, idx) => `<tr>${columns.map((c) => `<td>${c.render ? c.render(r[c.key], r, idx) : esc(c.format ? c.format(r[c.key], r) : (r[c.key] ?? "—"))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+
+  function closeAdminBugDetail() {
+    document.getElementById("adminBugDetailModal")?.classList.add("hidden");
+  }
+
+  function openAdminBugDetail(row) {
+    const modal = document.getElementById("adminBugDetailModal");
+    const body = document.getElementById("adminBugDetailBody");
+    const kicker = document.getElementById("adminBugDetailKicker");
+    const title = document.getElementById("adminBugDetailTitle");
+    if (!modal || !body || !row) return;
+    const p = row.payload || {};
+    const fr = p.flightRecorder || {};
+    const shotUrl = p.screenshotUrl || "";
+    const env = fr.environment || {};
+    const timeline = Array.isArray(fr.timeline) ? fr.timeline : [];
+    const apis = Array.isArray(fr.recentApiCalls) ? fr.recentApiCalls : [];
+    const errs = Array.isArray(fr.recentErrors) ? fr.recentErrors : [];
+    const audioEvs = Array.isArray(fr.audioEvents) ? fr.audioEvents : [];
+    const selEls = Array.isArray(p.selectionContext?.elements) ? p.selectionContext.elements : [];
+    if (kicker) kicker.textContent = `${p.category || "bug"} · ${row.view || p.view || "unknown"}`;
+    if (title) title.textContent = `Report ${p.reportId || ""} · ${row.learner_id || "guest"}`.trim();
+
+    body.innerHTML = `
+      <div class="coach-callout"><strong>Note:</strong> ${esc(p.note || "—")}</div>
+      ${shotUrl ? `<div><strong style="display:block;margin-bottom:6px;font-size:13px;">Captured Screen Region (${p.screenshotMeta?.width || "?"}×${p.screenshotMeta?.height || "?"}px · ${esc(p.screenshotMeta?.mode || "dom_svg")}):</strong><a href="${esc(shotUrl)}" target="_blank" rel="noopener"><img class="admin-bug-shot-full" src="${esc(shotUrl)}" alt="Bug screenshot" /></a></div>` : ""}
+      <div class="bug-context-summary">
+        <div class="bug-ctx-kv"><strong>Device / Viewport</strong><span>${esc(row.ua_class || "—")} · ${esc(p.vw || env.vw || "?")}×${esc(p.vh || env.vh || "?")}</span></div>
+        <div class="bug-ctx-kv"><strong>Session / Flow</strong><span>${esc(p.entryFlow || fr.entryFlow || "direct")} (${esc(p.flowTrack || fr.flowTrack || "direct")})</span></div>
+        <div class="bug-ctx-kv"><strong>Studio / Exam</strong><span>${esc(p.studio || fr.studio || "—")} ${p.exam?.itemType ? `· ${esc(p.exam.itemType)}` : ""}</span></div>
+        <div class="bug-ctx-kv"><strong>Audio Engine</strong><span>${esc(fr.audioState ? `${fr.audioState.status || "idle"} (${fr.audioState.clipId || "no clip"})` : "idle")}</span></div>
+        <div class="bug-ctx-kv"><strong>Last Toast</strong><span>${esc(p.lastToast || "none")}</span></div>
+        <div class="bug-ctx-kv"><strong>Hash / App</strong><span>${esc(p.hash || fr.hash || "—")} · ${esc(p.appVersion || fr.appVersion || "v2")}</span></div>
+      </div>
+      ${selEls.length ? `<div><strong style="display:block;margin-bottom:6px;font-size:13px;">Selected Box Elements (${selEls.length}):</strong><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Tag</th><th>ID / Class</th><th>Rect</th><th>Text</th></tr></thead><tbody>${selEls.map((el) => `<tr><td>${esc(el.tag)}</td><td>${esc([el.id ? "#" + el.id : "", el.cls].filter(Boolean).join(" ") || "—")}</td><td>${el.rect ? `${el.rect.x},${el.rect.y} (${el.rect.w}×${el.rect.h})` : "—"}</td><td>${esc((el.text || el.aria || "—").slice(0, 60))}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      <div><strong style="display:block;margin-bottom:6px;font-size:13px;">Pre-Bug Timeline (${timeline.length} events):</strong>${renderAdminTable(timeline.slice(-25).reverse(), [{ key: "t", label: "Time", format: (v) => String(v || "").slice(11, 19) }, { key: "k", label: "Kind" }, { key: "v", label: "View" }, { key: "summary", label: "Action / Summary" }], "No timeline events recorded.")}</div>
+      <div class="grid-equal-2">
+        <div><strong style="display:block;margin-bottom:6px;font-size:13px;">Recent API Calls (${apis.length}):</strong>${renderAdminTable(apis.slice(-15).reverse(), [{ key: "method", label: "M" }, { key: "path", label: "Path" }, { key: "status", label: "St" }, { key: "ms", label: "ms" }], "No API calls recorded.")}</div>
+        <div><strong style="display:block;margin-bottom:6px;font-size:13px;">Recent Errors (${errs.length}) &amp; Audio (${audioEvs.length}):</strong>${renderAdminTable(errs.slice(-12).reverse(), [{ key: "k", label: "Kind" }, { key: "message", label: "Message", format: (v) => String(v || "").slice(0, 80) }, { key: "source", label: "Source" }], "Zero errors before report.")}</div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
   }
 
   function renderAdmin() {
@@ -754,7 +1239,7 @@
         <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.bugSignalsCount || 0) > 0 ? "var(--gold-ink)" : "var(--emerald)"};">${s.bugSignalsCount ?? 0}</div><div class="admin-kpi-label">Auto Bug Signals</div></div>
         <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.activeErrorSignatures || 0) > 0 ? "var(--coral-ink)" : "var(--emerald)"};">${s.activeErrorSignatures ?? 0}</div><div class="admin-kpi-label">Error Signatures</div></div>
       </div>
-      <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Submitted Bug Reports</h2>${renderAdminTable(d.testerFeedback, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "learner_id", label: "Learner" }, { key: "view", label: "View" }, { key: "payload", label: "Category", format: (p) => p?.category || "—" }, { key: "payload", label: "Note", format: (p) => String(p?.note || "—").slice(0, 110) }, { key: "payload", label: "Context", format: (p) => [p?.exam?.itemType, p?.studio, p?.vw ? `${p.vw}x${p.vh}` : "", p?.overflowPx ? `ovf:${p.overflowPx}px` : ""].filter(Boolean).join(" · ") || "—" }, { key: "ua_class", label: "Device" }], "No bug reports submitted yet.")}</div>
+      <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Submitted Bug Reports</h2>${renderAdminTable(d.testerFeedback, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "learner_id", label: "Learner" }, { key: "view", label: "View" }, { key: "payload", label: "Category", format: (p) => p?.category || "—" }, { key: "payload", label: "Note", format: (p) => String(p?.note || "—").slice(0, 100) }, { key: "payload", label: "Screenshot", render: (p, _r, idx) => (p?.screenshotUrl ? `<img src="${esc(p.screenshotUrl)}" alt="Bug thumbnail" class="admin-bug-thumb js-bug-inspect" data-bug-idx="${idx}" />` : "—") }, { key: "payload", label: "Context", format: (p) => [p?.exam?.itemType, p?.studio, p?.flightRecorder?.timeline ? `${p.flightRecorder.timeline.length} steps` : "", p?.vw ? `${p.vw}x${p.vh}` : ""].filter(Boolean).join(" · ") || "—" }, { key: "payload", label: "Inspect", render: (_p, _r, idx) => `<button type="button" class="btn btn-sm btn-secondary js-bug-inspect" data-bug-idx="${idx}">Inspect</button>` }, { key: "ua_class", label: "Device" }], "No bug reports submitted yet.")}</div>
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Automated Bug-Hunter Signals (Collisions, Overflows, Text Leaks, Stalls, Rage Clicks)</h2>${renderAdminTable(d.bugSignals, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "kind", label: "Signal" }, { key: "view", label: "View" }, { key: "learner_id", label: "Learner" }, { key: "payload", label: "Detail", format: (p) => String(p?.reason || p?.text || p?.message || p?.src || p?.target?.id || p?.target?.text || JSON.stringify(p || {})).slice(0, 95) }, { key: "ua_class", label: "Device" }], "Zero automated bug signals detected!")}</div>
       <div class="grid-equal-2">
         <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Recording &amp; Acoustic Diagnostics</h2>${renderAdminTable(d.recordingDiagnostics, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "payload", label: "Context", format: (p) => p?.context || "—" }, { key: "payload", label: "Mime", format: (p) => String(p?.mime || "—").split(";")[0] }, { key: "payload", label: "Size / Dur", format: (p) => `${p?.bytes ? Math.round(p.bytes / 1024) + "KB" : "—"} · ${p?.durationSec ?? "—"}s${p?.tooShort ? " (SHORT)" : ""}` }, { key: "payload", label: "Silence / Gaps", format: (p) => p?.silenceRatio != null ? `${Math.round(p.silenceRatio * 100)}% · 3s:${p.cutoffGaps ?? 0} · max:${p.maxPauseSec ?? 0}s` : "—" }, { key: "ua_class", label: "Device" }], "No microphone recordings logged yet.")}</div>
@@ -771,6 +1256,14 @@
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">API Route Latency &amp; Error Rates</h2>${renderAdminTable(d.apiRoutes, [{ key: "source", label: "Src" }, { key: "method", label: "Method" }, { key: "route", label: "Route" }, { key: "requests", label: "Requests" }, { key: "errors", label: "Errors" }, { key: "error_pct", label: "Err %" }, { key: "p50_ms", label: "p50 (ms)" }, { key: "p95_ms", label: "p95 (ms)" }], "No API telemetry rows yet.")}</div>
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Recent Client &amp; Server Errors</h2>${renderAdminTable(d.errors, [{ key: "source", label: "Src" }, { key: "kind", label: "Kind" }, { key: "signature", label: "Signature", format: (v) => String(v || "").slice(0, 95) }, { key: "occurrences", label: "Hits" }, { key: "last_ua_class", label: "Device" }], "Zero errors logged!")}</div>
     </div>`;
+    root.querySelectorAll(".js-bug-inspect").forEach((el) => {
+      el.addEventListener("click", () => {
+        const idx = Number(el.getAttribute("data-bug-idx"));
+        if (Array.isArray(d.testerFeedback) && d.testerFeedback[idx]) openAdminBugDetail(d.testerFeedback[idx]);
+      });
+    });
+    document.getElementById("btnCloseAdminBugModal")?.addEventListener("click", closeAdminBugDetail);
+    document.getElementById("adminBugDetailModal")?.addEventListener("click", (ev) => { if (ev.target?.id === "adminBugDetailModal") closeAdminBugDetail(); });
     document.getElementById("btnAdminRefresh")?.addEventListener("click", () => loadAdminTelemetry(getStoredAdminKey()));
     document.getElementById("btnAdminLock")?.addEventListener("click", () => { setStoredAdminKey(""); state.adminData = null; state.adminError = ""; renderAdmin(); });
   }
@@ -794,6 +1287,8 @@
   function wireGlobalKeyboardShortcuts() {
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
+        if (isElVisible("bugSnipOverlay")) { ev.preventDefault(); document.getElementById("btnSnipCancel")?.click(); return; }
+        if (isElVisible("adminBugDetailModal")) { ev.preventDefault(); closeAdminBugDetail(); return; }
         if (isElVisible("bugReportModal")) { ev.preventDefault(); closeBugModal(); return; }
         if (isElVisible("authModal")) { ev.preventDefault(); window.SyfourViewsHomeProfile?.closeAuthModal?.(true); return; }
         if (isElVisible("guideDrawer")) { ev.preventDefault(); window.SyfourViewsHomeProfile?.closeGuideDrawer?.(); return; }

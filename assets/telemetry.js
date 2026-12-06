@@ -176,10 +176,76 @@
   }
 
   function isTelemetryUrl(u) {
-    return typeof u === "string" && u.indexOf("/api/telemetry") !== -1;
+    return typeof u === "string" && (u.indexOf("/api/telemetry") !== -1 || u.indexOf("/api/bug-report") !== -1);
   }
 
   var recentCrumbs = [];
+  var timelineRing = [];
+  var apiRing = [];
+  var errorRing = [];
+  var audioRing = [];
+  var MAX_TIMELINE_RING = 60;
+  var MAX_API_RING = 25;
+  var MAX_ERROR_RING = 20;
+  var MAX_AUDIO_RING = 12;
+
+  function pushRing(arr, item, limit) {
+    arr.push(item);
+    if (arr.length > limit) arr.splice(0, arr.length - limit);
+  }
+
+  function summarizeEvent(kind, payload) {
+    if (!payload) return "";
+    if (kind === "view_change") return (payload.from || "init") + " -> " + (payload.to || "?");
+    if (kind === "studio_change") return (payload.from || "hub") + " -> " + (payload.to || "?");
+    if (kind === "exam_step") return (payload.itemType || "item") + " (" + (payload.q || "?") + "/" + (payload.of || "?") + ")";
+    if (kind === "click" || kind === "rage_click" || kind === "dead_click") {
+      var tg = payload.target || {};
+      return [tg.tag, tg.id ? "#" + tg.id : "", tg.text || tg.aria || ""].filter(Boolean).join(" ").slice(0, 80);
+    }
+    if (kind === "ui_toast") return (payload.tone || "info") + ": " + (payload.message || "");
+    if (kind === "practice_scored") return (payload.sessionId || payload.questionType || "practice") + " +" + (payload.xpAwarded || 0) + "XP";
+    if (kind === "mic_permission") return "mic: " + (payload.outcome || "?");
+    if (kind === "audio_stalled" || kind === "audio_mic_collision") return (payload.reason || kind) + " " + (payload.src || "");
+    if (kind === "recording_diagnostic") return (payload.context || "rec") + " " + (payload.durationSec || "?") + "s sil=" + (payload.silenceRatio != null ? Math.round(payload.silenceRatio * 100) + "%" : "?");
+    if (payload.path) return (payload.method || "GET") + " " + payload.path + " (" + (payload.status || "?") + ")";
+    return trunc(payload.message || payload.reason || payload.type || "", 80) || "";
+  }
+
+  var TIMELINE_KINDS = {
+    view_change: 1,
+    studio_change: 1,
+    exam_step: 1,
+    click: 1,
+    rage_click: 1,
+    dead_click: 1,
+    ui_toast: 1,
+    practice_scored: 1,
+    auth_event: 1,
+    visibility: 1,
+    network: 1,
+    mic_permission: 1,
+    recorder_created: 1,
+    recorder_stopped: 1,
+    audio_playback_summary: 1,
+    recording_diagnostic: 1,
+    audio_stalled: 1,
+    studio_check_outcome: 1,
+    exam_item_outcome: 1
+  };
+  var AUDIO_KINDS = {
+    mic_permission: 1,
+    recorder_created: 1,
+    recorder_stopped: 1,
+    recorder_error: 1,
+    media_error: 1,
+    media_play_error: 1,
+    audio_mic_collision: 1,
+    audio_stalled: 1,
+    audio_playback_summary: 1,
+    recording_diagnostic: 1
+  };
+
   function addCrumb(kind, payload) {
     try {
       var sum = kind;
@@ -191,16 +257,44 @@
         else if (payload.tone) sum += ":" + payload.tone + ":" + trunc(payload.message, 40);
       }
       recentCrumbs.push(trunc(sum, 72));
-      if (recentCrumbs.length > 12) recentCrumbs.shift();
+      if (recentCrumbs.length > 20) recentCrumbs.shift();
     } catch (_e) {}
   }
 
   function push(kind, payload) {
     try {
+      var tsMs = Date.now();
       var ev = { k: kind, t: nowIso(), v: currentView, p: payload || {} };
       queue.push(ev);
       if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
       if (kind !== "web_vitals" && kind !== "visibility") addCrumb(kind, payload);
+      if (TIMELINE_KINDS[kind]) {
+        pushRing(timelineRing, {
+          atMs: tsMs,
+          t: ev.t,
+          k: kind,
+          v: currentView,
+          s: currentStudio,
+          summary: trunc(summarizeEvent(kind, payload), 120)
+        }, MAX_TIMELINE_RING);
+      }
+      if (AUDIO_KINDS[kind]) {
+        pushRing(audioRing, {
+          atMs: tsMs,
+          t: ev.t,
+          k: kind,
+          v: currentView,
+          detail: trunc(summarizeEvent(kind, payload), 140),
+          meta: payload ? {
+            outcome: payload.outcome,
+            mime: payload.mime,
+            durationSec: payload.durationSec,
+            reason: payload.reason,
+            src: payload.src,
+            silenceRatio: payload.silenceRatio
+          } : null
+        }, MAX_AUDIO_RING);
+      }
       return ev;
     } catch (_e) {
       return null;
@@ -210,6 +304,19 @@
   function pushError(kind, payload, key) {
     try {
       counters.errors++;
+      var pl = payload || {};
+      pushRing(errorRing, {
+        atMs: Date.now(),
+        t: nowIso(),
+        k: kind,
+        v: currentView,
+        s: currentStudio,
+        message: trunc(pl.message || pl.error || pl.reason || kind, 360),
+        source: trunc(pl.source || pl.src || pl.path, 120),
+        line: pl.line || null,
+        col: pl.col || null,
+        stack: trunc(pl.stack, 500)
+      }, MAX_ERROR_RING);
       key = trunc(kind + "|" + key, 300);
       var seen = errorCounts[key] || 0;
       errorCounts[key] = seen + 1;
@@ -222,11 +329,10 @@
         counters.suppressed++;
         return;
       }
-      payload = payload || {};
-      payload.count = 1;
-      payload.seenBefore = seen;
-      payload.crumbs = recentCrumbs.slice(-8);
-      pendingErrors[key] = push(kind, payload);
+      pl.count = 1;
+      pl.seenBefore = seen;
+      pl.crumbs = recentCrumbs.slice(-8);
+      pendingErrors[key] = push(kind, pl);
     } catch (_e) {}
   }
 
@@ -471,6 +577,20 @@
                     ms: ms,
                     reqBytes: bodyLen
                   };
+                  var pushApiRing = function (errText) {
+                    pushRing(apiRing, {
+                      atMs: Date.now(),
+                      t: nowIso(),
+                      method: method,
+                      path: info.path,
+                      host: info.host,
+                      status: res.status,
+                      ok: !!res.ok,
+                      ms: ms,
+                      reqBytes: bodyLen,
+                      error: errText || undefined
+                    }, MAX_API_RING);
+                  };
                   if (!res.ok) {
                     counters.apiFailures++;
                     var len = Number(res.headers.get("content-length") || "0");
@@ -487,14 +607,17 @@
                             } catch (_e) {}
                             ev.error = trunc(msg, 300);
                           } catch (_e) {}
+                          pushApiRing(ev.error);
                           push("api_call", ev);
                         })
                         .catch(function () {
+                          pushApiRing(null);
                           push("api_call", ev);
                         });
                       return;
                     }
                   }
+                  pushApiRing(res.ok ? null : "HTTP " + res.status);
                   push("api_call", ev);
                 } catch (_e) {}
               },
@@ -502,15 +625,30 @@
                 try {
                   counters.apiCalls++;
                   counters.apiFailures++;
+                  var msErr = Math.round(performance.now() - t0);
+                  var errStr = trunc((err && (err.name + ": " + err.message)) || String(err), 300);
+                  pushRing(apiRing, {
+                    atMs: Date.now(),
+                    t: nowIso(),
+                    method: method,
+                    path: info.path,
+                    host: info.host,
+                    status: 0,
+                    ok: false,
+                    ms: msErr,
+                    reqBytes: bodyLen,
+                    error: errStr,
+                    online: navigator.onLine
+                  }, MAX_API_RING);
                   push("api_call", {
                     path: info.path,
                     host: info.host,
                     method: method,
                     status: 0,
                     ok: false,
-                    ms: Math.round(performance.now() - t0),
+                    ms: msErr,
                     reqBytes: bodyLen,
-                    error: trunc((err && (err.name + ": " + err.message)) || String(err), 300),
+                    error: errStr,
                     online: navigator.onLine
                   });
                 } catch (_e) {}
@@ -1113,6 +1251,18 @@
       payload.studio = currentStudio;
       payload.entryFlow = entryFlow;
       payload.crumbs = recentCrumbs.slice(-8);
+      if (typeof pushRing === "function" && typeof errorRing !== "undefined") {
+        pushRing(
+          errorRing,
+          {
+            t: new Date().toISOString(),
+            k: trunc(kind, 40),
+            message: trunc(payload.reason || payload.message || payload.text || sig || kind, 240),
+            source: trunc((currentView || "") + (currentStudio ? ":" + currentStudio : ""), 80)
+          },
+          20
+        );
+      }
       push(kind, payload);
     } catch (_e) {}
   }
@@ -1234,6 +1384,107 @@
     }, 4000);
   } catch (_e) {}
 
+  function readAudioEngineStateSafe() {
+    try {
+      var eng = W.SyfourAudioEngine;
+      if (!eng || typeof eng.getState !== "function") return null;
+      var st = eng.getState();
+      if (!st || typeof st !== "object") return null;
+      return {
+        status: st.status || "idle",
+        clipId: st.clipId || null,
+        url: trunc(st.url || "", 160),
+        offsetSec: typeof st.offsetSec === "number" ? Math.round(st.offsetSec * 100) / 100 : 0,
+        durationSec: typeof st.durationSec === "number" ? Math.round(st.durationSec * 100) / 100 : 0,
+        rate: typeof st.rate === "number" ? st.rate : 1,
+        volume: typeof st.volume === "number" ? st.volume : 1,
+        loop: Boolean(st.loop),
+        activeWordIdx: typeof st.activeWordIdx === "number" ? st.activeWordIdx : -1,
+        error: st.error ? trunc(String(st.error), 160) : null
+      };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function buildFlightRecorder() {
+    var flow = refreshEntryFlow();
+    var activeView = computeView() || currentView;
+    var activeStudio = currentStudio || detectStudioSession();
+    var vv = null;
+    try {
+      if (W.visualViewport) {
+        vv = {
+          width: Math.round(W.visualViewport.width || 0),
+          height: Math.round(W.visualViewport.height || 0),
+          scale: Math.round((W.visualViewport.scale || 1) * 100) / 100,
+          offsetTop: Math.round(W.visualViewport.offsetTop || 0)
+        };
+      }
+    } catch (_e) {}
+    var scr = W.screen || {};
+    var sessionAgeSec = null;
+    try {
+      if (W.performance && typeof W.performance.now === "function") {
+        sessionAgeSec = Math.round(W.performance.now() / 1000);
+      }
+    } catch (_e) {}
+    var activeSecVal = null;
+    try {
+      if (typeof activeMs === "number") activeSecVal = Math.round(activeMs / 1000);
+      else if (typeof activeSeconds === "number") activeSecVal = Math.round(activeSeconds);
+    } catch (_e) {}
+
+    return {
+      sid: sessionId,
+      entryFlow: flow,
+      flowTrack: flowTrackOf(flow),
+      view: activeView,
+      studio: activeStudio,
+      hash: trunc((W.location && W.location.hash) || "", 120),
+      appVersion: appVersion(),
+      exam: activeView === "exam" ? examSnapshot() : null,
+      audioState: readAudioEngineStateSafe(),
+      environment: {
+        vw: W.innerWidth,
+        vh: W.innerHeight,
+        screenW: scr.width || null,
+        screenH: scr.height || null,
+        scrollX: Math.round(W.scrollX || 0),
+        scrollY: Math.round(W.scrollY || 0),
+        visualViewport: vv,
+        dpr: W.devicePixelRatio || 1,
+        online: navigator.onLine !== false,
+        sessionAgeSec: sessionAgeSec,
+        activeSec: activeSecVal
+      },
+      vitals:
+        typeof vitals !== "undefined" && vitals
+          ? {
+              ttfbMs: vitals.ttfbMs != null ? vitals.ttfbMs : null,
+              fcpMs: vitals.fcpMs != null ? vitals.fcpMs : null,
+              lcpMs: vitals.lcpMs != null ? vitals.lcpMs : null,
+              cls: vitals.cls != null ? vitals.cls : null,
+              inpMs: vitals.inpMs != null ? vitals.inpMs : null
+            }
+          : null,
+      counters:
+        typeof counters !== "undefined" && counters
+          ? {
+              errors: counters.errors || 0,
+              apiFailures: counters.apiFailures || 0,
+              clicks: counters.clicks || 0,
+              views: counters.views || 0
+            }
+          : null,
+      audioEvents: typeof audioRing !== "undefined" && Array.isArray(audioRing) ? audioRing.slice(-12) : [],
+      timeline: typeof timelineRing !== "undefined" && Array.isArray(timelineRing) ? timelineRing.slice(-60) : [],
+      recentApiCalls: typeof apiRing !== "undefined" && Array.isArray(apiRing) ? apiRing.slice(-25) : [],
+      recentErrors: typeof errorRing !== "undefined" && Array.isArray(errorRing) ? errorRing.slice(-20) : [],
+      crumbs: Array.isArray(recentCrumbs) ? recentCrumbs.slice(-20) : []
+    };
+  }
+
   function attachBugContext(p) {
     var flow = refreshEntryFlow();
     var activeView = computeView() || currentView;
@@ -1242,7 +1493,7 @@
     p.flowTrack = p.flowTrack || flowTrackOf(p.entryFlow);
     p.view = p.view || activeView;
     p.studio = p.studio !== undefined ? p.studio : activeStudio;
-    p.crumbs = p.crumbs || recentCrumbs.slice(-12);
+    p.crumbs = p.crumbs || recentCrumbs.slice(-20);
     p.vw = p.vw || W.innerWidth;
     p.vh = p.vh || W.innerHeight;
     p.dpr = p.dpr || W.devicePixelRatio || 1;
@@ -1270,6 +1521,7 @@
       getEntryFlow: function () {
         return refreshEntryFlow();
       },
+      buildBugContext: buildFlightRecorder,
       emit: function (kind, payload, immediateFlush) {
         try {
           if (!kind) return;
@@ -1284,7 +1536,7 @@
       reportBug: function (details) {
         try {
           var src = typeof details === "string" ? { note: details } : details && typeof details === "object" ? details : {};
-          var noteText = trunc((src.note != null ? src.note : src.message) || "", 800) || "";
+          var noteText = trunc((src.note != null ? src.note : src.message) || "", 2000) || "";
           if (!noteText.trim()) {
             return { ok: false, error: "note_required", message: "Please share a quick note about what happened." };
           }
@@ -1297,20 +1549,96 @@
           payload.category = trunc(src.category || "other", 40);
           payload.note = noteText;
           attachBugContext(payload);
-          push("tester_feedback", payload);
-          flush();
-          if (src.statusEl && typeof src.statusEl === "object" && "textContent" in src.statusEl) {
-            src.statusEl.textContent = BUG_SENT_COPY;
+          if (!payload.flightRecorder) {
+            payload.flightRecorder = buildFlightRecorder();
           }
-          return {
+          payload.sid = sessionId;
+
+          var sendFallbackBeacon = function () {
+            try {
+              var slim = {};
+              for (var bk in payload) {
+                if (Object.prototype.hasOwnProperty.call(payload, bk) && bk !== "screenshotBase64") {
+                  slim[bk] = payload[bk];
+                }
+              }
+              push("tester_feedback", slim);
+              flush();
+            } catch (_be) {}
+          };
+
+          var resolvedResult = {
             ok: true,
             message: BUG_SENT_COPY,
             confirmationMessage: BUG_SENT_COPY,
             entryFlow: payload.entryFlow,
             flowTrack: payload.flowTrack
           };
+
+          var base = typeof apiBase === "function" ? apiBase() : typeof apiBase === "string" ? apiBase : "";
+          var reqPromise;
+          if (typeof W.fetch === "function") {
+            reqPromise = W.fetch(base + "/api/bug-report", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            })
+              .then(function (res) {
+                if (!res || !res.ok) {
+                  sendFallbackBeacon();
+                  return resolvedResult;
+                }
+                return res
+                  .json()
+                  .then(function (data) {
+                    if (data && data.ok) {
+                      return {
+                        ok: true,
+                        reportId: data.reportId || null,
+                        hasScreenshot: Boolean(data.hasScreenshot),
+                        message: data.message || BUG_SENT_COPY,
+                        confirmationMessage: data.message || BUG_SENT_COPY,
+                        entryFlow: payload.entryFlow,
+                        flowTrack: payload.flowTrack
+                      };
+                    }
+                    sendFallbackBeacon();
+                    return resolvedResult;
+                  })
+                  .catch(function () {
+                    return resolvedResult;
+                  });
+              })
+              .catch(function () {
+                sendFallbackBeacon();
+                return resolvedResult;
+              });
+          } else {
+            sendFallbackBeacon();
+            reqPromise = Promise.resolve(resolvedResult);
+          }
+
+          reqPromise.then(function (finalRes) {
+            try {
+              if (src.statusEl && typeof src.statusEl === "object" && "textContent" in src.statusEl) {
+                src.statusEl.textContent = (finalRes && finalRes.message) || BUG_SENT_COPY;
+              }
+              if (typeof src.onSent === "function") src.onSent(finalRes);
+            } catch (_ce) {}
+          });
+
+          reqPromise.ok = true;
+          reqPromise.message = BUG_SENT_COPY;
+          reqPromise.confirmationMessage = BUG_SENT_COPY;
+          reqPromise.entryFlow = payload.entryFlow;
+          reqPromise.flowTrack = payload.flowTrack;
+          return reqPromise;
         } catch (_e) {
-          return { ok: true, message: BUG_SENT_COPY, confirmationMessage: BUG_SENT_COPY };
+          var errP = Promise.resolve({ ok: true, message: BUG_SENT_COPY, confirmationMessage: BUG_SENT_COPY });
+          errP.ok = true;
+          errP.message = BUG_SENT_COPY;
+          errP.confirmationMessage = BUG_SENT_COPY;
+          return errP;
         }
       },
       snapshot: function () {
@@ -1321,7 +1649,7 @@
           flowTrack: flowTrackOf(flow),
           view: computeView() || currentView,
           studio: currentStudio || detectStudioSession(),
-          crumbs: recentCrumbs.slice(-12),
+          crumbs: recentCrumbs.slice(-20),
           exam: currentView === "exam" ? examSnapshot() : null
         };
       },

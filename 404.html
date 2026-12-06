@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=v2-live-2" />
+  <link rel="stylesheet" href="/assets/styles.css?v=v2-live-3" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -307,6 +307,31 @@
           <label for="bugNoteInput" class="field-label">What happened?</label>
           <textarea id="bugNoteInput" class="input-area" rows="3" placeholder="e.g., Audio paused early, or score didn't load…"></textarea>
         </div>
+        <div class="bug-shot-block">
+          <div class="bug-shot-row" id="bugScreenshotEmpty">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSelectBugArea">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+              <span>Select area on screen</span>
+            </button>
+            <span class="card-sub bug-shot-hint">Highlight a specific button, card, or layout issue (optional)</span>
+          </div>
+          <div class="bug-shot-preview hidden" id="bugScreenshotPreviewWrap">
+            <div class="bug-shot-thumb-wrap">
+              <img id="bugScreenshotImg" alt="Selected screen region preview" />
+            </div>
+            <div class="bug-shot-meta">
+              <span class="chip chip-blue" id="bugScreenshotMetaBadge">Selected area</span>
+              <div class="bug-shot-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnRetakeBugArea">Reselect area</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnRemoveBugArea">Remove</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <details class="bug-context-accordion" id="bugContextDetails">
+          <summary>&#10003; Recent steps, audio status &amp; diagnostics included automatically</summary>
+          <div class="bug-context-summary" id="bugContextSummaryBody"></div>
+        </details>
         <div id="bugReportStatus" class="modal-status" role="status" aria-live="polite"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="btnCancelBugModal">Cancel</button>
@@ -316,14 +341,44 @@
     </div>
   </div>
 
+  <!-- Interactive Crosshair Region Screenshot Selector Overlay -->
+  <div id="bugSnipOverlay" class="bug-snip-overlay hidden no-print" role="dialog" aria-modal="true" aria-label="Select screen area to attach">
+    <div class="bug-snip-bar" id="bugSnipBar">
+      <span class="bug-snip-title">Drag crosshair to select part of the screen</span>
+      <div class="bug-snip-bar-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnSnipFullScreen">Full screen</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnSnipCancel">Cancel (Esc)</button>
+      </div>
+    </div>
+    <div id="bugSnipBox" class="bug-snip-box hidden" aria-hidden="true">
+      <span class="bug-snip-dim" id="bugSnipDimPill">0 × 0</span>
+    </div>
+  </div>
+
+  <!-- Admin Bug Report Full Context & Screenshot Inspector Modal -->
+  <div id="adminBugDetailModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="adminBugDetailTitle">
+    <div class="modal-card admin-bug-modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="chip chip-blue" id="adminBugDetailKicker">Bug Report</span>
+          <h2 class="modal-title" id="adminBugDetailTitle">Bug Context &amp; Flight Recorder</h2>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseAdminBugModal" aria-label="Close inspector">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="adminBugDetailBody" class="admin-bug-detail-body"></div>
+    </div>
+  </div>
+
   <div id="toastHost" aria-live="polite" aria-atomic="true"></div>
 
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=v2-live-2"></script>
-  <script src="/assets/audio-engine.js?v=v2-live-2"></script>
-  <script src="/assets/ui-home-profile.js?v=v2-live-2"></script>
-  <script src="/assets/ui-learn.js?v=v2-live-2"></script>
-  <script src="/assets/ui-exams-progress.js?v=v2-live-2"></script>
-  <script src="/assets/app.js?v=v2-live-2"></script>
+  <script src="/assets/telemetry.js?v=v2-live-3"></script>
+  <script src="/assets/audio-engine.js?v=v2-live-3"></script>
+  <script src="/assets/ui-home-profile.js?v=v2-live-3"></script>
+  <script src="/assets/ui-learn.js?v=v2-live-3"></script>
+  <script src="/assets/ui-exams-progress.js?v=v2-live-3"></script>
+  <script src="/assets/app.js?v=v2-live-3"></script>
 </body>
 </html>
