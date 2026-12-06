@@ -5709,22 +5709,27 @@
 
         <div class="grid-equal-2">
           <div class="card">
-            <h2 class="card-title" style="margin-bottom:10px;">Telemetry Funnel (Views &amp; Studios)</h2>
+            <h2 class="card-title" style="margin-bottom:10px;">Daily Conversion Funnel (NPT)</h2>
             ${renderAdminTable(d.funnel, [
-              { key: "app_version", label: "Build" },
-              { key: "event_type", label: "Event" },
-              { key: "target", label: "View / Studio" },
+              { key: "day_npt", label: "Day (NPT)" },
               { key: "sessions", label: "Sessions" },
-              { key: "events", label: "Events" }
+              { key: "opened_learn", label: "Learn" },
+              { key: "did_learn_check", label: "Drill Check" },
+              { key: "started_exam", label: "Exam Start" },
+              { key: "completed_exam", label: "Exam Done" },
+              { key: "sessions_with_errors", label: "Err Sess" }
             ], "No funnel rows yet.")}
           </div>
 
           <div class="card">
             <h2 class="card-title" style="margin-bottom:10px;">Microphone &amp; Audio Telemetry</h2>
             ${renderAdminTable(d.micStats, [
-              { key: "event_type", label: "Event" },
-              { key: "outcome", label: "Outcome" },
-              { key: "events", label: "Count" }
+              { key: "ua_class", label: "Device / Browser" },
+              { key: "requests", label: "Prompts" },
+              { key: "granted", label: "Granted" },
+              { key: "denied", label: "Denied" },
+              { key: "no_device", label: "No Mic" },
+              { key: "p50_prompt_ms", label: "p50 (ms)" }
             ], "No microphone diagnostics recorded yet.")}
           </div>
         </div>
@@ -5732,9 +5737,12 @@
         <div class="card">
           <h2 class="card-title" style="margin-bottom:10px;">API Route Latency &amp; Error Rates</h2>
           ${renderAdminTable(d.apiRoutes, [
+            { key: "source", label: "Src" },
+            { key: "method", label: "Method" },
             { key: "route", label: "Route" },
-            { key: "calls", label: "Calls" },
+            { key: "requests", label: "Requests" },
             { key: "errors", label: "Errors" },
+            { key: "error_pct", label: "Err %" },
             { key: "p50_ms", label: "p50 (ms)" },
             { key: "p95_ms", label: "p95 (ms)" }
           ], "No API telemetry rows yet.")}
@@ -5743,10 +5751,11 @@
         <div class="card">
           <h2 class="card-title" style="margin-bottom:10px;">Recent Client &amp; Server Errors</h2>
           ${renderAdminTable(d.errors, [
-            { key: "app_version", label: "Build" },
-            { key: "event_type", label: "Type" },
-            { key: "message", label: "Message", format: (v) => String(v || "").slice(0, 90) },
-            { key: "occurrences", label: "Hits" }
+            { key: "source", label: "Src" },
+            { key: "kind", label: "Kind" },
+            { key: "signature", label: "Signature", format: (v) => String(v || "").slice(0, 95) },
+            { key: "occurrences", label: "Hits" },
+            { key: "last_ua_class", label: "Device" }
           ], "Zero errors logged! 🎉")}
         </div>
       </div>
