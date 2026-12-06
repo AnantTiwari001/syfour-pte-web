@@ -750,7 +750,6 @@
     const vw = Math.max(1, window.innerWidth);
     const vh = Math.max(1, window.innerHeight);
     const cloneRoot = document.createElement("div");
-    cloneRoot.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
     const bodyCs = getComputedStyle(document.body);
     const rootBg = bodyCs.background || bodyCs.backgroundColor || "#f4f8ff";
     const safeFont = (bodyCs.fontFamily || "sans-serif").replace(/"/g, "'");
@@ -760,8 +759,13 @@
       `font-size:${bodyCs.fontSize || "14.5px"};line-height:${bodyCs.lineHeight || "1.55"};`;
 
     const origBody = document.body.cloneNode(true);
-    // Strip hidden modals, overlays, scripts, and redactions
+    // Strip hidden modals, overlays, scripts, external image URLs, and redactions
     origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #adminBugDetailModal, #toastHost, .hidden").forEach((n) => n.remove());
+    origBody.querySelectorAll("img").forEach((im) => {
+      const s = im.getAttribute("src") || "";
+      if (s && !s.startsWith("data:")) im.removeAttribute("src");
+      im.removeAttribute("srcset");
+    });
 
     const origInputs = document.body.querySelectorAll("input, textarea, select");
     const cloneInputs = origBody.querySelectorAll("input, textarea, select");
@@ -870,39 +874,35 @@
       const domNode = cloneVisibleDomForScreenshot();
       const serializer = new XMLSerializer();
       const xhtml = serializer.serializeToString(domNode);
+      const safeCss = cssText.replace(/\]\]>/g, "");
       const svgMarkup =
         `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}">` +
         `<foreignObject x="0" y="0" width="100%" height="100%">` +
-        `<div xmlns="http://www.w3.org/1999/xhtml"><style>${cssText.replace(/<\/style>/gi, "")}</style>${xhtml}</div>` +
+        `<div xmlns="http://www.w3.org/1999/xhtml"><style><![CDATA[${safeCss}]]></style>${xhtml}</div>` +
         `</foreignObject></svg>`;
 
-      const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const im = new Image();
-          im.onload = () => resolve(im);
-          im.onerror = (err) => reject(err || new Error("svg_image_error"));
-          im.src = svgUrl;
-        });
-        const cvs = document.createElement("canvas");
-        cvs.width = Math.max(1, Math.round(outW * dpr));
-        cvs.height = Math.max(1, Math.round(outH * dpr));
-        const c2d = cvs.getContext("2d");
-        c2d.fillStyle = "#f4f8ff";
-        c2d.fillRect(0, 0, cvs.width, cvs.height);
-        c2d.drawImage(img, cleanRect.x, cleanRect.y, cleanRect.width, cleanRect.height, 0, 0, cvs.width, cvs.height);
-        const dataUrl = cvs.toDataURL("image/jpeg", 0.84);
-        bugScreenshot = {
-          dataUrl,
-          base64: dataUrl.replace(/^data:[^;]+;base64,/, ""),
-          mimeType: "image/jpeg",
-          meta: { ...cleanRect, fullScreen: Boolean(fullScreen), outWidth: cvs.width, outHeight: cvs.height, mode: "dom_svg" },
-          selectionContext
-        };
-      } finally {
-        URL.revokeObjectURL(svgUrl);
-      }
+      const svgDataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMarkup);
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = (err) => reject(err || new Error("svg_image_error"));
+        im.src = svgDataUrl;
+      });
+      const cvs = document.createElement("canvas");
+      cvs.width = Math.max(1, Math.round(outW * dpr));
+      cvs.height = Math.max(1, Math.round(outH * dpr));
+      const c2d = cvs.getContext("2d");
+      c2d.fillStyle = "#f4f8ff";
+      c2d.fillRect(0, 0, cvs.width, cvs.height);
+      c2d.drawImage(img, cleanRect.x, cleanRect.y, cleanRect.width, cleanRect.height, 0, 0, cvs.width, cvs.height);
+      const dataUrl = cvs.toDataURL("image/jpeg", 0.84);
+      bugScreenshot = {
+        dataUrl,
+        base64: dataUrl.replace(/^data:[^;]+;base64,/, ""),
+        mimeType: "image/jpeg",
+        meta: { ...cleanRect, fullScreen: Boolean(fullScreen), outWidth: cvs.width, outHeight: cvs.height, mode: "dom_svg" },
+        selectionContext
+      };
     } catch {
       const wf = drawWireframeFallback(cleanRect, selectionContext, outW, outH, dpr);
       bugScreenshot = {
