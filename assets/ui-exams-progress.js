@@ -23,7 +23,10 @@
     celebrating: false,
     typeFallback: false,
     recording: false,
-    lastFeedback: null
+    lastFeedback: null,
+    itemShownAtMs: 0,
+    attemptId: '',
+    confidence: null
   };
 
   /* Active Exam Runner State */
@@ -88,6 +91,55 @@
     reading: 'reading_core',
     listening: 'listening_core'
   };
+
+  var LEARN_SESSION_BY_NODE = {
+    'read-aloud': 'read-aloud',
+    'repeat-sentence': 'repeat-sentence',
+    'describe-retell': 'describe-image',
+    'summarize-group-discussion': 'summarize-group-discussion',
+    'respond-to-situation': 'respond-to-situation',
+    'summarize-written-text': 'summarize-written-text',
+    'write-essay': 'write-essay',
+    'reading-collocation-fib': 'fill-in-blanks',
+    'reading-discourse-reorder': 'reorder-paragraphs',
+    'listening-dictation-sst': 'write-from-dictation'
+  };
+
+  var ROOT_NODE_TITLES = {
+    'read-aloud': 'Read Aloud',
+    'repeat-sentence': 'Repeat Sentence & ASQ',
+    'describe-retell': 'Describe Image & Retell Lecture',
+    'summarize-group-discussion': 'Summarize Group Discussion',
+    'respond-to-situation': 'Respond to a Situation',
+    'summarize-written-text': 'Summarize Written Text',
+    'write-essay': 'Write Essay',
+    'reading-collocation-fib': 'Reading Fill in the Blanks & Collocations',
+    'reading-discourse-reorder': 'Reorder Paragraphs & Reading MCQ',
+    'listening-dictation-sst': 'Write from Dictation, SST & Listening'
+  };
+
+  var MISCONCEPTION_LABELS = {
+    'np-dropped-final-consonants': 'Final -s/-ed/-t drop',
+    'np-flat-stress': 'Flat syllable stress',
+    'np-repeat-final-consonant-drop': 'Ending -s/-ed drop',
+    'np-describe-image-template-filler': 'Generic DI template',
+    'np-retell-missing-cause': 'Missing causal links',
+    'np-template-overuse-sgd': 'Missing speaker attribution',
+    'np-template-overuse-rts': 'Off-register / stiff tone',
+    'np-template-overuse-essay': 'Recycled essay template',
+    'np-template-overuse-swt': 'Copied clauses / >1 sentence',
+    'np-fib-meaning-over-collocation': 'Meaning vs. collocation trap',
+    'np-fib-grammar-agreement': 'Grammar / preposition slip',
+    'np-reorder-topic-before-pronoun': 'Pronoun before antecedent',
+    'np-wfd-inflection-drop': 'Missed articles / -s / -ed',
+    'np-sst-verbatim-copy': 'Verbatim copy / >70w'
+  };
+
+  var CERTAINTY_CHIPS = [
+    { val: 0.25, label: 'Guessing' },
+    { val: 0.6, label: 'Pretty sure' },
+    { val: 0.95, label: 'Very sure' }
+  ];
 
   var SUBSKILL_LABELS = [
     { key: 'oral_fluency', label: 'Oral Fluency', desc: 'Smooth pacing, natural rhythm, zero long pauses.' },
@@ -243,11 +295,13 @@
     var url = (opts && opts.skipLearner) || path.indexOf('learnerId=') >= 0
       ? path
       : path + sep + 'learnerId=' + encodeURIComponent(st.learnerId || 'student');
+    var hdrs = Object.assign({ 'Content-Type': 'application/json' }, (opts && opts.headers) || {});
     var fetchOpts = {
       method: (opts && opts.method) || 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: hdrs,
       credentials: 'same-origin'
     };
+    if (opts && opts.cache) fetchOpts.cache = opts.cache;
     if (opts && opts.body !== undefined) {
       fetchOpts.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
     }
@@ -265,6 +319,56 @@
         return data;
       });
     });
+  }
+
+  function makeAttemptId(prefix) {
+    var cleanPrefix = String(prefix || 'att').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+    try {
+      if (root.crypto && typeof root.crypto.randomUUID === 'function') {
+        return cleanPrefix + '_' + root.crypto.randomUUID();
+      }
+    } catch (_) {}
+    return cleanPrefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function resolveLearnSessionForNode(nodeOrSession) {
+    var k = String(nodeOrSession || '').trim().toLowerCase();
+    if (LEARN_SESSION_BY_NODE[k]) return LEARN_SESSION_BY_NODE[k];
+    if (LEARN_SESSION_BY_TASK[k]) return LEARN_SESSION_BY_TASK[k];
+    return k || 'read-aloud';
+  }
+
+  function openCoreTrickSession(nodeOrSession, ctx) {
+    var sessionId = resolveLearnSessionForNode(nodeOrSession);
+    if (ctx && typeof ctx.openLearnSession === 'function') {
+      return ctx.openLearnSession(sessionId);
+    }
+    if (ctx && typeof ctx.openSession === 'function') {
+      return ctx.openSession(sessionId);
+    }
+    if (ctx && typeof ctx.navigate === 'function') {
+      return ctx.navigate('learn', { sessionId: sessionId });
+    }
+    try { window.location.hash = '#/learn/' + encodeURIComponent(sessionId); } catch (_) {}
+  }
+
+  function fmtMisconceptionLabel(id) {
+    var key = String(id || '').trim();
+    if (!key) return '';
+    if (MISCONCEPTION_LABELS[key]) return MISCONCEPTION_LABELS[key];
+    return key.replace(/^np-/, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function renderCertaintyBarHtml(selectedVal, attrName) {
+    var attr = attrName || 'data-cert-val';
+    var chips = CERTAINTY_CHIPS.map(function (c) {
+      var active = typeof selectedVal === 'number' && Math.abs(selectedVal - c.val) < 0.05;
+      return '<button type="button" class="pte-cert-chip' + (active ? ' is-active' : '') + '" ' + attr + '="' + c.val + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + esc(c.label) + '</button>';
+    }).join('');
+    return '<div class="pte-cert-bar" role="group" aria-label="Confidence check (optional)">' +
+      '<span class="pte-cert-label">How sure are you? <span>(optional)</span></span>' +
+      '<div class="pte-cert-chips">' + chips + '</div>' +
+    '</div>';
   }
 
   function withBusy(ctx, btn, fn) {
@@ -1244,6 +1348,9 @@
       notepadText: '',
       pendingRetry: null,
       silenceWarnVisible: false,
+      itemShownAtMs: 0,
+      attemptId: '',
+      itemConfidence: null,
       micCheck: {
         tonePlayed: false,
         heardConfirmed: false,
@@ -1549,6 +1656,9 @@
     _exam.pendingRetry = null;
     _exam.silenceWarnVisible = false;
     _exam.submitting = false;
+    _exam.itemShownAtMs = Date.now();
+    _exam.attemptId = makeAttemptId('exam_' + _exam.examId + '_' + item.id);
+    _exam.itemConfidence = null;
 
     /* Restore or initialize response cleanly */
     var saved = _exam.rawResponses[item.id];
@@ -2296,6 +2406,30 @@
 
     /* Reading & Listening Objective Tasks */
     renderObjectiveStage(inner, lockBanner, taskHeading, item, spec, ctx);
+    if (!_exam.timeLocked && (spec.modality === 'objective_reading' || spec.modality === 'objective_listening')) {
+      var boxEl = inner.querySelector('.exam-box');
+      if (boxEl && !boxEl.querySelector('.pte-cert-bar')) {
+        var certWrap = document.createElement('div');
+        certWrap.innerHTML = renderCertaintyBarHtml(_exam.itemConfidence, 'data-exam-cert');
+        var barEl = certWrap.firstElementChild;
+        if (barEl) {
+          boxEl.appendChild(barEl);
+          barEl.querySelectorAll('[data-exam-cert]').forEach(function (chipBtn) {
+            chipBtn.onclick = function () {
+              if (!_exam || _exam.timeLocked) return;
+              var val = Number(chipBtn.getAttribute('data-exam-cert'));
+              _exam.itemConfidence = (_exam.itemConfidence !== null && Math.abs(_exam.itemConfidence - val) < 0.05) ? null : val;
+              barEl.querySelectorAll('[data-exam-cert]').forEach(function (other) {
+                var ov = Number(other.getAttribute('data-exam-cert'));
+                var on = _exam.itemConfidence !== null && Math.abs(_exam.itemConfidence - ov) < 0.05;
+                other.classList.toggle('is-active', on);
+                other.setAttribute('aria-pressed', on ? 'true' : 'false');
+              });
+            };
+          });
+        }
+      }
+    }
   }
 
   function renderExamAudioBoxHtml(item, showSkipWait) {
@@ -2778,6 +2912,8 @@
         };
       }
 
+      var latencyMs = _exam.itemShownAtMs ? Math.max(0, Date.now() - _exam.itemShownAtMs) : 0;
+      var attemptId = _exam.attemptId || makeAttemptId('exam_' + _exam.examId + '_' + item.id);
       var payload = {
         learnerId: st.learnerId || 'student',
         itemId: item.id,
@@ -2785,8 +2921,13 @@
         responseMode: rec && rec.base64 ? 'audio' : 'typed',
         nextIndex: nextIdx,
         readingRemainingSec: _exam.readingLeft,
-        listeningRemainingSec: _exam.listeningLeft
+        listeningRemainingSec: _exam.listeningLeft,
+        latencyMs: latencyMs,
+        attemptId: attemptId
       };
+      if (typeof _exam.itemConfidence === 'number' && isFinite(_exam.itemConfidence)) {
+        payload.confidence = _exam.itemConfidence;
+      }
       if (rec && rec.base64) {
         payload.audioBase64 = rec.base64;
         payload.mimeType = rec.mimeType || 'audio/webm';
@@ -2816,6 +2957,9 @@
       _exam.pendingRetry = null;
       _exam.submitting = false;
       if (res && res.evaluation) _exam.evaluations[payload.itemId] = res.evaluation;
+      if (res && res.rootIntelligence && ctx && ctx.state && ctx.state.dashboard) {
+        ctx.state.dashboard.rootIntelligence = res.rootIntelligence;
+      }
       _exam.rawResponses[payload.itemId] = payload.response;
 
       var items = _exam.blueprint.items || [];
@@ -2917,6 +3061,210 @@
     return renderOverviewTab(body, ctx);
   }
 
+  function fmtCalibrationReading(reading) {
+    var r = String(reading || 'unknown').toLowerCase();
+    if (r === 'over_confident') return 'Over-confident';
+    if (r === 'under_confident') return 'Under-confident';
+    if (r === 'calibrated') return 'Well-calibrated';
+    if (r === 'mixed') return 'Mixed';
+    return 'Calibrating';
+  }
+
+  function resolveStandingBadge(sk) {
+    if (sk.isHeld || sk.standing === 'held') return { cls: 'is-held', label: 'Solid (7d Held)' };
+    if (sk.standing === 'on_track') return { cls: 'is-ontrack', label: 'On Track' };
+    if (sk.standing === 'unsteady' || sk.status === 'needs_another_look') return { cls: 'is-unsteady', label: 'Unsteady' };
+    if (sk.standing === 'to_check' || sk.status === 'learned') return { cls: 'is-tocheck', label: 'To Check' };
+    if (sk.status === 'learning' || sk.status === 'practised' || Number(sk.attempts || 0) > 0) {
+      return { cls: 'is-learning', label: 'Learning' };
+    }
+    return { cls: 'is-new', label: 'New' };
+  }
+
+  function buildRootIntelligenceSectionHtml(d, ctx) {
+    var ri = d && d.rootIntelligence && typeof d.rootIntelligence === 'object' ? d.rootIntelligence : null;
+    if (!ri || !Array.isArray(ri.skills) || ri.skills.length === 0) return '';
+
+    var skills = ri.skills;
+    var totalSkills = Number(ri.totalSkills || skills.length || 10);
+    var heldCount = Number(ri.heldCount || 0);
+    var learnedCount = Number(ri.learnedCount || 0);
+    var cal = ri.calibration && typeof ri.calibration === 'object' ? ri.calibration : null;
+    var calPillHtml = '';
+    if (cal && Number(cal.n || 0) > 0) {
+      var gapPct = Math.round((Number(cal.gap) || 0) * 100);
+      var gapText = (gapPct >= 0 ? '+' : '') + gapPct + '% gap';
+      var calReadingCls = cal.reading === 'calibrated' ? 'chip-ok' : (cal.reading === 'over_confident' ? 'chip-warn' : 'chip-blue');
+      calPillHtml =
+        '<span class="chip ' + calReadingCls + '" data-cal-reading="' + esc(cal.reading || 'unknown') + '" title="Calibration reading: ' + esc(cal.reading || 'unknown') + '">' +
+          icon('target') +
+          '<span>Calibration: ' + esc(fmtCalibrationReading(cal.reading)) + ' &middot; ' + esc(gapText) + ' (' + esc(String(cal.n)) + ')</span>' +
+        '</span>';
+    }
+
+    /* High-Confidence Trap Slips Banner */
+    var confidentErrors = Array.isArray(ri.confidentErrors) ? ri.confidentErrors : [];
+    var trapBannerHtml = '';
+    if (confidentErrors.length > 0) {
+      var seenTrapNodes = Object.create(null);
+      var trapList = [];
+      confidentErrors.forEach(function (ce) {
+        if (!ce || !ce.node) return;
+        var pct = Math.round(Math.max(0, Math.min(1, Number(ce.confidence || 0.75))) * 100);
+        if (!seenTrapNodes[ce.node]) {
+          seenTrapNodes[ce.node] = { node: ce.node, pct: pct };
+          trapList.push(seenTrapNodes[ce.node]);
+        } else if (pct > seenTrapNodes[ce.node].pct) {
+          seenTrapNodes[ce.node].pct = pct;
+        }
+      });
+      if (trapList.length > 0) {
+        var trapChipsHtml = trapList.map(function (t) {
+          var nodeTitle = ROOT_NODE_TITLES[t.node] || t.node;
+          var sess = resolveLearnSessionForNode(t.node);
+          return '<button type="button" class="pte-core-trick-btn" data-core-trick-session="' + esc(sess) + '">' +
+            icon('zap') +
+            '<span>' + esc(nodeTitle) + ' (' + esc(String(t.pct)) + '% sure) &middot; 2-min Core Trick</span>' +
+          '</button>';
+        }).join('');
+        trapBannerHtml =
+          '<div class="pte-trap-callout" role="status">' +
+            '<div class="pte-trap-head">' +
+              '<span class="chip chip-warn">' + icon('alert') + '<span>High-Confidence Trap Slips</span></span>' +
+              '<span class="pte-trap-count">' + esc(plural(confidentErrors.length, 'slip')) + ' (&ge; 75% sure)</span>' +
+            '</div>' +
+            '<p class="pte-trap-desc">These items felt right at submission&mdash;take a quick Core Trick + delayed check tomorrow to clear the trap permanently.</p>' +
+            '<div class="pte-trap-actions">' + trapChipsHtml + '</div>' +
+          '</div>';
+      }
+    }
+
+    /* Actionable Coaching Chips for Engagement Signals & Confusions */
+    var signals = Array.isArray(ri.engagementSignals) ? ri.engagementSignals : [];
+    var confusions = Array.isArray(ri.confusions) ? ri.confusions : [];
+    var coachChips = [];
+    signals.forEach(function (sig) {
+      if (!sig || !sig.signal) return;
+      var nTitle = sig.node ? (ROOT_NODE_TITLES[sig.node] || sig.node) : '';
+      var prefix = nTitle ? nTitle + ': ' : '';
+      var sess = sig.node ? resolveLearnSessionForNode(sig.node) : 'read-aloud';
+      if (sig.signal === 'very_fast') {
+        coachChips.push('<span class="chip chip-warn" data-signal-chip="very_fast">' + icon('clock') + '<span>' + esc(prefix) + 'Slow down on rapid guesses</span></span>');
+      } else if (sig.signal === 'wheel_spinning') {
+        coachChips.push('<button type="button" class="chip chip-flame pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' + icon('zap') + '<span>' + esc(prefix) + 'Switch to 2-min Core Trick</span></button>');
+      } else if (sig.signal === 'many_hints') {
+        coachChips.push('<span class="chip chip-blue" data-signal-chip="many_hints">' + icon('help') + '<span>' + esc(prefix) + 'Try an unaided check next</span></span>');
+      } else if (sig.signal === 'lapsing') {
+        coachChips.push('<button type="button" class="chip chip-violet pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' + icon('refresh') + '<span>' + esc(prefix) + 'Quick refresh due</span></button>');
+      }
+    });
+    confusions.forEach(function (conf) {
+      if (!conf || !Array.isArray(conf.pair) || conf.pair.length < 2) return;
+      var aTitle = ROOT_NODE_TITLES[conf.pair[0]] || conf.pair[0];
+      var bTitle = ROOT_NODE_TITLES[conf.pair[1]] || conf.pair[1];
+      var sess = resolveLearnSessionForNode(conf.pair[0]);
+      coachChips.push(
+        '<button type="button" class="chip chip-violet pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' +
+          icon('layers') +
+          '<span>Review confused pair: ' + esc(aTitle) + ' vs ' + esc(bTitle) + '</span>' +
+        '</button>'
+      );
+    });
+    var coachingRowHtml = coachChips.length
+      ? '<div class="pte-coaching-row" aria-label="Coaching suggestions">' + coachChips.join('') + '</div>'
+      : '';
+
+    /* 10 Core Skill Cards */
+    var cardsHtml = skills.map(function (sk) {
+      var stBadge = resolveStandingBadge(sk);
+      var enTitle = sk.englishTitle || sk.title || ROOT_NODE_TITLES[sk.node] || sk.node;
+      var neTitle = sk.nepaliTitle || '';
+      var masteryPct = Math.round(Math.max(0, Math.min(1, Number(sk.mastery || 0))) * 100);
+      var recallPct = Math.round(Math.max(0, Math.min(1, Number(sk.recallNow || 0))) * 100);
+      var sessionTarget = resolveLearnSessionForNode(sk.node);
+
+      var proofMetaHtml = '';
+      var hp = sk.heldProgress;
+      var missing = Array.isArray(sk.missingProofs) ? sk.missingProofs : [];
+      if (hp && (sk.status === 'learned' || sk.isHeld || Number(hp.have || 0) > 0)) {
+        proofMetaHtml += '<span class="chip ' + (sk.isHeld ? 'chip-ok' : 'chip-blue') + '">Held checks: ' + esc(String(hp.have || 0)) + ' / ' + esc(String(hp.need || 3)) + '</span>';
+      }
+      if (!sk.isHeld && missing.length > 0) {
+        missing.forEach(function (mp) {
+          var label = String(mp || '').toLowerCase() === 'resist' ? 'Resist' : (String(mp || '').toLowerCase() === 'apply' ? 'Apply' : String(mp));
+          proofMetaHtml += '<span class="chip chip-neutral">Needs ' + esc(label) + '</span>';
+        });
+      }
+
+      var traps = Array.isArray(sk.openMisconceptions) ? sk.openMisconceptions : [];
+      var trapsHtml = traps.length
+        ? '<div class="pte-solid-traps">' + traps.map(function (mId) {
+            return '<span class="chip chip-err">' + icon('alert') + '<span>' + esc(fmtMisconceptionLabel(mId)) + '</span></span>';
+          }).join('') + '</div>'
+        : '';
+
+      return '<article class="pte-solid-card ' + stBadge.cls + '" data-skill-node="' + esc(sk.node) + '">' +
+        '<div class="pte-solid-card-top">' +
+          '<div class="pte-solid-titles">' +
+            '<h3 class="pte-solid-en">' + esc(enTitle) + '</h3>' +
+            (neTitle ? '<div class="pte-solid-ne">' + esc(neTitle) + '</div>' : '') +
+          '</div>' +
+          '<span class="pte-stand-pill ' + stBadge.cls + '">' + esc(stBadge.label) + '</span>' +
+        '</div>' +
+
+        '<div class="pte-solid-bars">' +
+          '<div class="pte-solid-metric">' +
+            '<div class="pte-solid-metric-head"><span>Mastery</span><strong>' + masteryPct + '%</strong></div>' +
+            '<div class="pte-solid-bar" role="progressbar" aria-label="Mastery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + masteryPct + '"><div class="pte-solid-bar-fill is-mastery" style="width:' + masteryPct + '%;"></div></div>' +
+          '</div>' +
+          '<div class="pte-solid-metric">' +
+            '<div class="pte-solid-metric-head"><span>Live Recall</span><strong>' + recallPct + '%</strong></div>' +
+            '<div class="pte-solid-bar" role="progressbar" aria-label="Live recall" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + recallPct + '"><div class="pte-solid-bar-fill is-recall" style="width:' + recallPct + '%;"></div></div>' +
+          '</div>' +
+        '</div>' +
+
+        (proofMetaHtml ? '<div class="pte-solid-proofs">' + proofMetaHtml + '</div>' : '') +
+        trapsHtml +
+
+        '<div class="pte-solid-card-foot">' +
+          '<span class="pte-solid-attempts">' + esc(plural(sk.attempts || 0, 'check')) + (sk.dueNow ? ' &middot; Due now' : '') + '</span>' +
+          '<button type="button" class="btn btn-soft btn-sm pte-core-trick-btn" data-core-trick-session="' + esc(sessionTarget) + '">' +
+            icon('zap') +
+            '<span>2-min Core Trick</span>' +
+          '</button>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+
+    return '<section class="card pte-solid-section" aria-label="10 Core PTE Skills — Learned vs. Solid">' +
+      '<div class="card-head-row" style="margin-bottom:12px;">' +
+        '<div>' +
+          '<span class="eyebrow">Root Learning Intelligence &middot; 7-Day Verification</span>' +
+          '<h2 class="card-title">10 Core PTE Skills &mdash; Learned vs. Solid (7-Day Held)</h2>' +
+          '<p class="card-sub">Learned marks initial mastery; Solid confirms recall &amp; trap resistance held at least 7 days later.</p>' +
+        '</div>' +
+        '<div class="pte-solid-kpis">' +
+          '<span class="chip chip-ok">Solid (7d Held): <strong>' + esc(String(heldCount)) + ' / ' + esc(String(totalSkills)) + '</strong></span>' +
+          '<span class="chip chip-blue">Learned: <strong>' + esc(String(learnedCount)) + ' / ' + esc(String(totalSkills)) + '</strong></span>' +
+          calPillHtml +
+        '</div>' +
+      '</div>' +
+      trapBannerHtml +
+      coachingRowHtml +
+      '<div class="pte-solid-grid">' + cardsHtml + '</div>' +
+    '</section>';
+  }
+
+  function wireRootIntelligenceEvents(container, ctx) {
+    if (!container) return;
+    container.querySelectorAll('[data-core-trick-session]').forEach(function (btn) {
+      btn.onclick = function () {
+        var sess = btn.getAttribute('data-core-trick-session');
+        openCoreTrickSession(sess, ctx);
+      };
+    });
+  }
+
   /* ---- Tab 1: Overview ---- */
   function renderOverviewTab(container, ctx) {
     var st = getState(ctx);
@@ -2927,10 +3275,11 @@
     var practicedCount = Number(d.uniqueItemsPracticed || 0);
     var hasPractice = Boolean((cr && cr.hasPracticeSignals) || practicedCount > 0);
     var target = getActiveTarget(ctx);
+    var rootIntelHtml = buildRootIntelligenceSectionHtml(d, ctx);
 
     /* Single unified motivating empty state when 0 practice & 0 mocks */
     if (!realMocks.length && !hasPractice && !st.latestReport) {
-      container.innerHTML =
+      var emptyCardHtml =
         '<div class="card empty-state">' +
           icon('sparkles') +
           '<h3>Your progress roadmap unlocks after one quick session</h3>' +
@@ -2940,6 +3289,10 @@
             '<button type="button" class="btn btn-secondary" id="btnProgEmptyLearn">' + icon('book') + '<span>Try a 5-min Practice Drill</span></button>' +
           '</div>' +
         '</div>';
+      container.innerHTML = rootIntelHtml
+        ? ('<div class="stack">' + rootIntelHtml + emptyCardHtml + '</div>')
+        : emptyCardHtml;
+      wireRootIntelligenceEvents(container, ctx);
       var e1 = document.getElementById('btnProgEmptyExpress');
       if (e1) e1.onclick = function () { withBusy(ctx, e1, function () { return launchExam({ mode: 'quick_express_mock', includePersonalIntro: false }, ctx); }); };
       var e2 = document.getElementById('btnProgEmptyLearn');
@@ -3044,6 +3397,7 @@
 
     container.innerHTML =
       '<div class="stack">' +
+        rootIntelHtml +
         '<section class="card trajectory-card">' +
           '<div class="card-head-row" style="margin-bottom:12px;">' +
             '<div>' +
@@ -3089,6 +3443,7 @@
         '</section>' +
       '</div>';
 
+    wireRootIntelligenceEvents(container, ctx);
     container.querySelectorAll('[data-traj-skill]').forEach(function (b) {
       b.onclick = function () {
         st.progressSkillFilter = b.getAttribute('data-traj-skill') || 'overall';
@@ -3881,6 +4236,7 @@
           '</div>' +
           '<p class="card-sub" style="margin-bottom:12px;">' + esc(dp.hint || '') + '</p>' +
           inputControlHtml +
+          renderCertaintyBarHtml(_drillUi.confidence, 'data-drill-cert') +
           (_drillUi.lastFeedback ? '<div class="notice ' + (_drillUi.lastFeedback.passed ? 'notice-info' : 'notice-warn') + '" style="margin-top:12px;"><span>' + esc(_drillUi.lastFeedback.text) + '</span>' + (_drillUi.lastFeedback.passed ? '<button type="button" class="btn btn-primary btn-sm" id="btnDrillAdvanceNext">Next &rarr;</button>' : '') + '</div>' : '') +
         '</section>';
     }
@@ -3992,6 +4348,19 @@
       };
     });
 
+    container.querySelectorAll('[data-drill-cert]').forEach(function (chipBtn) {
+      chipBtn.onclick = function () {
+        var val = Number(chipBtn.getAttribute('data-drill-cert'));
+        _drillUi.confidence = (_drillUi.confidence !== null && Math.abs(_drillUi.confidence - val) < 0.05) ? null : val;
+        container.querySelectorAll('[data-drill-cert]').forEach(function (other) {
+          var ov = Number(other.getAttribute('data-drill-cert'));
+          var on = _drillUi.confidence !== null && Math.abs(_drillUi.confidence - ov) < 0.05;
+          other.classList.toggle('is-active', on);
+          other.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      };
+    });
+
     var fix5Btn = document.getElementById('btnFix5Now');
     if (fix5Btn) {
       fix5Btn.onclick = function () {
@@ -4003,6 +4372,9 @@
         _drillUi.xpEarned = 0;
         _drillUi.typeFallback = false;
         _drillUi.lastFeedback = null;
+        _drillUi.itemShownAtMs = Date.now();
+        _drillUi.attemptId = makeAttemptId('mistake_' + ((_drillUi.queue[0] && _drillUi.queue[0].id) || 'drill'));
+        _drillUi.confidence = null;
         renderMistakeBankTab(container, ctx);
       };
     }
@@ -4108,6 +4480,9 @@
         _drillUi.xpEarned = 0;
         _drillUi.typeFallback = false;
         _drillUi.lastFeedback = null;
+        _drillUi.itemShownAtMs = Date.now();
+        _drillUi.attemptId = makeAttemptId('mistake_' + m.id);
+        _drillUi.confidence = null;
         renderMistakeBankTab(container, ctx);
       };
     });
@@ -4119,7 +4494,13 @@
         withBusy(ctx, btn, function () {
           return api(ctx, '/api/student/mistakes/resolve', {
             method: 'POST',
-            body: { learnerId: st.learnerId || 'student', mistakeId: id, resolved: resolved }
+            body: {
+              learnerId: st.learnerId || 'student',
+              mistakeId: id,
+              resolved: resolved,
+              attemptId: makeAttemptId('mres_' + id),
+              latencyMs: 0
+            }
           }).then(function (res) {
             var due = 0;
             if (st.dashboard && Array.isArray(res.mistakes)) {
@@ -4160,15 +4541,30 @@
 
   function submitMistakeDrillAttempt(mistake, attemptText, container, ctx) {
     var st = getState(ctx);
+    var latencyMs = _drillUi.itemShownAtMs ? Math.max(0, Date.now() - _drillUi.itemShownAtMs) : 0;
+    var attemptId = _drillUi.attemptId || makeAttemptId('mistake_' + mistake.id);
+    var body = {
+      learnerId: st.learnerId || 'student',
+      mistakeId: mistake.id,
+      attemptText: attemptText || '',
+      latencyMs: latencyMs,
+      attemptId: attemptId
+    };
+    if (typeof _drillUi.confidence === 'number' && isFinite(_drillUi.confidence)) {
+      body.confidence = _drillUi.confidence;
+    }
     return api(ctx, '/api/student/mistakes/drill-check', {
       method: 'POST',
-      body: { learnerId: st.learnerId || 'student', mistakeId: mistake.id, attemptText: attemptText || '' }
+      body: body
     }).then(function (res) {
       if (st.dashboard && Array.isArray(res.mistakes)) {
         st.dashboard.mistakes = res.mistakes;
         var due = res.mistakes.filter(function (x) { return !x.resolved; }).length;
         st.dashboard.dueMistakesCount = due;
         syncMistakeBadges(due, ctx);
+      }
+      if (res && res.rootIntelligence && st.dashboard) {
+        st.dashboard.rootIntelligence = res.rootIntelligence;
       }
       var passed = Boolean(res && res.passed);
       _drillUi.lastFeedback = {
@@ -4180,6 +4576,8 @@
         advanceDrillSprint(container, ctx);
         return;
       }
+      _drillUi.itemShownAtMs = Date.now();
+      _drillUi.attemptId = makeAttemptId('mistake_' + mistake.id);
       renderMistakeBankTab(container, ctx);
     }).catch(function (err) {
       _drillUi.lastFeedback = { passed: false, text: err.message || 'Check failed — retry.' };
@@ -4193,6 +4591,9 @@
       _drillUi.celebrating = true;
       _drillUi.xpEarned = 10;
       _drillUi.lastFeedback = null;
+      _drillUi.itemShownAtMs = 0;
+      _drillUi.attemptId = '';
+      _drillUi.confidence = null;
       toast(ctx, '+10 XP! Smart Review sprint cleared!', 'ok');
       if (ctx && typeof ctx.loadDashboard === 'function') {
         ctx.loadDashboard().catch(function () {});
@@ -4203,7 +4604,297 @@
     _drillUi.index += 1;
     _drillUi.typeFallback = false;
     _drillUi.lastFeedback = null;
+    _drillUi.itemShownAtMs = Date.now();
+    _drillUi.attemptId = makeAttemptId('mistake_' + ((_drillUi.queue[_drillUi.index] && _drillUi.queue[_drillUi.index].id) || 'drill'));
+    _drillUi.confidence = null;
     renderMistakeBankTab(container, ctx);
+  }
+
+  /* ------------------------------------------------------------------------
+   * PART 4: ADMIN ROOT LEARNING INTELLIGENCE & EMPIRICAL LAB (v14.25)
+   * ------------------------------------------------------------------------ */
+  function getActiveAdminKey(ctx, opts) {
+    if (opts && opts.adminKey) return String(opts.adminKey).trim();
+    if (ctx && typeof ctx.getAdminKey === 'function') return String(ctx.getAdminKey() || '').trim();
+    try { return String(sessionStorage.getItem('syfour_pte_admin_key') || '').trim(); } catch (_) { return ''; }
+  }
+
+  function loadAdminRootLab(adminKey, ctx, opts) {
+    var st = getState(ctx);
+    var key = String(adminKey || getActiveAdminKey(ctx, opts) || '').trim();
+    if (!key) return Promise.resolve(null);
+    if (st.adminRootLabLoading && !(opts && opts.force)) return Promise.resolve(st.adminRootLab);
+
+    st.adminRootLabLoading = true;
+    st.adminRootLabError = '';
+    var slot = document.getElementById('adminRootLabSlot');
+    if (slot) renderAdminRootLab(slot, ctx, { adminKey: key, skipFetch: true });
+
+    return api(ctx, '/api/admin/root-lab-export', {
+      method: 'GET',
+      skipLearner: true,
+      cache: 'no-store',
+      headers: { 'x-admin-key': key }
+    }).then(function (res) {
+      var report = (res && res.report && typeof res.report === 'object') ? res.report : res;
+      st.adminRootLab = report || null;
+      st.adminRootLabError = '';
+      return st.adminRootLab;
+    }).catch(function (err) {
+      st.adminRootLab = null;
+      st.adminRootLabError = (err && err.message) || 'Could not load Root Lab report.';
+      return null;
+    }).finally(function () {
+      st.adminRootLabLoading = false;
+      var targetSlot = document.getElementById('adminRootLabSlot');
+      if (targetSlot) renderAdminRootLab(targetSlot, ctx, { adminKey: key, skipFetch: true });
+    });
+  }
+
+  function downloadRootLabJson(report, ctx) {
+    if (!report || typeof report !== 'object') {
+      toast(ctx, 'Root Lab report is not loaded yet.', 'err');
+      return;
+    }
+    try {
+      var json = JSON.stringify(report, null, 2);
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var day = String(report.generatedAt || new Date().toISOString()).slice(0, 10);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'syfour-pte-root-lab-' + day + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast(ctx, 'Root Lab JSON exported!', 'ok');
+      setTimeout(function () { URL.revokeObjectURL(url); }, 6000);
+    } catch (err) {
+      toast(ctx, (err && err.message) || 'Could not export JSON.', 'err');
+    }
+  }
+
+  function fmtLabShare(share) {
+    if (!share || typeof share.rate !== 'number') return '—';
+    return Math.round(share.rate * 100) + '% (' + (share.right || 0) + '/' + (share.of || 0) + ')';
+  }
+
+  function fmtLabGain(gain) {
+    if (!gain || typeof gain.value !== 'number') return '—';
+    var pct = Math.round(gain.value * 100);
+    return (pct >= 0 ? '+' : '') + pct + '%';
+  }
+
+  function renderAdminRootLab(slotEl, ctx, opts) {
+    if (!slotEl) return;
+    var st = getState(ctx);
+    var adminKey = getActiveAdminKey(ctx, opts);
+    if (!st.adminRootLab && !st.adminRootLabLoading && !st.adminRootLabError && adminKey && !(opts && opts.skipFetch)) {
+      loadAdminRootLab(adminKey, ctx);
+    }
+
+    var report = st.adminRootLab;
+    var headerActions =
+      '<div class="pte-rootlab-actions">' +
+        '<button type="button" class="btn btn-sm btn-secondary" id="btnRootLabRefresh"' + (st.adminRootLabLoading ? ' disabled' : '') + '>' +
+          icon('refresh') + '<span>' + (st.adminRootLabLoading ? 'Refreshing…' : 'Refresh Lab Report') + '</span>' +
+        '</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" id="btnRootLabDownload"' + (!report ? ' disabled' : '') + '>' +
+          icon('download') + '<span>Download Root Lab JSON</span>' +
+        '</button>' +
+      '</div>';
+
+    if (!report) {
+      var bodyMsg = st.adminRootLabLoading
+        ? '<div class="skeleton" style="padding:18px;"><div class="skeleton-line skeleton-title"></div><div class="skeleton-line"></div></div>'
+        : st.adminRootLabError
+          ? '<div class="notice notice-warn">' + icon('alert') + '<div class="notice-body"><strong>Root Lab export unavailable</strong><span>' + esc(st.adminRootLabError) + '</span></div></div>'
+          : '<p class="card-sub">Loading empirical metrics from the Root Learning Engine…</p>';
+
+      slotEl.innerHTML =
+        '<section class="card pte-rootlab-card" aria-label="Root Learning Intelligence & Empirical Lab">' +
+          '<div class="card-head-row" style="margin-bottom:12px;">' +
+            '<div>' +
+              '<span class="eyebrow">Root System v14.25</span>' +
+              '<h2 class="card-title">Root Learning Intelligence &amp; Empirical Lab (v14.25)</h2>' +
+            '</div>' +
+            headerActions +
+          '</div>' +
+          bodyMsg +
+        '</section>';
+      bindRootLabEvents(slotEl, ctx, adminKey, report);
+      return;
+    }
+
+    var audit = report.evidenceAudit || {};
+    var mapFit = report.mapFit || {};
+    var cal = report.calibrationSummary || {};
+    var orderSum = report.orderVariationSummary || {};
+    var mapStatus = mapFit.fits === true ? 'FITS' : (mapFit.reason || 'Pending');
+    var mapGainVal = mapFit.overOneIdea && typeof mapFit.overOneIdea.gain === 'number'
+      ? ((mapFit.overOneIdea.gain >= 0 ? '+' : '') + mapFit.overOneIdea.gain.toFixed(3))
+      : '—';
+
+    var kpisHtml =
+      '<div class="pte-rootlab-kpis">' +
+        '<div class="pte-rootlab-kpi">' +
+          '<div class="pte-rootlab-kpi-label">Evidence Audit</div>' +
+          '<div class="pte-rootlab-kpi-val">' + esc(String(audit.settledRows ?? 0)) + ' rows</div>' +
+          '<div class="pte-rootlab-kpi-sub">' + esc(String(audit.problemCount ?? 0)) + ' problems &middot; ' + esc(String(audit.conflictCount ?? 0)) + ' conflicts</div>' +
+        '</div>' +
+        '<div class="pte-rootlab-kpi">' +
+          '<div class="pte-rootlab-kpi-label">Held-Out Checks</div>' +
+          '<div class="pte-rootlab-kpi-val">' + esc(String(audit.heldOutCount ?? 0)) + ' answers</div>' +
+          '<div class="pte-rootlab-kpi-sub">Certainty: ' + esc(String(audit.certaintyCount ?? 0)) + ' rated &middot; Latency: ' + esc(String(audit.latencyCount ?? 0)) + ' timed</div>' +
+        '</div>' +
+        '<div class="pte-rootlab-kpi">' +
+          '<div class="pte-rootlab-kpi-label">10-Node mapFit</div>' +
+          '<div class="pte-rootlab-kpi-val">' + esc(mapStatus) + '</div>' +
+          '<div class="pte-rootlab-kpi-sub">' + esc(String(mapFit.n ?? 0)) + ' obs &middot; logLoss gain ' + esc(mapGainVal) + ' vs 1-idea</div>' +
+        '</div>' +
+        '<div class="pte-rootlab-kpi">' +
+          '<div class="pte-rootlab-kpi-label">Calibration &amp; Trap Slips</div>' +
+          '<div class="pte-rootlab-kpi-val">' + esc(String(cal.reading || 'unknown')) + '</div>' +
+          '<div class="pte-rootlab-kpi-sub">' + esc(String(cal.n ?? 0)) + ' pairs &middot; ' + esc(String(report.confidentErrorCount ?? 0)) + ' high-confidence errors</div>' +
+        '</div>' +
+        '<div class="pte-rootlab-kpi">' +
+          '<div class="pte-rootlab-kpi-label">Order Variation &amp; Consent</div>' +
+          '<div class="pte-rootlab-kpi-val">' + esc(String(orderSum.consentedLearners ?? 0)) + ' opted-in</div>' +
+          '<div class="pte-rootlab-kpi-sub">' + esc(String(orderSum.totalLogs ?? 0)) + ' varied sequences</div>' +
+        '</div>' +
+      '</div>';
+
+    /* Retention & Gain by Skill table */
+    var retRows = Array.isArray(report.retentionBySkill) ? report.retentionBySkill : [];
+    var retTableHtml = retRows.length
+      ? '<div class="admin-table-wrap"><table class="admin-table pte-rootlab-table">' +
+          '<thead><tr><th>Skill Node</th><th>Before</th><th>After</th><th>Gain</th><th>7d Retention</th><th>14d Retention</th></tr></thead>' +
+          '<tbody>' +
+            retRows.map(function (r) {
+              var rets = Array.isArray(r.retention) ? r.retention : [];
+              var r7 = rets.find(function (x) { return Number(x.afterDays) === 7; });
+              var r14 = rets.find(function (x) { return Number(x.afterDays) === 14; });
+              return '<tr>' +
+                '<td><strong>' + esc(ROOT_NODE_TITLES[r.node] || r.node) + '</strong></td>' +
+                '<td>' + esc(fmtLabShare(r.before)) + '</td>' +
+                '<td>' + esc(fmtLabShare(r.after)) + '</td>' +
+                '<td>' + esc(fmtLabGain(r.gain)) + '</td>' +
+                '<td>' + esc(fmtLabShare(r7 && r7.share)) + '</td>' +
+                '<td>' + esc(fmtLabShare(r14 && r14.share)) + '</td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table></div>'
+      : '<div class="coach-callout" style="color:var(--muted);">No before/after retention evidence settled yet.</div>';
+
+    /* Active A/B Experiments */
+    var expList = Array.isArray(report.experimentComparisons) ? report.experimentComparisons.slice() : [];
+    var defaultExps = [
+      { experiment: 'pte_teaching_cycles_v1', arms: { cycles_insight: 0, standard_tips: 0 }, comparison: null },
+      { experiment: 'pte_spacing_target_v1', arms: { standard_090: 0, wider_085: 0 }, comparison: null }
+    ];
+    defaultExps.forEach(function (def) {
+      if (!expList.some(function (e) { return e && e.experiment === def.experiment; })) {
+        expList.push(def);
+      }
+    });
+
+    var expHtml = expList.map(function (exp) {
+      var armMap = exp.arms && typeof exp.arms === 'object' ? exp.arms : {};
+      var comp = exp.comparison || null;
+      var compArms = comp && Array.isArray(comp.arms) ? comp.arms : [];
+      var armBadges = Object.keys(armMap).map(function (armName) {
+        var foundArm = compArms.find(function (a) { return a.arm === armName; });
+        var rateSuffix = foundArm && typeof foundArm.rate === 'number' && foundArm.topics > 0
+          ? ' (' + Math.round(foundArm.rate * 100) + '% learnt)'
+          : '';
+        return '<span class="chip chip-blue">' + esc(armName) + ': <strong>' + esc(String(armMap[armName] || 0)) + '</strong>' + esc(rateSuffix) + '</span>';
+      }).join('');
+      var diff = comp && comp.difference ? comp.difference : null;
+      var statusText = 'Pending (waiting for 2+ learners/arm)';
+      var statusCls = 'chip-neutral';
+      if (diff) {
+        if (diff.shown) {
+          var dPct = Math.round((diff.value || 0) * 100);
+          statusText = 'Significant: ' + (dPct >= 0 ? '+' : '') + dPct + '% (' + (diff.between || []).join(' vs ') + ')';
+          statusCls = 'chip-ok';
+        } else if (diff.refused) {
+          statusText = 'Waiting: ' + diff.refused;
+          statusCls = 'chip-warn';
+        } else {
+          statusText = 'Inconclusive (CI crosses 0)';
+          statusCls = 'chip-neutral';
+        }
+      }
+      return '<div class="pte-rootlab-exp-item">' +
+        '<div class="pte-rootlab-exp-head"><strong>' + esc(exp.experiment) + '</strong><span class="chip ' + statusCls + '">' + esc(statusText) + '</span></div>' +
+        '<div class="pte-rootlab-exp-arms">' + (armBadges || '<span class="card-sub">No assignments yet</span>') + '</div>' +
+      '</div>';
+    }).join('');
+
+    /* Item Quality Flags */
+    var qualityList = Array.isArray(report.itemQualityFlags) ? report.itemQualityFlags : [];
+    var flaggedItems = qualityList.filter(function (f) { return f && Array.isArray(f.flags) && f.flags.length > 0; });
+    var flagsHtml = flaggedItems.length
+      ? '<div class="admin-table-wrap"><table class="admin-table pte-rootlab-table">' +
+          '<thead><tr><th>Item</th><th>Answers</th><th>Facility</th><th>Discrim.</th><th>Flags</th></tr></thead>' +
+          '<tbody>' +
+            flaggedItems.map(function (f) {
+              var codes = f.flags.map(function (fl) { return fl.code; }).join(', ');
+              return '<tr>' +
+                '<td><strong>' + esc(f.item) + '</strong></td>' +
+                '<td>' + esc(String(f.n ?? 0)) + '</td>' +
+                '<td>' + esc(typeof f.facility === 'number' ? Math.round(f.facility * 100) + '%' : '—') + '</td>' +
+                '<td>' + esc(typeof f.discrimination === 'number' ? f.discrimination.toFixed(2) : '—') + '</td>' +
+                '<td><span class="chip chip-err">' + esc(codes) + '</span></td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table></div>'
+      : '<div class="coach-callout callout-ok">0 quality flags raised across ' + esc(String(qualityList.length)) + ' tracked item(s).</div>';
+
+    slotEl.innerHTML =
+      '<section class="card pte-rootlab-card" aria-label="Root Learning Intelligence & Empirical Lab">' +
+        '<div class="card-head-row" style="margin-bottom:14px;">' +
+          '<div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">' +
+              '<span class="eyebrow">Empirical Lab &middot; v' + esc(String(report.rootVersion || '14.25.0')) + '</span>' +
+              (report.generatedAt ? '<span class="chip chip-neutral">' + esc(new Date(report.generatedAt).toLocaleString()) + '</span>' : '') +
+            '</div>' +
+            '<h2 class="card-title">Root Learning Intelligence &amp; Empirical Lab (v14.25)</h2>' +
+            '<p class="card-sub">Evidence-settled retention, KC mapFit, calibration gap, consented A/B arms, and psychometric item quality.</p>' +
+          '</div>' +
+          headerActions +
+        '</div>' +
+        kpisHtml +
+        '<div class="pte-rootlab-subsection">' +
+          '<h3 class="pte-rootlab-subhead">Retention &amp; Gain by Skill</h3>' +
+          retTableHtml +
+        '</div>' +
+        '<div class="grid-equal-2" style="margin-top:16px;">' +
+          '<div class="pte-rootlab-subsection">' +
+            '<h3 class="pte-rootlab-subhead">Active A/B Experiments</h3>' +
+            '<div class="stack-xs">' + expHtml + '</div>' +
+          '</div>' +
+          '<div class="pte-rootlab-subsection">' +
+            '<h3 class="pte-rootlab-subhead">Item Quality Flags (' + esc(String(flaggedItems.length)) + ' flagged / ' + esc(String(qualityList.length)) + ' tracked)</h3>' +
+            flagsHtml +
+          '</div>' +
+        '</div>' +
+      '</section>';
+
+    bindRootLabEvents(slotEl, ctx, adminKey, report);
+  }
+
+  function bindRootLabEvents(slotEl, ctx, adminKey, report) {
+    var refBtn = slotEl.querySelector('#btnRootLabRefresh');
+    if (refBtn) {
+      refBtn.onclick = function () { loadAdminRootLab(adminKey, ctx, { force: true }); };
+    }
+    var dlBtn = slotEl.querySelector('#btnRootLabDownload');
+    if (dlBtn) {
+      dlBtn.onclick = function () { downloadRootLabJson(report, ctx); };
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -4218,6 +4909,9 @@
     closeExamOverlay: closeExamOverlay,
     isExamOpen: isExamOpen,
     pauseExam: pauseExam,
-    downloadShareCardPng: downloadShareCardPng
+    downloadShareCardPng: downloadShareCardPng,
+    loadAdminRootLab: loadAdminRootLab,
+    renderAdminRootLab: renderAdminRootLab,
+    downloadRootLabJson: downloadRootLabJson
   };
 }(typeof window !== 'undefined' ? window : globalThis));

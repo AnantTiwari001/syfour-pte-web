@@ -54,6 +54,59 @@
     "template-audit": "originality-check",
   };
 
+  var SESSION_NODE_MAP = {
+    "read-aloud": "read-aloud",
+    "repeat-sentence": "repeat-sentence",
+    "answer-short-question": "repeat-sentence",
+    "describe-image": "describe-retell",
+    "retell-lecture": "describe-retell",
+    "summarize-group-discussion": "summarize-group-discussion",
+    "respond-to-situation": "respond-to-situation",
+    "summarize-written-text": "summarize-written-text",
+    "write-essay": "write-essay",
+    "originality-check": "write-essay",
+    "fill-in-blanks": "reading-collocation-fib",
+    "reorder-paragraphs": "reading-discourse-reorder",
+    "write-from-dictation": "listening-dictation-sst",
+    "summarize-spoken-text": "listening-dictation-sst",
+  };
+
+  var ROOT_SKILL_IDS = [
+    "read-aloud",
+    "repeat-sentence",
+    "describe-retell",
+    "summarize-group-discussion",
+    "respond-to-situation",
+    "summarize-written-text",
+    "write-essay",
+    "reading-collocation-fib",
+    "reading-discourse-reorder",
+    "listening-dictation-sst",
+  ];
+
+  var MISCONCEPTION_LABELS = {
+    "np-dropped-final-consonants": "Dropping word-final consonants (-s, -ed, -t)",
+    "np-flat-stress": "Flat syllable-timed rhythm",
+    "np-repeat-final-consonant-drop": "Clipping plural -s / past -ed endings in fast repeats",
+    "np-describe-image-template-filler": "Memorized chart scripts instead of real numbers & trends",
+    "np-retell-missing-cause": "Listing isolated nouns without cause-and-effect links",
+    "np-template-overuse-sgd": "Using single-speaker filler instead of attributing speakers",
+    "np-template-overuse-rts": "Rigid scripted openings mismatched to the listener",
+    "np-template-overuse-essay": "Recycled boilerplate essay openers",
+    "np-template-overuse-swt": "Copied clauses chained with generic connectors",
+    "np-fib-meaning-over-collocation": "Picking loose synonyms that break collocation",
+    "np-fib-grammar-agreement": "Skipping post-blank prepositions or verb agreement",
+    "np-reorder-topic-before-pronoun": "Placing an unresolved pronoun before its antecedent",
+    "np-wfd-inflection-drop": "Missing unstressed articles, -s, or -ed endings",
+    "np-sst-verbatim-copy": "Copying verbatim fragments over the 50–70 word target",
+  };
+
+  var CERTAINTY_OPTIONS = [
+    { value: 0.25, label: "Guessing (0.25)" },
+    { value: 0.65, label: "Fairly sure (0.65)" },
+    { value: 0.95, label: "100% sure (0.95)" },
+  ];
+
   var SESSION_META = {
     "read-aloud": {
       sessionId: "read-aloud",
@@ -288,6 +341,7 @@
   var _cleanupFns = [];
   var _manifestRequested = false;
   var _userPlayAudio = null;
+  var _activeCycleToken = 0;
 
   function registerCleanup(fn) {
     if (typeof fn === "function") _cleanupFns.push(fn);
@@ -420,6 +474,68 @@
       ".wp-auto-tag{font-family:var(--font-display);font-size:10.5px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;}",
       ".wp-heard-line{font-size:13px;color:#dbeafe;margin-bottom:10px;}",
       ".ra-retry-box{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);font-size:12.5px;color:#e2ebfa;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}",
+      ".pte-stand-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-family:var(--font-display);font-size:11px;font-weight:800;line-height:1.25;border:1.5px solid transparent;white-space:nowrap;}",
+      ".pte-stand-pill.is-held{background:var(--emerald-soft);color:var(--emerald-ink);border-color:var(--emerald-line);}",
+      ".pte-stand-pill.is-ontrack{background:var(--blue-soft);color:var(--blue-hover);border-color:var(--blue-line);}",
+      ".pte-stand-pill.is-tocheck{background:var(--gold-soft);color:var(--gold-ink);border-color:var(--gold-line);}",
+      ".pte-stand-pill.is-learning{background:var(--violet-soft);color:var(--violet-ink);border-color:var(--violet-line);}",
+      ".pte-stand-pill.is-new{background:var(--fill);color:var(--muted);border-color:var(--line);}",
+      ".pte-firstmove-hint{display:inline-flex;align-items:center;gap:5px;margin-top:9px;padding:4px 10px;border-radius:10px;background:var(--violet-soft);border:1.5px solid var(--violet-line);color:var(--violet-ink);font-family:var(--font-display);font-size:11.5px;font-weight:800;line-height:1.3;text-align:left;}",
+      "button.pte-firstmove-hint{cursor:pointer;transition:background 130ms ease,border-color 130ms ease;}",
+      "button.pte-firstmove-hint:hover{background:#e9e0ff;border-color:var(--violet);}",
+      ".pte-core-trick-btn{background:linear-gradient(135deg,#f3eeff 0%,#e0eeff 100%);border:2px solid var(--violet-line);color:var(--violet-ink);height:38px;padding:0 12px;border-radius:11px;font-family:var(--font-display);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;cursor:pointer;transition:transform 90ms ease,border-color 140ms ease,box-shadow 140ms ease;}",
+      ".pte-core-trick-btn:hover{border-color:var(--violet);background:linear-gradient(135deg,#ebe2ff 0%,#dbeafe 100%);box-shadow:0 3px 10px rgba(124,58,237,0.16);}",
+      ".pte-firstmove-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:11px 15px;border-radius:15px;border:2px solid var(--violet-line);background:linear-gradient(110deg,#f5f3ff 0%,#eff6ff 68%,#ffffff 100%);font-size:13px;line-height:1.45;color:var(--ink);box-shadow:0 2px 0 #e5defe;}",
+      ".pte-firstmove-banner.is-practice-first{border-color:var(--emerald-line);background:linear-gradient(110deg,#ecfdf5 0%,#eff6ff 72%,#ffffff 100%);box-shadow:0 2px 0 #bbf7d0;}",
+      ".pte-firstmove-copy{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1 1 280px;min-width:0;}",
+      ".pte-firstmove-actions{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;}",
+      ".pte-firstmove-dismiss{width:28px;height:28px;border-radius:9px;border:1.5px solid var(--line);background:rgba(255,255,255,0.85);color:var(--muted);font-size:16px;line-height:1;display:inline-grid;place-items:center;cursor:pointer;}",
+      ".pte-firstmove-dismiss:hover{color:var(--ink);border-color:var(--border);background:#ffffff;}",
+      ".pte-trap-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--coral-soft);border:1.5px solid var(--coral-line);color:var(--coral-ink);font-family:var(--font-display);font-size:11.5px;font-weight:800;}",
+      ".pte-cycle-backdrop{position:fixed;inset:0;z-index:90;background:rgba(20,32,56,0.52);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:grid;place-items:center;padding:18px;overflow-y:auto;}",
+      ".pte-cycle-modal{width:100%;max-width:740px;max-height:calc(100vh - 36px);overflow-y:auto;background:var(--surface);border:2px solid var(--border);border-radius:24px;box-shadow:0 24px 64px rgba(20,32,56,0.3);padding:24px 26px;display:flex;flex-direction:column;gap:16px;animation:popBounce 180ms var(--ease-out);}",
+      ".pte-cycle-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}",
+      ".pte-cycle-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}",
+      ".pte-cycle-step-pill{display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:13px;border:2px solid var(--line);background:var(--surface-tint);color:var(--muted);font-family:var(--font-display);font-size:12px;font-weight:800;text-align:left;cursor:pointer;transition:border-color 120ms ease,background 120ms ease;}",
+      ".pte-cycle-step-pill.is-active{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-hover);}",
+      ".pte-cycle-step-pill.is-done{border-color:var(--emerald-line);background:var(--emerald-soft);color:var(--emerald-ink);}",
+      ".pte-cycle-step-pill.is-locked{opacity:0.55;cursor:not-allowed;}",
+      ".pte-cycle-step-num{width:22px;height:22px;border-radius:999px;background:var(--fill-2);color:var(--ink-soft);display:inline-grid;place-items:center;font-size:11.5px;font-weight:800;flex-shrink:0;}",
+      ".pte-cycle-step-pill.is-active .pte-cycle-step-num{background:var(--blue);color:#ffffff;}",
+      ".pte-cycle-step-pill.is-done .pte-cycle-step-num{background:var(--emerald);color:#ffffff;}",
+      ".pte-cycle-progress-track{height:6px;border-radius:999px;background:var(--fill-2);overflow:hidden;}",
+      ".pte-cycle-progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#7c3aed 0%,#2563eb 55%,#10b981 100%);transition:width 240ms ease;}",
+      ".pte-cycle-probe-card{background:var(--surface-tint);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;}",
+      ".pte-cycle-opt-list{display:flex;flex-direction:column;gap:7px;}",
+      ".pte-cycle-opt{width:100%;display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font-size:13.5px;line-height:1.45;text-align:left;cursor:pointer;transition:border-color 120ms ease,background 120ms ease;}",
+      ".pte-cycle-opt:hover:not(:disabled){border-color:#93c5fd;background:var(--fill);}",
+      ".pte-cycle-opt.is-selected{border-color:var(--blue);background:var(--blue-soft);}",
+      ".pte-cycle-opt.is-correct{border-color:var(--emerald);background:var(--emerald-soft);color:var(--emerald-ink);}",
+      ".pte-cycle-opt.is-wrong{border-color:var(--coral);background:var(--coral-soft);color:var(--coral-ink);}",
+      ".pte-cycle-opt-key{width:24px;height:24px;border-radius:8px;background:var(--fill);border:1.5px solid var(--line);display:inline-grid;place-items:center;font-family:var(--font-display);font-size:12px;font-weight:800;flex-shrink:0;}",
+      ".pte-cycle-opt.is-selected .pte-cycle-opt-key{background:var(--blue);border-color:var(--blue);color:#ffffff;}",
+      ".pte-cycle-opt.is-correct .pte-cycle-opt-key{background:var(--emerald);border-color:var(--emerald);color:#ffffff;}",
+      ".pte-cycle-opt.is-wrong .pte-cycle-opt-key{background:var(--coral);border-color:var(--coral);color:#ffffff;}",
+      ".pte-cycle-contrast{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}",
+      ".pte-cycle-contrast-weak{background:var(--coral-soft);border:2px solid var(--coral-line);border-radius:16px;padding:13px 15px;font-size:13.5px;line-height:1.5;}",
+      ".pte-cycle-contrast-strong{background:var(--emerald-soft);border:2px solid var(--emerald-line);border-radius:16px;padding:13px 15px;font-size:13.5px;line-height:1.5;}",
+      ".pte-cycle-rule-box{background:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 100%);border:2px solid var(--blue-line);border-radius:16px;padding:13px 15px;font-size:13.5px;line-height:1.55;}",
+      ".pte-cycle-pause-box{background:var(--gold-soft);border:1.5px solid var(--gold-line);border-radius:15px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;}",
+      ".pte-cycle-recap-box{background:var(--emerald-soft);border:1.5px solid var(--emerald-line);border-radius:13px;padding:11px 13px;font-size:13.5px;color:var(--emerald-ink);line-height:1.5;}",
+      ".pte-cycle-worked-card{background:var(--surface-tint);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;}",
+      ".pte-cycle-step-row{padding:8px 11px;border-radius:11px;background:var(--surface);border:1.5px solid var(--line);font-size:13.5px;line-height:1.5;}",
+      ".pte-cycle-faded-card{background:#ffffff;border:2px solid var(--blue-line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;}",
+      ".pte-cycle-checklist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.5;}",
+      ".pte-cycle-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1.5px solid var(--line);}",
+      ".pte-cert-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}",
+      ".pte-cert-bar{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 9px;border-radius:13px;background:var(--surface-tint);border:1.5px solid var(--line);}",
+      ".pte-cert-label{font-family:var(--font-display);font-size:11.5px;font-weight:800;color:var(--muted);margin-right:2px;}",
+      ".pte-cert-chip{padding:4px 10px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink-soft);font-family:var(--font-display);font-size:11.5px;font-weight:700;cursor:pointer;transition:background 120ms ease,border-color 120ms ease,color 120ms ease;}",
+      ".pte-cert-chip:hover{border-color:var(--blue);color:var(--blue-hover);background:var(--blue-soft);}",
+      ".pte-cert-chip.is-active{background:var(--blue);border-color:var(--blue-hover);color:#ffffff;box-shadow:0 2px 6px rgba(37,99,235,0.22);}",
+      ".pte-cert-toggle{background:transparent;border:1.5px dashed var(--border);border-radius:999px;padding:4px 10px;font-family:var(--font-display);font-size:11.5px;font-weight:700;color:var(--muted);cursor:pointer;}",
+      ".pte-cert-toggle:hover{border-color:var(--blue);color:var(--blue-hover);}",
+      "@media (max-width:720px){.pte-cycle-backdrop{place-items:end center;padding:0;}.pte-cycle-modal{max-width:100%;max-height:calc(100dvh - 16px);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));}.pte-cycle-steps{grid-template-columns:1fr;}.pte-cycle-contrast{grid-template-columns:1fr;}}",
       "@media (max-width:600px){.ra-key-grid{grid-template-columns:1fr;}}"
     ].join("\n");
     if (document.head.firstChild) {
@@ -448,6 +564,32 @@
     if (!rawId) return null;
     var clean = String(rawId).trim().toLowerCase();
     return SESSION_ALIASES[clean] || null;
+  }
+
+  function nodeForLearnSession(sessionId) {
+    var clean = String(sessionId == null ? "" : sessionId).trim().toLowerCase();
+    if (!clean) return "read-aloud";
+    if (SESSION_NODE_MAP[clean]) return SESSION_NODE_MAP[clean];
+    var canonical = normalizeSessionId(clean) || normalizeSessionId(clean.replace(/_/g, "-"));
+    if (canonical && SESSION_NODE_MAP[canonical]) return SESSION_NODE_MAP[canonical];
+    if (ROOT_SKILL_IDS.indexOf(clean) !== -1) return clean;
+    if (clean.indexOf("describe") !== -1 || clean.indexOf("retell") !== -1) return "describe-retell";
+    if (clean.indexOf("repeat") !== -1 || clean.indexOf("asq") !== -1 || clean.indexOf("short_question") !== -1) return "repeat-sentence";
+    if (clean.indexOf("group") !== -1 || clean.indexOf("sgd") !== -1) return "summarize-group-discussion";
+    if (clean.indexOf("situation") !== -1 || clean.indexOf("rts") !== -1) return "respond-to-situation";
+    if (clean.indexOf("written_text") !== -1 || clean.indexOf("swt") !== -1) return "summarize-written-text";
+    if (clean.indexOf("essay") !== -1 || clean.indexOf("originality") !== -1 || clean.indexOf("template") !== -1) return "write-essay";
+    if (clean.indexOf("fib") !== -1 || clean.indexOf("blank") !== -1 || clean.indexOf("collocation") !== -1) return "reading-collocation-fib";
+    if (clean.indexOf("reorder") !== -1 || clean.indexOf("reading") !== -1) return "reading-discourse-reorder";
+    if (clean.indexOf("dictation") !== -1 || clean.indexOf("wfd") !== -1 || clean.indexOf("sst") !== -1 || clean.indexOf("spoken_text") !== -1 || clean.indexOf("listening") !== -1) return "listening-dictation-sst";
+    return "read-aloud";
+  }
+
+  function formatMisconceptionLabel(rawId) {
+    if (!rawId) return "";
+    var key = String(rawId).trim();
+    if (MISCONCEPTION_LABELS[key]) return MISCONCEPTION_LABELS[key];
+    return key.replace(/^np-/, "").replace(/[-_]+/g, " ");
   }
 
   function getSessionMeta(sessionId) {
@@ -493,82 +635,264 @@
 
   function ensureLearnUiState(ctx) {
     var state = (ctx && ctx.state) || {};
+    var defaults = {
+      accent: resolveDefaultAccent(ctx),
+      speed: 1.0,
+      loop: false,
+      guidesOn: true,
+      sessionSteps: {},      // { [sessionId]: { stepIndex, completedSteps: [], earnedXp, lastResult, guestDone } }
+      dismissedFirstMove: {},
+      itemTracking: {},
+      certOpen: {},
+      cycleFadedAttempts: {},
+      raIndex: 0,
+      raPassageId: null,
+      raResult: null,
+      raSelectedWordIdx: null,
+      raWordAudio: {},       // { [wordKey]: { recording } }
+      raWordRetried: {},     // { [wordKey]: { status, label, rec } }
+      raRec: null,
+      raGuidesForcedClosed: false,
+      rsFilterCount: "all",
+      rsIndex: 0,
+      rsRevealChunks: false,
+      rsTyped: "",
+      rsResult: null,
+      rsRec: null,
+      asqIndex: 0,
+      asqRevealQuestion: false,
+      asqStreak: 0,
+      asqTyped: "",
+      asqResult: null,
+      asqRec: null,
+      diIndex: 0,
+      diTyped: "",
+      diResult: null,
+      diRec: null,
+      diPrepLeft: 0,
+      rlIndex: 0,
+      rlNotes: {},           // { [labId]: { topic, findings, implication } }
+      rlTyped: "",
+      rlResult: null,
+      rlRec: null,
+      sgdIndex: 0,
+      sgdNotes: {},          // { [labId]: ["", "", ""] }
+      sgdTyped: "",
+      sgdResult: null,
+      sgdRec: null,
+      rtsIndex: 0,
+      rtsTyped: "",
+      rtsResult: null,
+      rtsRec: null,
+      rtsPrepLeft: 0,
+      wfdIndex: 0,
+      wfdTyped: "",
+      wfdResult: null,
+      sstIndex: 0,
+      sstText: "",
+      sstResult: null,
+      fibIndex: 0,
+      fibAnswers: {},        // { [lessonId]: { [blankIndex]: selectedWord } }
+      fibStates: {},         // { [lessonId]: { [blankIndex]: { status: "idle"|"retry"|"correct", attempts, lastWrong, result } } }
+      fibOpenBlank: null,
+      fibCompletedLessons: {},
+      ropIndex: 0,
+      ropOrders: {},         // { [lessonId]: string[] }
+      ropResult: null,
+      swtIndex: 0,
+      swtText: "",
+      swtResult: null,
+      essayIndex: 0,
+      essayText: "",
+      essayResult: null,
+      origTaskType: "describe_image",
+      origText: "",
+      origTopic: "",
+      origResult: null,
+      origSelectedSpanIdx: 0,
+      origAppliedSpans: {},
+    };
     if (!state.learnUi) {
-      state.learnUi = {
-        accent: resolveDefaultAccent(ctx),
-        speed: 1.0,
-        loop: false,
-        guidesOn: true,
-        sessionSteps: {},      // { [sessionId]: { stepIndex, completedSteps: [], earnedXp, lastResult, guestDone } }
-        raIndex: 0,
-        raPassageId: null,
-        raResult: null,
-        raSelectedWordIdx: null,
-        raWordAudio: {},       // { [wordKey]: { recording } }
-        raWordRetried: {},     // { [wordKey]: { status, label, rec } }
-        raRec: null,
-        raGuidesForcedClosed: false,
-        rsFilterCount: "all",
-        rsIndex: 0,
-        rsRevealChunks: false,
-        rsTyped: "",
-        rsResult: null,
-        rsRec: null,
-        asqIndex: 0,
-        asqRevealQuestion: false,
-        asqStreak: 0,
-        asqTyped: "",
-        asqResult: null,
-        asqRec: null,
-        diIndex: 0,
-        diTyped: "",
-        diResult: null,
-        diRec: null,
-        diPrepLeft: 0,
-        rlIndex: 0,
-        rlNotes: {},           // { [labId]: { topic, findings, implication } }
-        rlTyped: "",
-        rlResult: null,
-        rlRec: null,
-        sgdIndex: 0,
-        sgdNotes: {},          // { [labId]: ["", "", ""] }
-        sgdTyped: "",
-        sgdResult: null,
-        sgdRec: null,
-        rtsIndex: 0,
-        rtsTyped: "",
-        rtsResult: null,
-        rtsRec: null,
-        rtsPrepLeft: 0,
-        wfdIndex: 0,
-        wfdTyped: "",
-        wfdResult: null,
-        sstIndex: 0,
-        sstText: "",
-        sstResult: null,
-        fibIndex: 0,
-        fibAnswers: {},        // { [lessonId]: { [blankIndex]: selectedWord } }
-        fibStates: {},         // { [lessonId]: { [blankIndex]: { status: "idle"|"retry"|"correct", attempts, lastWrong, result } } }
-        fibOpenBlank: null,
-        fibCompletedLessons: {},
-        ropIndex: 0,
-        ropOrders: {},         // { [lessonId]: string[] }
-        ropResult: null,
-        swtIndex: 0,
-        swtText: "",
-        swtResult: null,
-        essayIndex: 0,
-        essayText: "",
-        essayResult: null,
-        origTaskType: "describe_image",
-        origText: "",
-        origTopic: "",
-        origResult: null,
-        origSelectedSpanIdx: 0,
-        origAppliedSpans: {},
-      };
+      state.learnUi = defaults;
+    } else {
+      for (var k in defaults) {
+        if (Object.prototype.hasOwnProperty.call(defaults, k) && state.learnUi[k] === undefined) {
+          state.learnUi[k] = defaults[k];
+        }
+      }
     }
     return state.learnUi;
+  }
+
+  function getRootIntelligenceSkills(ctx) {
+    return (ctx && ctx.state && ctx.state.dashboard && ctx.state.dashboard.rootIntelligence && ctx.state.dashboard.rootIntelligence.skills) || [];
+  }
+
+  function getRootSkillForSession(ctx, sessionId) {
+    var skills = getRootIntelligenceSkills(ctx);
+    var nodeId = nodeForLearnSession(sessionId);
+    for (var i = 0; i < skills.length; i++) {
+      if (skills[i] && skills[i].node === nodeId) return skills[i];
+    }
+    return null;
+  }
+
+  function getSkillStandingBadge(skill) {
+    if (!skill) {
+      return { label: "New", cls: "is-new" };
+    }
+    if (skill.isHeld || skill.standing === "held") {
+      return { label: "Solid · Held", cls: "is-held" };
+    }
+    if (skill.standing === "on_track") {
+      return { label: "On Track", cls: "is-ontrack" };
+    }
+    if (skill.standing === "to_check" || skill.dueNow) {
+      return { label: "Check Due", cls: "is-tocheck" };
+    }
+    if (skill.status === "learning" || skill.status === "needs_another_look" || skill.standing === "unsteady" || skill.status === "learned") {
+      return { label: "Learning", cls: "is-learning" };
+    }
+    return { label: "New", cls: "is-new" };
+  }
+
+  function renderStandingPillHtml(skill) {
+    var info = getSkillStandingBadge(skill);
+    return '<span class="pte-stand-pill ' + info.cls + '">' + esc(info.label) + '</span>';
+  }
+
+  function shouldShowFirstMoveHint(skill) {
+    if (!skill) return false;
+    var hasInstructionFirst = Boolean(skill.firstMove && skill.firstMove.move === "instruction_first");
+    var hasOpenTrap = Array.isArray(skill.openMisconceptions) && skill.openMisconceptions.length > 0;
+    return hasInstructionFirst || hasOpenTrap;
+  }
+
+  function makeAttemptId(sessionId) {
+    var sid = String(sessionId || "item").replace(/[^a-z0-9_-]/gi, "");
+    return "att-" + sid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+  }
+
+  function ensureItemTracking(ui, sessionId, itemKey) {
+    if (!ui.itemTracking) ui.itemTracking = {};
+    var keyStr = String(itemKey || sessionId || "default");
+    var cur = ui.itemTracking[sessionId];
+    if (!cur || cur.itemKey !== keyStr) {
+      cur = {
+        itemKey: keyStr,
+        shownAtMs: Date.now(),
+        attemptId: makeAttemptId(sessionId),
+        confidence: undefined,
+      };
+      ui.itemTracking[sessionId] = cur;
+    }
+    return cur;
+  }
+
+  function resetItemTracking(ui, sessionId, itemKey) {
+    if (!ui.itemTracking) ui.itemTracking = {};
+    var keyStr = String(itemKey || (ui.itemTracking[sessionId] && ui.itemTracking[sessionId].itemKey) || sessionId || "default");
+    ui.itemTracking[sessionId] = {
+      itemKey: keyStr,
+      shownAtMs: Date.now(),
+      attemptId: makeAttemptId(sessionId),
+      confidence: undefined,
+    };
+    return ui.itemTracking[sessionId];
+  }
+
+  function getItemSubmissionMeta(ui, sessionId) {
+    var tr = ensureItemTracking(ui, sessionId, (ui.itemTracking && ui.itemTracking[sessionId] && ui.itemTracking[sessionId].itemKey) || sessionId);
+    var elapsed = Math.max(0, Date.now() - (Number(tr.shownAtMs) || Date.now()));
+    return {
+      attemptId: tr.attemptId,
+      latencyMs: elapsed,
+      confidence: typeof tr.confidence === "number" ? tr.confidence : undefined,
+    };
+  }
+
+  function renderConfidenceBarHtml(ui, sessionId, opts) {
+    var o = opts || {};
+    var tr = ensureItemTracking(ui, sessionId, (ui.itemTracking && ui.itemTracking[sessionId] && ui.itemTracking[sessionId].itemKey) || sessionId);
+    var selected = tr.confidence;
+    var collapsible = Boolean(o.compactToggle);
+    var isOpen = !collapsible || Boolean(ui.certOpen && ui.certOpen[sessionId]) || typeof selected === "number";
+
+    var chipsHtml = CERTAINTY_OPTIONS.map(function (c) {
+      var active = selected === c.value;
+      return (
+        '<button type="button" class="pte-cert-chip js-cert-chip' + (active ? " is-active" : "") + '" data-cert-session="' + esc(sessionId) + '" data-cert-val="' + c.value + '" aria-pressed="' + (active ? "true" : "false") + '">' +
+          esc(c.label) +
+        '</button>'
+      );
+    }).join("");
+
+    if (collapsible) {
+      return (
+        '<div class="pte-cert-wrap" data-cert-wrap="' + esc(sessionId) + '">' +
+          '<button type="button" class="pte-cert-toggle js-cert-toggle" data-cert-session="' + esc(sessionId) + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+            (typeof selected === "number" ? "Certainty: " + selected : (isOpen ? "Hide certainty" : "Rate certainty (optional)")) +
+          '</button>' +
+          '<div class="pte-cert-bar' + (isOpen ? "" : " hidden") + '" role="group" aria-label="Answer certainty">' +
+            '<span class="pte-cert-label">How sure?</span>' +
+            chipsHtml +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    return (
+      '<div class="pte-cert-wrap" data-cert-wrap="' + esc(sessionId) + '">' +
+        '<div class="pte-cert-bar" role="group" aria-label="Answer certainty">' +
+          '<span class="pte-cert-label">Certainty (optional):</span>' +
+          chipsHtml +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function wireConfidenceBar(root, ui, sessionId) {
+    if (!root) return;
+    var wrap = root.querySelector('[data-cert-wrap="' + sessionId + '"]');
+    if (!wrap) return;
+    var bar = wrap.querySelector(".pte-cert-bar");
+    var toggleBtn = wrap.querySelector(".js-cert-toggle");
+    var chips = Array.prototype.slice.call(wrap.querySelectorAll(".js-cert-chip"));
+
+    function syncChipsUi() {
+      var tr = ui.itemTracking && ui.itemTracking[sessionId];
+      var sel = tr ? tr.confidence : undefined;
+      for (var i = 0; i < chips.length; i++) {
+        var v = Number(chips[i].getAttribute("data-cert-val"));
+        var on = sel === v;
+        chips[i].classList.toggle("is-active", on);
+        chips[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      if (toggleBtn) {
+        var open = bar && !bar.classList.contains("hidden");
+        toggleBtn.textContent = typeof sel === "number" ? ("Certainty: " + sel) : (open ? "Hide certainty" : "Rate certainty (optional)");
+        toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+    }
+
+    if (toggleBtn && bar) {
+      toggleBtn.addEventListener("click", function () {
+        if (!ui.certOpen) ui.certOpen = {};
+        var willOpen = bar.classList.contains("hidden");
+        ui.certOpen[sessionId] = willOpen;
+        bar.classList.toggle("hidden", !willOpen);
+        syncChipsUi();
+      });
+    }
+
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        var val = Number(chip.getAttribute("data-cert-val"));
+        var tr = ensureItemTracking(ui, sessionId, (ui.itemTracking && ui.itemTracking[sessionId] && ui.itemTracking[sessionId].itemKey) || sessionId);
+        tr.confidence = tr.confidence === val ? undefined : val;
+        syncChipsUi();
+      });
+    });
   }
 
   function isGuestUser(ctx) {
@@ -636,6 +960,10 @@
   }
 
   function emitPracticeScored(ctx, rawRes, sessionId, fallbackQuestionType, fallbackXp) {
+    if (rawRes && rawRes.rootIntelligence && ctx && ctx.state) {
+      if (!ctx.state.dashboard) ctx.state.dashboard = {};
+      ctx.state.dashboard.rootIntelligence = rawRes.rootIntelligence;
+    }
     if (!ctx || typeof ctx.onPracticeScored !== "function") return;
     var payload = Object.assign({}, rawRes || {});
     if (!payload.questionType && fallbackQuestionType) payload.questionType = fallbackQuestionType;
@@ -1205,13 +1533,683 @@
     return el;
   }
 
+  var _portalCloseCb = null;
+
   function closePortal() {
+    _activeCycleToken += 1;
     var portal = getPortal();
     if (portal) portal.innerHTML = "";
     var eng = getAudioEngine();
     if (eng) {
       try { eng.stop(); } catch (_) {}
     }
+    var cb = _portalCloseCb;
+    _portalCloseCb = null;
+    if (typeof cb === "function") {
+      try { cb(); } catch (_) {}
+    }
+  }
+
+  function openCoreTrickModal(ctx, sessionId, opts) {
+    var portal = getPortal();
+    if (!portal) return;
+    var o = opts || {};
+    var canonicalSid = normalizeSessionId(sessionId) || String(sessionId || "read-aloud");
+    var meta = getSessionMeta(canonicalSid);
+    var ui = ensureLearnUiState(ctx);
+    var nodeId = nodeForLearnSession(canonicalSid);
+
+    var eng = getAudioEngine();
+    if (eng) {
+      try { eng.stop(); } catch (_) {}
+      try { eng.stopWordSlice(); } catch (_) {}
+      try {
+        if (eng.isRecording && eng.isRecording()) eng.cancelRecording();
+      } catch (_) {}
+    }
+    stopUserTakePlayback();
+
+    _activeCycleToken += 1;
+    var myToken = _activeCycleToken;
+    var completedInModal = false;
+
+    _portalCloseCb = function () {
+      if (completedInModal && typeof o.onCompleted === "function") {
+        o.onCompleted();
+      } else if (completedInModal && o.container) {
+        renderLearn(o.container, ctx);
+      }
+    };
+
+    function renderCycleLoading() {
+      portal.innerHTML =
+        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+          '<div class="pte-cycle-modal">' +
+            '<div class="pte-cycle-head">' +
+              '<div>' +
+                '<span class="chip chip-violet">Core Trick &amp; Worked Example &middot; ~2 min</span>' +
+                '<h2 class="modal-title" id="pteCycleTitle" style="margin-top:8px">' + esc(meta.title) + '</h2>' +
+              '</div>' +
+              '<button type="button" class="wp-close js-cycle-close" aria-label="Close Core Trick" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:14px;padding:24px 8px">' +
+              '<span class="spinner spinner-lg" aria-hidden="true"></span>' +
+              '<div><strong>Loading your 2-min Core Trick...</strong><div class="muted" style="font-size:13px">Checking your skill standing and tailoring worked steps.</div></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      wireShellHandlers();
+    }
+
+    function renderCycleFallback(errMsg) {
+      portal.innerHTML =
+        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+          '<div class="pte-cycle-modal">' +
+            '<div class="pte-cycle-head">' +
+              '<div>' +
+                '<span class="chip chip-violet">Core Trick &amp; Worked Example</span>' +
+                '<h2 class="modal-title" id="pteCycleTitle" style="margin-top:8px">' + esc(meta.title) + '</h2>' +
+              '</div>' +
+              '<button type="button" class="wp-close js-cycle-close" aria-label="Close Core Trick" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
+            '</div>' +
+            '<div class="coach-callout callout-err">' +
+              '<strong>Could not load interactive Core Trick right now</strong><br/>' +
+              esc(errMsg || "Check your connection and retry, or use the quick rule below.") +
+            '</div>' +
+            '<div class="pte-cycle-rule-box">' +
+              '<strong>Core Focus:</strong> ' + esc(meta.shortDescription || "Focus on natural accuracy, clean structure, and zero memorized filler.") +
+            '</div>' +
+            '<div class="pte-cycle-foot">' +
+              '<button type="button" class="btn btn-secondary js-cycle-close">Back to practice</button>' +
+              '<button type="button" class="btn btn-primary js-cycle-retry">Retry</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      wireShellHandlers();
+      var retryBtn = portal.querySelector(".js-cycle-retry");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function () {
+          loadConceptUnit();
+        });
+      }
+    }
+
+    function wireShellHandlers() {
+      var backdrop = portal.querySelector("#pteCycleBackdrop");
+      Array.prototype.forEach.call(portal.querySelectorAll(".js-cycle-close"), function (b) {
+        b.addEventListener("click", closePortal);
+      });
+      if (backdrop) {
+        backdrop.addEventListener("click", function (ev) {
+          if (ev.target === backdrop) closePortal();
+        });
+      }
+    }
+
+    function startInteractiveCycle(unit) {
+      var probes = Array.isArray(unit.probes) ? unit.probes : [];
+      var cycleState = {
+        unit: unit,
+        activeStep: 1,
+        maxUnlockedStep: probes.length ? 1 : 2,
+        probeAnswers: {},
+        probeAttemptId: makeAttemptId(canonicalSid + "-probe"),
+        probeOccasion: "cycle:" + canonicalSid + ":" + Date.now(),
+        step1ShownAt: Date.now(),
+        probeSubmitting: false,
+        probeResult: null,
+        hingeChoiceId: null,
+        ownWordsText: "",
+        recapRevealed: false,
+        step2ShownAt: null,
+        fadedChoiceId: null,
+        step3Confidence: undefined,
+        step3AttemptId: makeAttemptId(canonicalSid + "-cycle"),
+        step3ShownAt: null,
+        cycleSubmitting: false,
+        cycleResult: null,
+      };
+
+      function renderCycleStepBody() {
+        var u = cycleState.unit;
+        var st = cycleState.activeStep;
+        var isStandardTips = u.arm === "standard_tips";
+
+        if (st === 1) {
+          var probeResultsMap = {};
+          if (cycleState.probeResult && Array.isArray(cycleState.probeResult.results)) {
+            cycleState.probeResult.results.forEach(function (r) {
+              probeResultsMap[r.probeId] = r;
+            });
+          }
+
+          var probesHtml = probes.map(function (pr, pIdx) {
+            var chosenId = cycleState.probeAnswers[pr.id];
+            var pRes = probeResultsMap[pr.id] || null;
+            var optsHtml = (pr.options || []).map(function (opt) {
+              var optCls = "pte-cycle-opt";
+              if (pRes) {
+                if (opt.id === pRes.rightOptionId) optCls += " is-correct";
+                else if (opt.id === pRes.chosenOptionId && !pRes.isCorrect) optCls += " is-wrong";
+              } else if (chosenId === opt.id) {
+                optCls += " is-selected";
+              }
+              return (
+                '<button type="button" class="' + optCls + ' js-probe-opt" data-probe-id="' + esc(pr.id) + '" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (chosenId === opt.id ? "true" : "false") + '"' + (pRes ? " disabled" : "") + '>' +
+                  '<span class="pte-cycle-opt-key">' + esc(opt.id) + '</span>' +
+                  '<span>' + esc(opt.text) + '</span>' +
+                '</button>'
+              );
+            }).join("");
+
+            var pFbHtml = "";
+            if (pRes) {
+              pFbHtml =
+                '<div class="coach-callout ' + (pRes.isCorrect ? "callout-ok" : "callout-err") + '" style="padding:10px 12px;font-size:13px">' +
+                  '<strong>' + (pRes.isCorrect ? "Nice instinct!" : "Right answer: " + esc(pRes.rightOptionId)) + '</strong> &mdash; ' + esc(pRes.explanation || "") +
+                '</div>';
+            }
+
+            return (
+              '<div class="pte-cycle-probe-card">' +
+                '<div style="font-family:var(--font-display);font-size:13.5px;font-weight:800;color:var(--ink)">' +
+                  'Check ' + (pIdx + 1) + ' of ' + probes.length + ': ' + esc(pr.prompt) +
+                '</div>' +
+                '<div class="pte-cycle-opt-list" role="radiogroup" aria-label="Trap check ' + (pIdx + 1) + '">' + optsHtml + '</div>' +
+                pFbHtml +
+              '</div>'
+            );
+          }).join("");
+
+          var trapFeedbackHtml = "";
+          if (cycleState.probeResult) {
+            var prOut = cycleState.probeResult;
+            var trapName = prOut.namedMisconception ? formatMisconceptionLabel(prOut.namedMisconception) : "";
+            trapFeedbackHtml =
+              '<div class="coach-callout ' + (prOut.correctCount === prOut.totalCount ? "callout-ok" : "") + '">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+                  '<strong>Instinct Check: ' + (prOut.correctCount || 0) + ' / ' + (prOut.totalCount || probes.length) + ' on target</strong>' +
+                  (trapName ? '<span class="pte-trap-pill">Trap spotted: ' + esc(trapName) + '</span>' : '<span class="chip chip-ok">Trap avoided</span>') +
+                '</div>' +
+                '<div class="muted" style="margin-top:4px;font-size:13px">' +
+                  (trapName
+                    ? "Step 2 breaks down why this exact trap costs PTE marks and shows the high-scorer fix."
+                    : "Step 2 locks in the contrast pair and lets you test the golden rule.") +
+                '</div>' +
+              '</div>';
+          }
+
+          return (
+            (u.goalQuestion
+              ? '<div class="pte-cycle-rule-box"><strong>Why this matters:</strong> ' + esc(u.goalQuestion) +
+                  (u.stakes ? '<div class="muted" style="margin-top:4px;font-size:12.5px">' + esc(u.stakes) + '</div>' : '') +
+                '</div>'
+              : '') +
+            '<div class="stack-sm">' + (probesHtml || '<div class="coach-callout">Ready to inspect the Core Trick rule.</div>') + '</div>' +
+            trapFeedbackHtml +
+            '<div class="pte-cycle-foot">' +
+              '<button type="button" class="btn btn-secondary btn-sm js-cycle-close">Close</button>' +
+              (cycleState.probeResult
+                ? '<button type="button" class="btn btn-primary js-cycle-to-step2">Continue to Step 2: Mechanism &amp; Rule ' + svgIcon("arrowRight") + '</button>'
+                : '<button type="button" class="btn btn-primary js-cycle-check-probes"' + (cycleState.probeSubmitting ? " disabled" : "") + '>' +
+                    (cycleState.probeSubmitting ? '<span class="spinner" aria-hidden="true"></span> Checking...' : 'Check My Instincts') +
+                  '</button>') +
+            '</div>'
+          );
+        }
+
+        if (st === 2) {
+          if (isStandardTips) {
+            var tipsHtml = (u.standardTips || []).map(function (t) {
+              return '<li>' + esc(t) + '</li>';
+            }).join("");
+            return (
+              '<div class="pte-cycle-worked-card">' +
+                '<div class="chip chip-blue" style="align-self:flex-start">Core Checklist</div>' +
+                '<ul class="pte-cycle-checklist">' + tipsHtml + '</ul>' +
+              '</div>' +
+              '<div class="pte-cycle-rule-box">' +
+                '<strong>Key Takeaway:</strong> ' + esc(u.ruleSummary || (u.contrastCard && u.contrastCard.goldenRule) || "") +
+              '</div>' +
+              '<div class="pte-cycle-foot">' +
+                '<button type="button" class="btn btn-secondary btn-sm js-cycle-back-1">' + svgIcon("arrowLeft") + ' Step 1</button>' +
+                '<button type="button" class="btn btn-primary js-cycle-to-step3">Continue to Step 3: Worked Example ' + svgIcon("arrowRight") + '</button>' +
+              '</div>'
+            );
+          }
+
+          var cc = u.contrastCard || {};
+          var hq = u.hinge || { id: "hinge", prompt: "", options: [] };
+          var hingeOptsHtml = (hq.options || []).map(function (opt) {
+            var cls = "pte-cycle-opt";
+            if (cycleState.cycleResult && cycleState.cycleResult.hingeRightOptionId) {
+              if (opt.id === cycleState.cycleResult.hingeRightOptionId) cls += " is-correct";
+              else if (opt.id === cycleState.hingeChoiceId && cycleState.cycleResult.hingeCorrect === false) cls += " is-wrong";
+            } else if (cycleState.hingeChoiceId === opt.id) {
+              cls += " is-selected";
+            }
+            return (
+              '<button type="button" class="' + cls + ' js-hinge-opt" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (cycleState.hingeChoiceId === opt.id ? "true" : "false") + '">' +
+                '<span class="pte-cycle-opt-key">' + esc(opt.id) + '</span>' +
+                '<span>' + esc(opt.text) + '</span>' +
+              '</button>'
+            );
+          }).join("");
+
+          return (
+            '<div class="pte-cycle-contrast">' +
+              '<div class="pte-cycle-contrast-weak">' +
+                '<div style="font-family:var(--font-display);font-size:12px;font-weight:800;color:var(--coral-ink);margin-bottom:4px">&times; ' + esc(cc.weakLabel || "Common Trap") + '</div>' +
+                '<div>' + esc(cc.weakSample || "") + '</div>' +
+              '</div>' +
+              '<div class="pte-cycle-contrast-strong">' +
+                '<div style="font-family:var(--font-display);font-size:12px;font-weight:800;color:var(--emerald-ink);margin-bottom:4px">&#10003; ' + esc(cc.strongLabel || "High-Scorer Pattern") + '</div>' +
+                '<div>' + esc(cc.strongSample || "") + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="pte-cycle-rule-box">' +
+              '<div><strong>Golden Rule:</strong> ' + esc(cc.goldenRule || u.ruleSummary || "") + '</div>' +
+              (cc.whyItWorks ? '<div class="muted" style="margin-top:5px;font-size:13px"><strong>Why it works:</strong> ' + esc(cc.whyItWorks) + '</div>' : '') +
+            '</div>' +
+            '<div class="pte-cycle-probe-card">' +
+              '<div style="font-family:var(--font-display);font-size:13.5px;font-weight:800;color:var(--ink)">Quick Rule Check: ' + esc(hq.prompt) + '</div>' +
+              '<div class="pte-cycle-opt-list" role="radiogroup" aria-label="Rule hinge check">' + hingeOptsHtml + '</div>' +
+            '</div>' +
+            '<div class="pte-cycle-pause-box">' +
+              '<div style="font-family:var(--font-display);font-size:12.5px;font-weight:800;color:var(--gold-ink)">Put the rule in your own words (1 short line optional)</div>' +
+              '<div style="font-size:13px;color:var(--ink-soft)">' + esc(u.closePrompt || "Restate the core rule in one short phrase before continuing.") + '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+                '<input type="text" class="input-area input-compact js-cycle-own-words" style="flex:1 1 220px" placeholder="Type 1 short line in your own words..." value="' + esc(cycleState.ownWordsText) + '" />' +
+                '<button type="button" class="btn btn-secondary btn-sm js-cycle-reveal-recap">' + (cycleState.recapRevealed ? "Recap shown" : "Reveal Golden Recap") + '</button>' +
+              '</div>' +
+              (cycleState.recapRevealed && u.closeRecap
+                ? '<div class="pte-cycle-recap-box"><strong>Golden Recap:</strong> ' + esc(u.closeRecap) + '</div>'
+                : '') +
+            '</div>' +
+            '<div class="pte-cycle-foot">' +
+              '<button type="button" class="btn btn-secondary btn-sm js-cycle-back-1">' + svgIcon("arrowLeft") + ' Step 1</button>' +
+              '<button type="button" class="btn btn-primary js-cycle-to-step3">Continue to Step 3: Worked Example ' + svgIcon("arrowRight") + '</button>' +
+            '</div>'
+          );
+        }
+
+        // Step 3: Worked Example -> Your Final Step (+30 XP)
+        var we = u.workedExample || { title: "Worked Example", scenario: "", steps: [], outcome: "" };
+        var weSteps = Array.isArray(we.steps) ? we.steps : [];
+        var visibleCount = clamp(Number(u.workedStepsCount) || 3, 1, Math.max(1, weSteps.length));
+        var shownStepsHtml = weSteps.slice(0, visibleCount).map(function (stepText) {
+          return '<div class="pte-cycle-step-row">' + esc(stepText) + '</div>';
+        }).join("");
+        var hiddenSteps = weSteps.slice(visibleCount);
+        var fadedToggleHtml = hiddenSteps.length
+          ? '<details class="compare-panel" style="margin-top:4px"><summary class="compare-summary" style="padding:8px 12px;font-size:12.5px">Fast-track fading: expand ' + hiddenSteps.length + ' extra worked step' + (hiddenSteps.length > 1 ? "s" : "") + '</summary><div class="compare-body stack-xs">' +
+              hiddenSteps.map(function (stepText) {
+                return '<div class="pte-cycle-step-row">' + esc(stepText) + '</div>';
+              }).join("") +
+            '</div></details>'
+          : "";
+
+        var fe = u.fadedExample || { title: "Your Final Step", prompt: "", workedStepsPreview: [], missingStepPrompt: "", options: [] };
+        var previewStepsHtml = (fe.workedStepsPreview || []).map(function (pStep) {
+          return '<div class="pte-cycle-step-row" style="background:var(--fill)">' + esc(pStep) + '</div>';
+        }).join("");
+
+        var cr = cycleState.cycleResult;
+        var fadedOptsHtml = (fe.options || []).map(function (opt) {
+          var cls = "pte-cycle-opt";
+          if (cr && cr.fadedRightOptionId) {
+            if (opt.id === cr.fadedRightOptionId) cls += " is-correct";
+            else if (opt.id === cycleState.fadedChoiceId && cr.fadedCorrect === false) cls += " is-wrong";
+          } else if (cycleState.fadedChoiceId === opt.id) {
+            cls += " is-selected";
+          }
+          return (
+            '<button type="button" class="' + cls + ' js-faded-opt" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (cycleState.fadedChoiceId === opt.id ? "true" : "false") + '"' + (cr ? " disabled" : "") + '>' +
+              '<span class="pte-cycle-opt-key">' + esc(opt.id) + '</span>' +
+              '<span>' + esc(opt.text) + '</span>' +
+            '</button>'
+          );
+        }).join("");
+
+        var certChipsHtml = CERTAINTY_OPTIONS.map(function (c) {
+          var on = cycleState.step3Confidence === c.value;
+          return (
+            '<button type="button" class="pte-cert-chip js-cycle-cert' + (on ? " is-active" : "") + '" data-cert-val="' + c.value + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+              esc(c.label) +
+            '</button>'
+          );
+        }).join("");
+
+        var resultFeedbackHtml = "";
+        if (cr) {
+          var xpAwarded = typeof cr.xpAwarded === "number" ? cr.xpAwarded : 30;
+          resultFeedbackHtml =
+            '<div class="celebrate-banner">' +
+              '<div>' +
+                '<div style="font-family:var(--font-display);font-size:17px;font-weight:800;color:var(--emerald-ink)">Core Trick Complete! +' + xpAwarded + ' XP</div>' +
+                '<div class="muted" style="font-size:13px">You are ready to apply this rule inside live studio practice.</div>' +
+              '</div>' +
+              '<span class="chip chip-ok">+' + xpAwarded + ' XP Earned</span>' +
+            '</div>' +
+            '<div class="coach-callout ' + (cr.fadedCorrect ? "callout-ok" : "callout-err") + '">' +
+              '<strong>' + (cr.fadedCorrect ? "Final Step Spot On!" : "Final Step Answer: " + esc(cr.fadedRightOptionId || "")) + '</strong><br/>' +
+              esc(cr.fadedExplanation || "") +
+            '</div>' +
+            (cr.hingeCorrect !== null && cr.hingeCorrect !== undefined
+              ? '<div class="coach-callout ' + (cr.hingeCorrect ? "callout-ok" : "") + '" style="font-size:13px">' +
+                  '<strong>Rule Check (' + (cr.hingeCorrect ? "Correct &#10003;" : "Answer: " + esc(cr.hingeRightOptionId || "")) + '):</strong> ' +
+                  esc(cr.hingeExplanation || "") +
+                '</div>'
+              : '');
+        }
+
+        return (
+          '<div class="pte-cycle-worked-card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+              '<strong style="font-family:var(--font-display);font-size:14px">' + esc(we.title) + '</strong>' +
+              '<span class="chip chip-neutral">' + visibleCount + ' of ' + Math.max(1, weSteps.length) + ' steps shown</span>' +
+            '</div>' +
+            (we.scenario ? '<div style="font-size:13.5px;font-style:italic;color:var(--ink-soft)">' + esc(we.scenario) + '</div>' : '') +
+            shownStepsHtml +
+            fadedToggleHtml +
+            (we.outcome ? '<div style="font-size:13px;color:var(--emerald-ink);font-weight:700">&#10003; Outcome: ' + esc(we.outcome) + '</div>' : '') +
+          '</div>' +
+          '<div class="pte-cycle-faded-card">' +
+            '<div style="font-family:var(--font-display);font-size:14px;font-weight:800;color:var(--blue-hover)">' + esc(fe.title) + '</div>' +
+            (fe.prompt ? '<div style="font-size:13.5px;color:var(--ink)">' + esc(fe.prompt) + '</div>' : '') +
+            previewStepsHtml +
+            '<div style="font-family:var(--font-display);font-size:13.5px;font-weight:800;color:var(--ink);margin-top:2px">' + esc(fe.missingStepPrompt) + '</div>' +
+            '<div class="pte-cycle-opt-list" role="radiogroup" aria-label="Complete the final step">' + fadedOptsHtml + '</div>' +
+          '</div>' +
+          (!cr
+            ? '<div class="pte-cert-bar" role="group" aria-label="Answer certainty">' +
+                '<span class="pte-cert-label">Certainty (optional):</span>' +
+                certChipsHtml +
+              '</div>'
+            : '') +
+          resultFeedbackHtml +
+          '<div class="pte-cycle-foot">' +
+            '<button type="button" class="btn btn-secondary btn-sm js-cycle-back-2">' + svgIcon("arrowLeft") + ' Step 2</button>' +
+            (cr
+              ? '<button type="button" class="btn btn-emerald js-cycle-finish">Back to Studio Practice ' + svgIcon("arrowRight") + '</button>'
+              : '<button type="button" class="btn btn-primary js-cycle-complete"' + (cycleState.cycleSubmitting ? " disabled" : "") + '>' +
+                  (cycleState.cycleSubmitting ? '<span class="spinner" aria-hidden="true"></span> Completing...' : 'Complete Core Trick (+30 XP)') +
+                '</button>') +
+          '</div>'
+        );
+      }
+
+      function renderModal() {
+        var u = cycleState.unit;
+        var stepDefs = [
+          { num: 1, label: "Trap Spotter" },
+          { num: 2, label: "Mechanism & Rule" },
+          { num: 3, label: "Worked Example" },
+        ];
+        var stepsHtml = stepDefs.map(function (sd) {
+          var isDone = cycleState.cycleResult ? true : (sd.num < cycleState.activeStep || (sd.num === 1 && Boolean(cycleState.probeResult)));
+          var isActive = sd.num === cycleState.activeStep;
+          var isLocked = sd.num > cycleState.maxUnlockedStep;
+          var cls = "pte-cycle-step-pill" + (isActive ? " is-active" : "") + (isDone && !isActive ? " is-done" : "") + (isLocked ? " is-locked" : "");
+          return (
+            '<button type="button" class="' + cls + ' js-cycle-step-tab" data-step="' + sd.num + '"' + (isLocked ? " disabled" : "") + '>' +
+              '<span class="pte-cycle-step-num">' + (isDone && !isActive ? "&#10003;" : sd.num) + '</span>' +
+              '<span>' + esc(sd.label) + '</span>' +
+            '</button>'
+          );
+        }).join("");
+
+        var pct = cycleState.cycleResult ? 100 : Math.round((cycleState.activeStep / 3) * 100);
+        var activeSkill = getRootSkillForSession(ctx, canonicalSid);
+
+        portal.innerHTML =
+          '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+            '<div class="pte-cycle-modal">' +
+              '<div class="pte-cycle-head">' +
+                '<div>' +
+                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                    '<span class="chip chip-violet">Core Trick &amp; Example &middot; 2m</span>' +
+                    renderStandingPillHtml(activeSkill) +
+                  '</div>' +
+                  '<h2 class="modal-title" id="pteCycleTitle" style="margin-top:8px">' + esc(u.title || meta.title) + '</h2>' +
+                '</div>' +
+                '<button type="button" class="wp-close js-cycle-close" aria-label="Close Core Trick" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
+              '</div>' +
+              '<div class="pte-cycle-steps" role="tablist" aria-label="Core Trick steps">' + stepsHtml + '</div>' +
+              '<div class="pte-cycle-progress-track" aria-hidden="true"><div class="pte-cycle-progress-fill" style="width:' + pct + '%"></div></div>' +
+              renderCycleStepBody() +
+            '</div>' +
+          '</div>';
+
+        wireShellHandlers();
+
+        Array.prototype.forEach.call(portal.querySelectorAll(".js-cycle-step-tab"), function (b) {
+          b.addEventListener("click", function () {
+            var targetStep = Number(b.getAttribute("data-step")) || 1;
+            if (targetStep <= cycleState.maxUnlockedStep) {
+              cycleState.activeStep = targetStep;
+              if (targetStep === 2 && !cycleState.step2ShownAt) cycleState.step2ShownAt = Date.now();
+              if (targetStep === 3 && !cycleState.step3ShownAt) cycleState.step3ShownAt = Date.now();
+              renderModal();
+            }
+          });
+        });
+
+        // Step 1 handlers
+        Array.prototype.forEach.call(portal.querySelectorAll(".js-probe-opt"), function (b) {
+          b.addEventListener("click", function () {
+            if (cycleState.probeResult) return;
+            var pid = b.getAttribute("data-probe-id");
+            var oid = b.getAttribute("data-opt-id");
+            cycleState.probeAnswers[pid] = oid;
+            renderModal();
+          });
+        });
+
+        var checkProbesBtn = portal.querySelector(".js-cycle-check-probes");
+        if (checkProbesBtn) {
+          checkProbesBtn.addEventListener("click", async function () {
+            for (var i = 0; i < probes.length; i++) {
+              if (!cycleState.probeAnswers[probes[i].id]) {
+                callToast(ctx, "Pick an option for each quick check first.", "info");
+                return;
+              }
+            }
+            cycleState.probeSubmitting = true;
+            renderModal();
+            try {
+              var res = await apiCall(ctx, "/api/learn/diagnose-probe", {
+                learnerId: getLearnerId(ctx),
+                sessionId: canonicalSid,
+                answers: cycleState.probeAnswers,
+                latencyMs: Math.max(0, Date.now() - cycleState.step1ShownAt),
+                attemptId: cycleState.probeAttemptId,
+                occasion: cycleState.probeOccasion,
+              });
+              if (myToken !== _activeCycleToken) return;
+              cycleState.probeResult = res;
+              cycleState.maxUnlockedStep = Math.max(cycleState.maxUnlockedStep, 2);
+              if (res && res.rootIntelligence && ctx && ctx.state) {
+                if (!ctx.state.dashboard) ctx.state.dashboard = {};
+                ctx.state.dashboard.rootIntelligence = res.rootIntelligence;
+              }
+            } catch (err) {
+              callToast(ctx, (err && err.message) || "Could not check instincts right now.", "error");
+            } finally {
+              cycleState.probeSubmitting = false;
+              if (myToken === _activeCycleToken) renderModal();
+            }
+          });
+        }
+
+        var toStep2Btn = portal.querySelector(".js-cycle-to-step2");
+        if (toStep2Btn) {
+          toStep2Btn.addEventListener("click", function () {
+            cycleState.maxUnlockedStep = Math.max(cycleState.maxUnlockedStep, 2);
+            cycleState.activeStep = 2;
+            if (!cycleState.step2ShownAt) cycleState.step2ShownAt = Date.now();
+            renderModal();
+          });
+        }
+
+        // Step 2 handlers
+        var back1Btn = portal.querySelector(".js-cycle-back-1");
+        if (back1Btn) {
+          back1Btn.addEventListener("click", function () {
+            cycleState.activeStep = 1;
+            renderModal();
+          });
+        }
+
+        Array.prototype.forEach.call(portal.querySelectorAll(".js-hinge-opt"), function (b) {
+          b.addEventListener("click", function () {
+            if (cycleState.cycleResult) return;
+            cycleState.hingeChoiceId = b.getAttribute("data-opt-id");
+            renderModal();
+          });
+        });
+
+        var ownWordsIn = portal.querySelector(".js-cycle-own-words");
+        if (ownWordsIn) {
+          ownWordsIn.addEventListener("input", function () {
+            cycleState.ownWordsText = ownWordsIn.value;
+          });
+        }
+
+        var revealRecapBtn = portal.querySelector(".js-cycle-reveal-recap");
+        if (revealRecapBtn) {
+          revealRecapBtn.addEventListener("click", function () {
+            cycleState.recapRevealed = true;
+            renderModal();
+          });
+        }
+
+        var toStep3Btn = portal.querySelector(".js-cycle-to-step3");
+        if (toStep3Btn) {
+          toStep3Btn.addEventListener("click", function () {
+            if (u.arm !== "standard_tips" && u.hinge && Array.isArray(u.hinge.options) && u.hinge.options.length && !cycleState.hingeChoiceId) {
+              callToast(ctx, "Pick one option on the quick rule check first.", "info");
+              return;
+            }
+            cycleState.maxUnlockedStep = Math.max(cycleState.maxUnlockedStep, 3);
+            cycleState.activeStep = 3;
+            if (!cycleState.step3ShownAt) cycleState.step3ShownAt = Date.now();
+            renderModal();
+          });
+        }
+
+        // Step 3 handlers
+        var back2Btn = portal.querySelector(".js-cycle-back-2");
+        if (back2Btn) {
+          back2Btn.addEventListener("click", function () {
+            cycleState.activeStep = 2;
+            renderModal();
+          });
+        }
+
+        Array.prototype.forEach.call(portal.querySelectorAll(".js-faded-opt"), function (b) {
+          b.addEventListener("click", function () {
+            if (cycleState.cycleResult) return;
+            cycleState.fadedChoiceId = b.getAttribute("data-opt-id");
+            renderModal();
+          });
+        });
+
+        Array.prototype.forEach.call(portal.querySelectorAll(".js-cycle-cert"), function (b) {
+          b.addEventListener("click", function () {
+            var v = Number(b.getAttribute("data-cert-val"));
+            cycleState.step3Confidence = cycleState.step3Confidence === v ? undefined : v;
+            renderModal();
+          });
+        });
+
+        var completeBtn = portal.querySelector(".js-cycle-complete");
+        if (completeBtn) {
+          completeBtn.addEventListener("click", async function () {
+            if (!cycleState.fadedChoiceId) {
+              callToast(ctx, "Pick your answer for the final step first.", "info");
+              return;
+            }
+            cycleState.cycleSubmitting = true;
+            renderModal();
+            var priorAttempts = (ui.cycleFadedAttempts && Array.isArray(ui.cycleFadedAttempts[nodeId]))
+              ? ui.cycleFadedAttempts[nodeId].slice()
+              : [];
+            try {
+              var res = await apiCall(ctx, "/api/learn/complete-cycle", {
+                learnerId: getLearnerId(ctx),
+                sessionId: canonicalSid,
+                hingeChoiceId: cycleState.hingeChoiceId || undefined,
+                fadedChoiceId: cycleState.fadedChoiceId,
+                priorFadedAttempts: priorAttempts,
+                latencyMs: Math.max(0, Date.now() - (cycleState.step3ShownAt || Date.now())),
+                confidence: typeof cycleState.step3Confidence === "number" ? cycleState.step3Confidence : undefined,
+                attemptId: cycleState.step3AttemptId,
+              });
+              if (myToken !== _activeCycleToken) return;
+              cycleState.cycleResult = res;
+              completedInModal = true;
+              if (!ui.cycleFadedAttempts) ui.cycleFadedAttempts = {};
+              if (!Array.isArray(ui.cycleFadedAttempts[nodeId])) ui.cycleFadedAttempts[nodeId] = [];
+              ui.cycleFadedAttempts[nodeId].push(Boolean(res && res.fadedCorrect));
+              if (ui.cycleFadedAttempts[nodeId].length > 10) {
+                ui.cycleFadedAttempts[nodeId] = ui.cycleFadedAttempts[nodeId].slice(-10);
+              }
+              var dash = (ctx && ctx.state && (ctx.state.dashboard || (ctx.state.dashboard = {}))) || null;
+              if (dash) {
+                if (res && res.rootIntelligence) dash.rootIntelligence = res.rootIntelligence;
+                if (res && typeof res.xpTotal === "number") {
+                  dash.xpTotal = res.xpTotal;
+                  if (dash.continuousReadiness) dash.continuousReadiness.xpTotal = res.xpTotal;
+                } else if (!ctx || typeof ctx.onPracticeScored !== "function") {
+                  var fallbackAdd = (res && typeof res.xpAwarded === "number") ? res.xpAwarded : 30;
+                  dash.xpTotal = (Number(dash.xpTotal) || 0) + fallbackAdd;
+                  if (dash.continuousReadiness) dash.continuousReadiness.xpTotal = dash.xpTotal;
+                }
+              }
+              var xpEarned = (res && typeof res.xpAwarded === "number") ? res.xpAwarded : 30;
+              emitPracticeScored(ctx, res, canonicalSid, meta.questionType, xpEarned);
+              if (ctx && typeof ctx.syncShellChrome === "function") {
+                try { ctx.syncShellChrome(); } catch (_) {}
+              }
+              callToast(ctx, "Core Trick completed! +" + xpEarned + " XP", "ok");
+            } catch (err) {
+              callToast(ctx, (err && err.message) || "Could not save Core Trick progress.", "error");
+            } finally {
+              cycleState.cycleSubmitting = false;
+              if (myToken === _activeCycleToken) renderModal();
+            }
+          });
+        }
+
+        var finishBtn = portal.querySelector(".js-cycle-finish");
+        if (finishBtn) {
+          finishBtn.addEventListener("click", closePortal);
+        }
+      }
+
+      renderModal();
+    }
+
+    async function loadConceptUnit() {
+      renderCycleLoading();
+      try {
+        var data = await apiCall(
+          ctx,
+          "/api/learn/concept-unit?learnerId=" + encodeURIComponent(getLearnerId(ctx)) +
+          "&sessionId=" + encodeURIComponent(canonicalSid)
+        );
+        if (myToken !== _activeCycleToken) return;
+        var unit = (data && data.unit) ? data.unit : data;
+        if (!unit || !unit.title) throw new Error("Concept unit unavailable.");
+        startInteractiveCycle(unit);
+      } catch (err) {
+        if (myToken !== _activeCycleToken) return;
+        renderCycleFallback(err && err.message);
+      }
+    }
+
+    loadConceptUnit();
   }
 
   function openReadAloudGuideModal(ctx, lesson) {
@@ -1387,7 +2385,7 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Shared Workspace Chrome: Topbar + Guest Divergence Card
+   * Shared Workspace Chrome: Topbar + Adaptive firstMove Ribbon + Guest Divergence
    * -------------------------------------------------------------------------- */
   function isGuestAdHomeFlow(ctx) {
     if (!isGuestUser(ctx)) return false;
@@ -1402,6 +2400,43 @@
       (ctx && ctx.fromHome) ||
       sessFlow.indexOf("ad") !== -1 ||
       sessFlow === "home"
+    );
+  }
+
+  function renderFirstMoveBannerHtml(ctx, ui, sessionId) {
+    if (ui.dismissedFirstMove && ui.dismissedFirstMove[sessionId]) return "";
+    var skill = getRootSkillForSession(ctx, sessionId);
+    var move = (skill && skill.firstMove && skill.firstMove.move) || "instruction_first";
+    var traps = (skill && Array.isArray(skill.openMisconceptions)) ? skill.openMisconceptions : [];
+    var isPracticeFirst = move === "practice_first" && traps.length === 0;
+
+    var messageText = "";
+    if (isPracticeFirst) {
+      messageText = "Fast-track mode: You've mastered the basics here—jump straight into timed practice or open Core Trick anytime.";
+    } else if (move === "struggle_first") {
+      messageText = "Recommended first move: Try one rep on your own, then open the 2-min Core Trick + worked example to refine your rule.";
+    } else {
+      messageText = "Recommended first move: 2-min Core Trick + worked example before diving into scored reps.";
+    }
+
+    var trapHtml = traps.length
+      ? '<span class="pte-trap-pill">Trap spotted: ' + esc(formatMisconceptionLabel(traps[0])) + '</span>'
+      : "";
+
+    return (
+      '<div class="pte-firstmove-banner' + (isPracticeFirst ? " is-practice-first" : "") + '" role="region" aria-label="Recommended learning first move">' +
+        '<div class="pte-firstmove-copy">' +
+          renderStandingPillHtml(skill) +
+          '<span>' + esc(messageText) + '</span>' +
+          trapHtml +
+        '</div>' +
+        '<div class="pte-firstmove-actions">' +
+          '<button type="button" class="btn btn-soft btn-sm js-open-core-trick" data-action="open-core-trick" data-session="' + esc(sessionId) + '">' +
+            (isPracticeFirst ? "Core Trick" : "Start 2-min Core Trick") +
+          '</button>' +
+          '<button type="button" class="pte-firstmove-dismiss js-dismiss-firstmove" aria-label="Dismiss recommendation">&times;</button>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -1423,7 +2458,10 @@
       stepCountPills += '<span class="' + cls + '" title="Step ' + (s + 1) + '">' + (prog.completed[s] && s !== (stepIdx % maxDots) ? "&#10003;" : (s + 1)) + '</span>';
     }
 
-    var controlsHtml = "";
+    var controlsHtml =
+      '<button type="button" class="ctrl-btn pte-core-trick-btn js-open-core-trick" data-action="open-core-trick" data-session="' + esc(sessionId) + '">' +
+        '<span aria-hidden="true">&#10022;</span> <span>Core Trick &amp; Example (2m)</span>' +
+      '</button>';
     if (meta.hasAudio) {
       var spLabel = ui.speed === 0.85 ? "0.85x" : ui.speed === 1.15 ? "1.15x" : "1x";
       controlsHtml += '<button type="button" class="ctrl-btn ctrl-speed js-ctrl-speed" title="Playback speed">' + spLabel + '</button>';
@@ -1462,7 +2500,8 @@
           '<span class="session-xp-pill' + (prog.earnedXp > 0 ? " earned" : "") + '">+' + (prog.earnedXp > 0 ? prog.earnedXp : meta.xp) + ' XP' + (prog.earnedXp > 0 ? " earned" : "") + '</span>' +
         '</div>' +
         '<div class="session-controls">' + controlsHtml + '</div>' +
-      '</div>';
+      '</div>' +
+      renderFirstMoveBannerHtml(ctx, ui, sessionId);
 
     return html;
   }
@@ -1479,6 +2518,23 @@
         } else {
           navigateToLearnHub(container, ctx);
         }
+      });
+    }
+
+    Array.prototype.forEach.call(root.querySelectorAll(".js-open-core-trick"), function (ctBtn) {
+      ctBtn.addEventListener("click", function () {
+        var targetSid = ctBtn.getAttribute("data-session") || sessionId;
+        openCoreTrickModal(ctx, targetSid, { container: container });
+      });
+    });
+
+    var dismissBtn = root.querySelector(".js-dismiss-firstmove");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", function () {
+        if (!ui.dismissedFirstMove) ui.dismissedFirstMove = {};
+        ui.dismissedFirstMove[sessionId] = true;
+        var bannerEl = root.querySelector(".pte-firstmove-banner");
+        if (bannerEl && bannerEl.parentNode) bannerEl.parentNode.removeChild(bannerEl);
       });
     }
 
@@ -1608,6 +2664,15 @@
 
     var state = (ctx && ctx.state) || {};
     var readiness = (state.dashboard && state.dashboard.continuousReadiness) || {};
+    var rootSkills = (ctx && ctx.state && ctx.state.dashboard && ctx.state.dashboard.rootIntelligence && ctx.state.dashboard.rootIntelligence.skills) || [];
+    function findRootSkill(sessionId) {
+      var nodeId = nodeForLearnSession(sessionId);
+      for (var i = 0; i < rootSkills.length; i++) {
+        if (rootSkills[i] && rootSkills[i].node === nodeId) return rootSkills[i];
+      }
+      return null;
+    }
+
     var recs = readiness.learnRecommendations || {};
     var recFocus = recs.recordingFocus || {
       cluster: "ending:-s",
@@ -1711,6 +2776,11 @@
 
     var nextCardsHtml = nextMovesList.map(function (item) {
       var mastery = estimateMasteryPct(item);
+      var rootSkill = findRootSkill(item.sessionId);
+      var standPillHtml = renderStandingPillHtml(rootSkill);
+      var firstMoveHtml = shouldShowFirstMoveHint(rootSkill)
+        ? '<button type="button" class="pte-firstmove-hint js-open-core-trick-card" data-session="' + esc(item.sessionId) + '"><span>&#10022;</span> <span>Start with 2-min Core Trick</span></button>'
+        : "";
       var skillPills = (item.targetSkills || []).map(function (sk) {
         return '<span class="chip chip-blue">' + esc(sk) + '</span>';
       }).join("");
@@ -1719,11 +2789,12 @@
         '<article class="session-card">' +
           '<div>' +
             '<div class="session-card-top">' +
-              '<div style="display:flex;flex-wrap:wrap;gap:6px">' + skillPills + '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px">' + skillPills + standPillHtml + '</div>' +
               (item.badge ? '<span class="chip ' + badgeCls + '">' + esc(item.badge) + '</span>' : '') +
             '</div>' +
             '<h3 class="session-card-title">' + esc(item.title) + '</h3>' +
             '<p class="session-card-desc">' + esc(item.reason || item.shortDescription) + '</p>' +
+            firstMoveHtml +
             '<div class="mastery-bar-track" title="Current mastery ' + mastery + '%"><div class="mastery-bar-fill" style="width:' + mastery + '%"></div></div>' +
           '</div>' +
           '<div class="session-card-foot">' +
@@ -1743,6 +2814,11 @@
     var exploreCardsHtml = exploreList.map(function (item) {
       var tag = item.badge || (item.sessionId === "originality-check" ? "Tool" : "Focused Drill");
       var tagCls = tag === "Tool" ? "chip-teal" : tag === "Trending" ? "chip-violet" : tag === "High Impact" ? "chip-blue" : "chip-gold";
+      var rootSkill = findRootSkill(item.sessionId);
+      var standPillHtml = renderStandingPillHtml(rootSkill);
+      var firstMoveTagHtml = shouldShowFirstMoveHint(rootSkill)
+        ? '<span class="pte-firstmove-hint"><span>&#10022;</span> <span>Start with 2-min Core Trick</span></span>'
+        : "";
       var skills = (item.targetSkills || []).map(function (s) {
         return '<span class="chip chip-neutral" style="padding:2px 8px;font-size:11px">' + esc(s) + '</span>';
       }).join("");
@@ -1750,11 +2826,15 @@
         '<button type="button" class="explore-card js-launch-session" data-session="' + esc(item.sessionId) + '">' +
           '<div>' +
             '<div class="session-card-top">' +
-              '<span class="chip ' + tagCls + '">' + esc(tag) + '</span>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">' +
+                '<span class="chip ' + tagCls + '">' + esc(tag) + '</span>' +
+                standPillHtml +
+              '</div>' +
               '<span class="chip chip-gold" style="padding:2px 8px;font-size:11px">+' + (item.xp || 35) + ' XP</span>' +
             '</div>' +
             '<h3 class="session-card-title" style="font-size:15.5px">' + esc(item.title) + '</h3>' +
             '<p class="session-card-desc" style="font-size:12.5px">' + esc(item.shortDescription) + '</p>' +
+            firstMoveTagHtml +
           '</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding-top:10px;border-top:1.5px solid var(--line)">' +
             '<div style="display:flex;gap:4px;flex-wrap:wrap">' + skills + '</div>' +
@@ -1794,6 +2874,14 @@
       '<div class="explore-rail-wrap">' +
         '<div class="explore-rail" id="exploreSessionsRail">' + exploreCardsHtml + '</div>' +
       '</div>';
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-open-core-trick-card"), function (btn) {
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var sid = btn.getAttribute("data-session");
+        openCoreTrickModal(ctx, sid, { container: container });
+      });
+    });
 
     Array.prototype.forEach.call(container.querySelectorAll(".js-launch-session"), function (btn) {
       btn.addEventListener("click", function () {
@@ -1940,6 +3028,7 @@
     var nextLesson = pool[(idx + 1) % pool.length];
     ui.raPassageId = lesson.id;
     markSeenRaId(lesson.id);
+    ensureItemTracking(ui, "read-aloud", lesson.id);
 
     preloadAndPrefetch(lesson.id, nextLesson && nextLesson.id, ui.accent);
 
@@ -2060,6 +3149,7 @@
             (result ? '<button type="button" class="btn btn-primary" id="btnRaNext">Next passage ' + svgIcon("arrowRight") + '</button>' : '') +
           '</div>' +
         '</div>' +
+        renderConfidenceBarHtml(ui, "read-aloud", { compactToggle: true }) +
         feedbackHtml +
         (result ? buildGuestDivergenceHtml(ctx, "read-aloud", 45, "Next passage") : "") +
       '</div>';
@@ -2071,6 +3161,7 @@
       onGuidesChange: function () { renderReadAloudWorkspace(container, ctx, catalog); },
       onHelp: function () { openReadAloudGuideModal(ctx, lesson); },
     });
+    wireConfidenceBar(ws, ui, "read-aloud");
 
     // Live word highlighter (without rebuilding DOM)
     var wordNodes = Array.prototype.slice.call(container.querySelectorAll(".ra-word"));
@@ -2304,6 +3395,7 @@
       highlightWord(-1, "");
 
       try {
+        var meta = getItemSubmissionMeta(ui, "read-aloud");
         var res = await apiCall(ctx, "/api/learn/read-aloud-check", {
           learnerId: getLearnerId(ctx),
           lessonId: lesson.id,
@@ -2312,10 +3404,14 @@
           durationSeconds: rec.durationSec,
           responseMode: "voice",
           acousticMetrics: rec.acousticMetrics,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.raResult = Object.assign({ lessonId: lesson.id }, res);
         markSessionStepDone(ui, "read-aloud", idx, res.xpAwarded || 45);
         emitPracticeScored(ctx, res, "read-aloud", "read_aloud", 45);
+        resetItemTracking(ui, "read-aloud", lesson.id);
         renderReadAloudWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not score Read Aloud recording.", "error");
@@ -2397,6 +3493,7 @@
       ui.raResult = null;
       ui.raRec = null;
       ui.raSelectedWordIdx = null;
+      resetItemTracking(ui, "read-aloud", ui.raPassageId);
       renderReadAloudWorkspace(container, ctx, catalog);
     }
 
@@ -2431,6 +3528,7 @@
     var idx = ((ui.rsIndex % filtered.length) + filtered.length) % filtered.length;
     var step = filtered[idx];
     var nextStep = filtered[(idx + 1) % filtered.length];
+    ensureItemTracking(ui, "repeat-sentence", step.id);
     preloadAndPrefetch(step.id, nextStep && nextStep.id, ui.accent);
 
     var result = ui.rsResult && ui.rsResult.stepId === step.id ? ui.rsResult : null;
@@ -2501,6 +3599,7 @@
               '<button type="button" class="btn btn-primary btn-sm js-rs-submit-typed">Check</button>' +
             '</div>' +
           '</details>' +
+          renderConfidenceBarHtml(ui, "repeat-sentence", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "repeat-sentence", 35, "Next sentence") : "") +
@@ -2510,6 +3609,7 @@
     wireSessionTopbar(ws, container, ctx, "repeat-sentence", {
       onAccentChange: function () { renderRepeatSentenceWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "repeat-sentence");
 
     var player = mountAudioPlayer(container.querySelector("#rsAudioHost"), {
       clipId: step.id,
@@ -2541,14 +3641,20 @@
 
     async function submitRs(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "repeat-sentence");
         var res = await apiCall(ctx, "/api/learn/repeat-check", Object.assign({
           learnerId: getLearnerId(ctx),
           wordCount: step.wordCount,
           stepId: step.id,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.rsResult = Object.assign({ stepId: step.id }, res);
         markSessionStepDone(ui, "repeat-sentence", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "repeat-sentence", "repeat_sentence", 35);
+        resetItemTracking(ui, "repeat-sentence", step.id);
         renderRepeatSentenceWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check sentence.", "error");
@@ -2582,6 +3688,7 @@
         ui.rsIndex = 0;
         ui.rsResult = null;
         ui.rsRec = null;
+        resetItemTracking(ui, "repeat-sentence", null);
         renderRepeatSentenceWorkspace(container, ctx, catalog);
       });
     });
@@ -2602,6 +3709,7 @@
       ui.rsTyped = "";
       ui.rsResult = null;
       ui.rsRec = null;
+      resetItemTracking(ui, "repeat-sentence", filtered[ui.rsIndex].id);
       renderRepeatSentenceWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-rs-next");
@@ -2622,6 +3730,7 @@
     var idx = ((ui.asqIndex % all.length) + all.length) % all.length;
     var drill = all[idx];
     var nextDrill = all[(idx + 1) % all.length];
+    ensureItemTracking(ui, "answer-short-question", drill.id);
     preloadAndPrefetch(drill.id, nextDrill && nextDrill.id, ui.accent);
 
     var result = ui.asqResult && ui.asqResult.drillId === drill.id ? ui.asqResult : null;
@@ -2668,6 +3777,7 @@
             questionHtml +
           '</div>' +
           '<div id="asqRecorderHost" style="margin-top:16px"></div>' +
+          renderConfidenceBarHtml(ui, "answer-short-question") +
           '<form class="drill-form js-asq-form" style="margin-top:12px">' +
             '<input type="text" class="input-area js-asq-input" style="min-height:44px;flex:1 1 200px" placeholder="Or type 1–3 words quickly and press Enter..." value="' + esc(ui.asqTyped) + '" />' +
             '<button type="submit" class="btn btn-primary btn-sm">Check answer</button>' +
@@ -2681,6 +3791,7 @@
     wireSessionTopbar(ws, container, ctx, "answer-short-question", {
       onAccentChange: function () { renderAsqWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "answer-short-question");
 
     mountAudioPlayer(container.querySelector("#asqAudioHost"), {
       clipId: drill.id,
@@ -2695,14 +3806,20 @@
 
     async function submitAsq(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "answer-short-question");
         var res = await apiCall(ctx, "/api/learn/asq-check", Object.assign({
           learnerId: getLearnerId(ctx),
           drillId: drill.id,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.asqStreak = res.correct ? (ui.asqStreak + 1) : 0;
         ui.asqResult = Object.assign({ drillId: drill.id }, res);
         markSessionStepDone(ui, "answer-short-question", idx, res.xpAwarded || 20);
         emitPracticeScored(ctx, res, "answer-short-question", "answer_short_question", 20);
+        resetItemTracking(ui, "answer-short-question", drill.id);
         renderAsqWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check answer.", "error");
@@ -2746,6 +3863,7 @@
       ui.asqTyped = "";
       ui.asqResult = null;
       ui.asqRec = null;
+      resetItemTracking(ui, "answer-short-question", all[ui.asqIndex].id);
       renderAsqWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-asq-next");
@@ -2765,6 +3883,7 @@
     }
     var idx = ((ui.diIndex % labs.length) + labs.length) % labs.length;
     var lab = labs[idx];
+    ensureItemTracking(ui, "describe-image", lab.id);
     var result = ui.diResult && ui.diResult.labId === lab.id ? ui.diResult : null;
 
     var chartSwitcher = labs.map(function (item, cIdx) {
@@ -2829,6 +3948,7 @@
               '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-di-submit-typed">Check description</button></div>' +
             '</div>' +
           '</details>' +
+          renderConfidenceBarHtml(ui, "describe-image", { compactToggle: true }) +
         '</div>' +
         factChecksHtml +
         (result ? buildGuestDivergenceHtml(ctx, "describe-image", 40, "Next chart") : "") +
@@ -2836,6 +3956,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "describe-image", { itemData: lab });
+    wireConfidenceBar(ws, ui, "describe-image");
 
     Array.prototype.forEach.call(container.querySelectorAll(".js-di-tab"), function (b) {
       b.addEventListener("click", function () {
@@ -2843,19 +3964,26 @@
         ui.diResult = null;
         ui.diRec = null;
         ui.diTyped = "";
+        resetItemTracking(ui, "describe-image", labs[ui.diIndex] && labs[ui.diIndex].id);
         renderDescribeImageWorkspace(container, ctx, catalog);
       });
     });
 
     async function submitDi(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "describe-image");
         var res = await apiCall(ctx, "/api/learn/describe-image-check", Object.assign({
           learnerId: getLearnerId(ctx),
           labId: lab.id,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.diResult = Object.assign({ labId: lab.id }, res);
         markSessionStepDone(ui, "describe-image", idx, res.xpAwarded || 40);
         emitPracticeScored(ctx, res, "describe-image", "describe_image", 40);
+        resetItemTracking(ui, "describe-image", lab.id);
         renderDescribeImageWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not evaluate Describe Image response.", "error");
@@ -2900,6 +4028,7 @@
       ui.diTyped = "";
       ui.diResult = null;
       ui.diRec = null;
+      resetItemTracking(ui, "describe-image", labs[ui.diIndex].id);
       renderDescribeImageWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-di-next");
@@ -2920,6 +4049,7 @@
     var idx = ((ui.rlIndex % labs.length) + labs.length) % labs.length;
     var lab = labs[idx];
     var nextLab = labs[(idx + 1) % labs.length];
+    ensureItemTracking(ui, "retell-lecture", lab.id);
     preloadAndPrefetch(lab.id, nextLab && nextLab.id, ui.accent);
 
     if (!ui.rlNotes[lab.id]) ui.rlNotes[lab.id] = { topic: "", findings: "", implication: "" };
@@ -2983,6 +4113,7 @@
               '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-rl-submit-typed">Check retell</button></div>' +
             '</div>' +
           '</details>' +
+          renderConfidenceBarHtml(ui, "retell-lecture", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "retell-lecture", 40, "Next lecture") : "") +
@@ -2993,6 +4124,7 @@
       itemData: lab,
       onAccentChange: function () { renderRetellLectureWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "retell-lecture");
 
     mountAudioPlayer(container.querySelector("#rlAudioHost"), {
       clipId: lab.id,
@@ -3014,13 +4146,19 @@
 
     async function submitRl(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "retell-lecture");
         var res = await apiCall(ctx, "/api/learn/retell-check", Object.assign({
           learnerId: getLearnerId(ctx),
           labId: lab.id,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.rlResult = Object.assign({ labId: lab.id }, res);
         markSessionStepDone(ui, "retell-lecture", idx, res.xpAwarded || 40);
         emitPracticeScored(ctx, res, "retell-lecture", "retell_lecture", 40);
+        resetItemTracking(ui, "retell-lecture", lab.id);
         renderRetellLectureWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not evaluate lecture retell.", "error");
@@ -3059,6 +4197,7 @@
         ui.rlTyped = "";
         ui.rlResult = null;
         ui.rlRec = null;
+        resetItemTracking(ui, "retell-lecture", labs[ui.rlIndex] && labs[ui.rlIndex].id);
         renderRetellLectureWorkspace(container, ctx, catalog);
       });
     });
@@ -3073,6 +4212,7 @@
       ui.rlTyped = "";
       ui.rlResult = null;
       ui.rlRec = null;
+      resetItemTracking(ui, "retell-lecture", labs[ui.rlIndex].id);
       renderRetellLectureWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-rl-next");
@@ -3093,6 +4233,7 @@
     var idx = ((ui.sgdIndex % grids.length) + grids.length) % grids.length;
     var ex = grids[idx];
     var nextEx = grids[(idx + 1) % grids.length];
+    ensureItemTracking(ui, "summarize-group-discussion", ex.id);
     preloadAndPrefetch(ex.id, nextEx && nextEx.id, ui.accent);
 
     var speakers = Array.isArray(ex.speakers) ? ex.speakers : [];
@@ -3162,6 +4303,7 @@
               '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-sgd-submit-typed">Check summary</button></div>' +
             '</div>' +
           '</details>' +
+          renderConfidenceBarHtml(ui, "summarize-group-discussion", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "summarize-group-discussion", 45, "Next discussion") : "") +
@@ -3172,6 +4314,7 @@
       itemData: { audioScript: speakers.map(function (sp) { return sp.name + " (" + sp.role + "): " + sp.line; }).join("\n") },
       onAccentChange: function () { renderSgdWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "summarize-group-discussion");
 
     var pillNodes = Array.prototype.slice.call(container.querySelectorAll(".speaker-pill"));
     function setActiveSpeaker(spIdx) {
@@ -3207,14 +4350,20 @@
 
     async function submitSgd(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "summarize-group-discussion");
         var res = await apiCall(ctx, "/api/learn/framework-check", Object.assign({
           learnerId: getLearnerId(ctx),
           kind: "sgd",
           sgdLessonId: ex.id,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.sgdResult = Object.assign({ sgdLessonId: ex.id }, res);
         markSessionStepDone(ui, "summarize-group-discussion", idx, res.xpAwarded || 45);
         emitPracticeScored(ctx, res, "summarize-group-discussion", "summarize_group_discussion", 45);
+        resetItemTracking(ui, "summarize-group-discussion", ex.id);
         renderSgdWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not evaluate discussion summary.", "error");
@@ -3253,6 +4402,7 @@
         ui.sgdTyped = "";
         ui.sgdResult = null;
         ui.sgdRec = null;
+        resetItemTracking(ui, "summarize-group-discussion", grids[ui.sgdIndex] && grids[ui.sgdIndex].id);
         renderSgdWorkspace(container, ctx, catalog);
       });
     });
@@ -3267,6 +4417,7 @@
       ui.sgdTyped = "";
       ui.sgdResult = null;
       ui.sgdRec = null;
+      resetItemTracking(ui, "summarize-group-discussion", grids[ui.sgdIndex].id);
       renderSgdWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-sgd-next");
@@ -3286,6 +4437,8 @@
     }
     var idx = ((ui.rtsIndex % scenarios.length) + scenarios.length) % scenarios.length;
     var sc = scenarios[idx];
+    var rtsItemKey = sc.id || ("rts-" + idx);
+    ensureItemTracking(ui, "respond-to-situation", rtsItemKey);
     var result = ui.rtsResult && ui.rtsResult.idx === idx ? ui.rtsResult : null;
 
     var tabsHtml = scenarios.map(function (s, i) {
@@ -3336,6 +4489,7 @@
               '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-rts-submit-typed">Check response</button></div>' +
             '</div>' +
           '</details>' +
+          renderConfidenceBarHtml(ui, "respond-to-situation", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "respond-to-situation", 35, "Next situation") : "") +
@@ -3343,6 +4497,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "respond-to-situation", { itemData: sc });
+    wireConfidenceBar(ws, ui, "respond-to-situation");
 
     Array.prototype.forEach.call(container.querySelectorAll(".js-rts-tab"), function (b) {
       b.addEventListener("click", function () {
@@ -3350,20 +4505,28 @@
         ui.rtsTyped = "";
         ui.rtsResult = null;
         ui.rtsRec = null;
+        var nextSc = scenarios[ui.rtsIndex];
+        resetItemTracking(ui, "respond-to-situation", (nextSc && nextSc.id) || ("rts-" + ui.rtsIndex));
         renderRtsWorkspace(container, ctx, catalog);
       });
     });
 
     async function submitRts(payload) {
       try {
+        var meta = getItemSubmissionMeta(ui, "respond-to-situation");
         var res = await apiCall(ctx, "/api/learn/framework-check", Object.assign({
           learnerId: getLearnerId(ctx),
           kind: "rts",
           rtsRegIdx: idx,
-        }, payload));
+        }, payload, {
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
+        }));
         ui.rtsResult = Object.assign({ idx: idx }, res);
         markSessionStepDone(ui, "respond-to-situation", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "respond-to-situation", "respond_to_situation", 35);
+        resetItemTracking(ui, "respond-to-situation", rtsItemKey);
         renderRtsWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check response.", "error");
@@ -3408,6 +4571,8 @@
       ui.rtsTyped = "";
       ui.rtsResult = null;
       ui.rtsRec = null;
+      var nextSc = scenarios[ui.rtsIndex];
+      resetItemTracking(ui, "respond-to-situation", (nextSc && nextSc.id) || ("rts-" + ui.rtsIndex));
       renderRtsWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-rts-next");
@@ -3428,6 +4593,7 @@
     var idx = ((ui.wfdIndex % drills.length) + drills.length) % drills.length;
     var drill = drills[idx];
     var nextDrill = drills[(idx + 1) % drills.length];
+    ensureItemTracking(ui, "write-from-dictation", drill.id);
     preloadAndPrefetch(drill.id, nextDrill && nextDrill.id, ui.accent);
 
     var result = ui.wfdResult && ui.wfdResult.drillId === drill.id ? ui.wfdResult : null;
@@ -3473,6 +4639,7 @@
           '<div id="wfdAudioHost" style="margin-bottom:14px"></div>' +
           '<label for="wfdInputBox" style="display:block;font-family:var(--font-display);font-weight:800;font-size:14px;margin-bottom:6px">Type the exact sentence you hear</label>' +
           '<textarea id="wfdInputBox" class="input-area js-wfd-input" rows="3" placeholder="Check plural -s, -ed endings, and exact spelling before checking...">' + esc(ui.wfdTyped) + '</textarea>' +
+          renderConfidenceBarHtml(ui, "write-from-dictation") +
           '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">' +
             '<span class="muted" style="font-size:13px">Word count: <strong>' + countWords(ui.wfdTyped) + '</strong></span>' +
             '<button type="button" class="btn btn-primary js-wfd-check">Check sentence</button>' +
@@ -3486,6 +4653,7 @@
     wireSessionTopbar(ws, container, ctx, "write-from-dictation", {
       onAccentChange: function () { renderWfdWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "write-from-dictation");
 
     mountAudioPlayer(container.querySelector("#wfdAudioHost"), {
       clipId: drill.id,
@@ -3510,14 +4678,19 @@
       var val = (ui.wfdTyped || "").trim();
       if (!val) return callToast(ctx, "Type the sentence you heard first.", "info");
       try {
+        var meta = getItemSubmissionMeta(ui, "write-from-dictation");
         var res = await apiCall(ctx, "/api/learn/wfd-check", {
           learnerId: getLearnerId(ctx),
           drillId: drill.id,
           responseText: val,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.wfdResult = Object.assign({ drillId: drill.id }, res);
         markSessionStepDone(ui, "write-from-dictation", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "write-from-dictation", "write_from_dictation", 35);
+        resetItemTracking(ui, "write-from-dictation", drill.id);
         renderWfdWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check dictation.", "error");
@@ -3528,6 +4701,7 @@
       ui.wfdIndex = (idx + 1) % drills.length;
       ui.wfdTyped = "";
       ui.wfdResult = null;
+      resetItemTracking(ui, "write-from-dictation", drills[ui.wfdIndex].id);
       renderWfdWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-wfd-next");
@@ -3609,6 +4783,7 @@
     var idx = ((ui.sstIndex % lessons.length) + lessons.length) % lessons.length;
     var lesson = lessons[idx];
     var nextLesson = lessons[(idx + 1) % lessons.length];
+    ensureItemTracking(ui, "summarize-spoken-text", lesson.id);
     preloadAndPrefetch(lesson.id, nextLesson && nextLesson.id, ui.accent);
 
     var result = ui.sstResult && ui.sstResult.lessonId === lesson.id ? ui.sstResult : null;
@@ -3677,6 +4852,7 @@
             '<span class="wc-zone-pill ' + mInfo.cls + '" id="sstMeterPill">' + esc(mInfo.text) + '</span>' +
             '<button type="button" class="btn btn-primary js-sst-check">Check summary</button>' +
           '</div>' +
+          renderConfidenceBarHtml(ui, "summarize-spoken-text", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "summarize-spoken-text", 40, "Next lecture") : "") +
@@ -3687,6 +4863,7 @@
       itemData: lesson,
       onAccentChange: function () { renderSstWorkspace(container, ctx, catalog); },
     });
+    wireConfidenceBar(ws, ui, "summarize-spoken-text");
 
     mountAudioPlayer(container.querySelector("#sstAudioHost"), {
       clipId: lesson.id,
@@ -3721,14 +4898,19 @@
       var val = (ui.sstText || "").trim();
       if (!val) return callToast(ctx, "Write your summary first.", "info");
       try {
+        var meta = getItemSubmissionMeta(ui, "summarize-spoken-text");
         var res = await apiCall(ctx, "/api/learn/sst-check", {
           learnerId: getLearnerId(ctx),
           lessonId: lesson.id,
           text: val,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.sstResult = Object.assign({ lessonId: lesson.id }, res);
         markSessionStepDone(ui, "summarize-spoken-text", idx, res.xpAwarded || 40);
         emitPracticeScored(ctx, res, "summarize-spoken-text", "summarize_spoken_text", 40);
+        resetItemTracking(ui, "summarize-spoken-text", lesson.id);
         renderSstWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check spoken summary.", "error");
@@ -3740,6 +4922,7 @@
         ui.sstIndex = Number(b.getAttribute("data-idx")) || 0;
         ui.sstText = "";
         ui.sstResult = null;
+        resetItemTracking(ui, "summarize-spoken-text", lessons[ui.sstIndex] && lessons[ui.sstIndex].id);
         renderSstWorkspace(container, ctx, catalog);
       });
     });
@@ -3748,6 +4931,7 @@
       ui.sstIndex = (idx + 1) % lessons.length;
       ui.sstText = "";
       ui.sstResult = null;
+      resetItemTracking(ui, "summarize-spoken-text", lessons[ui.sstIndex].id);
       renderSstWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-sst-next");
@@ -3767,6 +4951,7 @@
     }
     var idx = ((ui.fibIndex % lessons.length) + lessons.length) % lessons.length;
     var lesson = lessons[idx];
+    ensureItemTracking(ui, "fill-in-blanks", lesson.id);
     var blanks = Array.isArray(lesson.blanks) ? lesson.blanks : [];
 
     if (!ui.fibAnswers[lesson.id]) ui.fibAnswers[lesson.id] = {};
@@ -3865,6 +5050,7 @@
             '<span class="chip ' + (allSolved ? "chip-ok" : "chip-blue") + '">' + solvedCount + ' / ' + blanks.length + ' solved</span>' +
           '</div>' +
           '<div style="font-family:var(--font-serif);font-size:19px;line-height:2.05;color:var(--ink)">' + passageHtml + '</div>' +
+          renderConfidenceBarHtml(ui, "fill-in-blanks") +
           '<div style="display:flex;justify-content:flex-end;margin-top:16px">' +
             (allSolved ? '<button type="button" class="btn btn-primary js-fib-next">Next passage ' + svgIcon("arrowRight") + '</button>' : '<span class="muted" style="font-size:13px">Click any gap above to choose the best academic collocation.</span>') +
           '</div>' +
@@ -3875,11 +5061,13 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "fill-in-blanks");
+    wireConfidenceBar(ws, ui, "fill-in-blanks");
 
     Array.prototype.forEach.call(container.querySelectorAll(".js-fib-tab"), function (b) {
       b.addEventListener("click", function () {
         ui.fibIndex = Number(b.getAttribute("data-idx")) || 0;
         ui.fibOpenBlank = null;
+        resetItemTracking(ui, "fill-in-blanks", lessons[ui.fibIndex] && lessons[ui.fibIndex].id);
         renderReadingFibWorkspace(container, ctx, catalog);
       });
     });
@@ -3907,6 +5095,7 @@
       if (!b) return;
       ansMap[bIdx] = opt;
       ui.fibOpenBlank = null;
+      var meta = getItemSubmissionMeta(ui, "fill-in-blanks");
 
       var serverRes = null;
       try {
@@ -3916,11 +5105,15 @@
           blankIndex: bIdx,
           selected: opt,
           answers: ansMap,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
       } catch (_) {
         // Fallback deterministic evaluation when fib-check endpoint is unavailable
         serverRes = null;
       }
+      resetItemTracking(ui, "fill-in-blanks", lesson.id);
 
       var isCorrect = serverRes && typeof serverRes.correct === "boolean"
         ? serverRes.correct
@@ -3979,6 +5172,7 @@
     function goNextFib() {
       ui.fibIndex = (idx + 1) % lessons.length;
       ui.fibOpenBlank = null;
+      resetItemTracking(ui, "fill-in-blanks", lessons[ui.fibIndex].id);
       renderReadingFibWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-fib-next");
@@ -4016,6 +5210,7 @@
     }
     var idx = ((ui.ropIndex % lessons.length) + lessons.length) % lessons.length;
     var lesson = lessons[idx];
+    ensureItemTracking(ui, "reorder-paragraphs", lesson.id);
     var boxes = Array.isArray(lesson.orderedBoxes) ? lesson.orderedBoxes : [];
     var boxById = {};
     boxes.forEach(function (b) { boxById[b.id] = b; });
@@ -4083,6 +5278,7 @@
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
           '<h2 style="margin:0 0 12px;font-family:var(--font-display);font-size:19px">' + esc(lesson.title) + '</h2>' +
           '<ol class="reorder-list" id="ropList">' + cardsHtml + '</ol>' +
+          renderConfidenceBarHtml(ui, "reorder-paragraphs") +
           '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px">' +
             '<button type="button" class="btn btn-secondary btn-sm js-rop-reset">Shuffle again</button>' +
             '<button type="button" class="btn btn-primary js-rop-check">Check order</button>' +
@@ -4094,6 +5290,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "reorder-paragraphs", { itemData: lesson });
+    wireConfidenceBar(ws, ui, "reorder-paragraphs");
 
     function movePos(fromIdx, toIdx) {
       if (toIdx < 0 || toIdx >= order.length || fromIdx === toIdx) return;
@@ -4152,19 +5349,25 @@
     container.querySelector(".js-rop-reset").addEventListener("click", function () {
       ui.ropOrders[lesson.id] = shuffleBoxesDeterministic(boxes, idx + 1);
       ui.ropResult = null;
+      resetItemTracking(ui, "reorder-paragraphs", lesson.id);
       renderReorderWorkspace(container, ctx, catalog);
     });
 
     container.querySelector(".js-rop-check").addEventListener("click", async function () {
       try {
+        var meta = getItemSubmissionMeta(ui, "reorder-paragraphs");
         var res = await apiCall(ctx, "/api/learn/reorder-check", {
           learnerId: getLearnerId(ctx),
           lessonId: lesson.id,
           order: order.slice(),
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.ropResult = Object.assign({ lessonId: lesson.id }, res);
         markSessionStepDone(ui, "reorder-paragraphs", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "reorder-paragraphs", "reorder_paragraphs", 35);
+        resetItemTracking(ui, "reorder-paragraphs", lesson.id);
         renderReorderWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check paragraph order.", "error");
@@ -4175,6 +5378,7 @@
       b.addEventListener("click", function () {
         ui.ropIndex = Number(b.getAttribute("data-idx")) || 0;
         ui.ropResult = null;
+        resetItemTracking(ui, "reorder-paragraphs", lessons[ui.ropIndex] && lessons[ui.ropIndex].id);
         renderReorderWorkspace(container, ctx, catalog);
       });
     });
@@ -4182,6 +5386,7 @@
     function goNextRop() {
       ui.ropIndex = (idx + 1) % lessons.length;
       ui.ropResult = null;
+      resetItemTracking(ui, "reorder-paragraphs", lessons[ui.ropIndex].id);
       renderReorderWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-rop-next");
@@ -4215,6 +5420,7 @@
     }
     var idx = ((ui.swtIndex % lessons.length) + lessons.length) % lessons.length;
     var lesson = lessons[idx];
+    ensureItemTracking(ui, "summarize-written-text", lesson.id);
     var result = ui.swtResult && ui.swtResult.lessonId === lesson.id ? ui.swtResult : null;
     var mInfo = swtMeterInfo(ui.swtText);
 
@@ -4263,6 +5469,7 @@
             '<span class="wc-zone-pill ' + mInfo.cls + '" id="swtMeterPill">' + esc(mInfo.text) + '</span>' +
             '<button type="button" class="btn btn-primary js-swt-check">Check sentence</button>' +
           '</div>' +
+          renderConfidenceBarHtml(ui, "summarize-written-text", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "summarize-written-text", 35, "Next passage") : "") +
@@ -4270,6 +5477,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "summarize-written-text");
+    wireConfidenceBar(ws, ui, "summarize-written-text");
 
     var ta = container.querySelector(".js-swt-input");
     var pill = container.querySelector("#swtMeterPill");
@@ -4288,14 +5496,19 @@
       var val = (ui.swtText || "").trim();
       if (!val) return callToast(ctx, "Write your one-sentence summary first.", "info");
       try {
+        var meta = getItemSubmissionMeta(ui, "summarize-written-text");
         var res = await apiCall(ctx, "/api/learn/swt-check", {
           learnerId: getLearnerId(ctx),
           lessonId: lesson.id,
           text: val,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.swtResult = Object.assign({ lessonId: lesson.id }, res);
         markSessionStepDone(ui, "summarize-written-text", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "summarize-written-text", "summarize_written_text", 35);
+        resetItemTracking(ui, "summarize-written-text", lesson.id);
         renderSwtWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not check written summary.", "error");
@@ -4307,6 +5520,7 @@
         ui.swtIndex = Number(b.getAttribute("data-idx")) || 0;
         ui.swtText = "";
         ui.swtResult = null;
+        resetItemTracking(ui, "summarize-written-text", lessons[ui.swtIndex] && lessons[ui.swtIndex].id);
         renderSwtWorkspace(container, ctx, catalog);
       });
     });
@@ -4315,6 +5529,7 @@
       ui.swtIndex = (idx + 1) % lessons.length;
       ui.swtText = "";
       ui.swtResult = null;
+      resetItemTracking(ui, "summarize-written-text", lessons[ui.swtIndex].id);
       renderSwtWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-swt-next");
@@ -4343,6 +5558,7 @@
     }
     var idx = ((ui.essayIndex % labs.length) + labs.length) % labs.length;
     var lab = labs[idx];
+    ensureItemTracking(ui, "write-essay", lab.id);
     var result = ui.essayResult && ui.essayResult.labId === lab.id ? ui.essayResult : null;
 
     var wc = countWords(ui.essayText);
@@ -4423,6 +5639,7 @@
             '<span class="wc-zone-pill ' + mInfo.cls + '" id="essayMeterPill">' + esc(mInfo.text) + '</span>' +
             '<button type="button" class="btn btn-primary js-essay-check">Check essay</button>' +
           '</div>' +
+          renderConfidenceBarHtml(ui, "write-essay", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "write-essay", 50, "Next prompt") : "") +
@@ -4430,6 +5647,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "write-essay");
+    wireConfidenceBar(ws, ui, "write-essay");
 
     var ta = container.querySelector(".js-essay-input");
     var marker = container.querySelector("#essayMeterMarker");
@@ -4451,14 +5669,19 @@
       var val = (ui.essayText || "").trim();
       if (!val) return callToast(ctx, "Write your essay draft first.", "info");
       try {
+        var meta = getItemSubmissionMeta(ui, "write-essay");
         var res = await apiCall(ctx, "/api/learn/essay-check", {
           learnerId: getLearnerId(ctx),
           labId: lab.id,
           text: val,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.essayResult = Object.assign({ labId: lab.id }, res);
         markSessionStepDone(ui, "write-essay", idx, res.xpAwarded || 50);
         emitPracticeScored(ctx, res, "write-essay", "write_essay", 50);
+        resetItemTracking(ui, "write-essay", lab.id);
         renderEssayWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not evaluate essay.", "error");
@@ -4470,6 +5693,7 @@
         ui.essayIndex = Number(b.getAttribute("data-idx")) || 0;
         ui.essayText = "";
         ui.essayResult = null;
+        resetItemTracking(ui, "write-essay", labs[ui.essayIndex] && labs[ui.essayIndex].id);
         renderEssayWorkspace(container, ctx, catalog);
       });
     });
@@ -4478,6 +5702,7 @@
       ui.essayIndex = (idx + 1) % labs.length;
       ui.essayText = "";
       ui.essayResult = null;
+      resetItemTracking(ui, "write-essay", labs[ui.essayIndex].id);
       renderEssayWorkspace(container, ctx, catalog);
     }
     var nextBtn = container.querySelector(".js-essay-next");
@@ -4539,6 +5764,7 @@
 
     var currentMeta = tasks.filter(function (t) { return t.id === ui.origTaskType; })[0] || tasks[0];
     ui.origTaskType = currentMeta.id;
+    ensureItemTracking(ui, "originality-check", currentMeta.id);
     var result = ui.origResult;
 
     var taskPills = tasks.map(function (t) {
@@ -4610,6 +5836,7 @@
             '<span class="muted" style="font-size:13px">Word count: <strong>' + countWords(ui.origText) + '</strong></span>' +
             '<button type="button" class="btn btn-primary js-orig-check">Check phrasing &amp; originality</button>' +
           '</div>' +
+          renderConfidenceBarHtml(ui, "originality-check", { compactToggle: true }) +
         '</div>' +
         resHtml +
         (result ? buildGuestDivergenceHtml(ctx, "originality-check", 25, "Try Write Essay") : "") +
@@ -4617,6 +5844,7 @@
 
     var ws = container.querySelector(".session-workspace");
     wireSessionTopbar(ws, container, ctx, "originality-check");
+    wireConfidenceBar(ws, ui, "originality-check");
 
     Array.prototype.forEach.call(container.querySelectorAll(".js-orig-task"), function (b) {
       b.addEventListener("click", function () {
@@ -4624,6 +5852,7 @@
         ui.origResult = null;
         ui.origSelectedSpanIdx = 0;
         ui.origAppliedSpans = {};
+        resetItemTracking(ui, "originality-check", ui.origTaskType);
         renderOriginalityCheckWorkspace(container, ctx, catalog);
       });
     });
@@ -4637,18 +5866,23 @@
       var val = (ui.origText || "").trim();
       if (!val) return callToast(ctx, "Paste a transcript or written response first.", "info");
       try {
+        var meta = getItemSubmissionMeta(ui, "originality-check");
         var res = await apiCall(ctx, "/api/learn/template-audit", {
           learnerId: getLearnerId(ctx),
           taskType: ui.origTaskType,
           text: val,
           topicHint: (ui.origTopic || "").trim(),
           rewrite: true,
+          attemptId: meta.attemptId,
+          latencyMs: meta.latencyMs,
+          confidence: meta.confidence,
         });
         ui.origResult = res;
         ui.origSelectedSpanIdx = 0;
         ui.origAppliedSpans = {};
         markSessionStepDone(ui, "originality-check", 0, 25);
         emitPracticeScored(ctx, res, "originality-check", ui.origTaskType, 25);
+        resetItemTracking(ui, "originality-check", ui.origTaskType);
         renderOriginalityCheckWorkspace(container, ctx, catalog);
       } catch (err) {
         callToast(ctx, (err && err.message) || "Could not run phrasing check.", "error");
@@ -4802,6 +6036,7 @@
     renderLearnHub: renderLearnHub,
     renderSession: renderSession,
     normalizeSessionId: normalizeSessionId,
+    nodeForLearnSession: nodeForLearnSession,
     stopActiveAudioAndRecording: stopActiveAudioAndRecording,
     SESSION_META: SESSION_META,
     SUPPORTED_SESSION_IDS: ALL_SESSION_ORDER.slice(),

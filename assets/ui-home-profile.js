@@ -47,6 +47,69 @@
   var _profileDraftLearner = null;
   var _onboardingStep = 1;
   var _onboardingDraft = null;
+  var _lockInReturnFocus = null;
+  var _lockInModalBound = false;
+  var _lockInState = {
+    queue: [],
+    activeCheck: null,
+    shownAtMs: 0,
+    attemptId: "",
+    selectedChoiceId: null,
+    selectedConfidence: null,
+    submitting: false,
+    result: null,
+    submittedAny: false,
+    completedCount: 0,
+    xpEarnedSession: 0
+  };
+
+  function ensureRootUiStyles() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("syfourPteRootHomeStyles")) return;
+    var style = document.createElement("style");
+    style.id = "syfourPteRootHomeStyles";
+    style.textContent =
+      ".pte-lockin-card{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;margin-bottom:20px;border-radius:var(--radius-xl,24px);border:2px solid #fcd34d;background:linear-gradient(135deg,#fffbeb 0%,#f0f9ff 56%,#ecfdf5 100%);box-shadow:0 5px 0 #fde68a,0 14px 30px rgba(245,158,11,0.13);}" +
+      ".pte-lockin-copy{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:6px;}" +
+      ".pte-lockin-badges{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:2px;}" +
+      ".pte-lockin-title{margin:0;font-family:var(--font-display);font-size:19px;font-weight:800;color:var(--ink,#142038);line-height:1.25;}" +
+      ".pte-lockin-sub{margin:0;font-size:13.5px;color:var(--ink-soft,#2b3b58);line-height:1.5;max-width:62ch;}" +
+      ".pte-lockin-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0;}" +
+      ".pte-lockin-backdrop{z-index:92;}" +
+      ".pte-lockin-modal{max-width:580px;max-height:92vh;overflow-y:auto;}" +
+      ".pte-lockin-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:8px;}" +
+      ".pte-lockin-prompt{padding:15px 17px;border-radius:16px;background:var(--surface-tint,#f8fbff);border:2px solid var(--line,#e2ebfa);font-size:15.5px;line-height:1.6;color:var(--ink,#142038);font-weight:500;margin-bottom:14px;}" +
+      ".pte-lockin-options{display:flex;flex-direction:column;gap:9px;margin-bottom:14px;}" +
+      ".pte-lockin-option{width:100%;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:14px;border:2px solid var(--line,#e2ebfa);background:var(--surface,#ffffff);text-align:left;transition:border-color 130ms ease,background 130ms ease,transform 110ms ease,box-shadow 130ms ease;}" +
+      ".pte-lockin-option:hover:not(:disabled){border-color:#93c5fd;background:var(--surface-tint,#f8fbff);transform:translateY(-1px);}" +
+      ".pte-lockin-option.selected{border-color:var(--blue,#2563eb);background:var(--blue-soft,#e0eeff);box-shadow:0 3px 0 #93c5fd;}" +
+      ".pte-lockin-option.is-correct{border-color:var(--emerald,#10b981);background:var(--emerald-soft,#d1fae5);box-shadow:0 3px 0 #6ee7b7;}" +
+      ".pte-lockin-option.is-wrong{border-color:var(--coral,#f43f5e);background:var(--coral-soft,#fff1f5);box-shadow:0 3px 0 #fecdd3;}" +
+      ".pte-lockin-opt-key{width:28px;height:28px;border-radius:9px;background:var(--fill,#eef4ff);border:1.5px solid var(--border,#cbd8f0);display:grid;place-items:center;font-family:var(--font-display);font-size:12.5px;font-weight:800;color:var(--ink,#142038);flex-shrink:0;}" +
+      ".pte-lockin-option.selected .pte-lockin-opt-key{background:var(--blue,#2563eb);border-color:var(--blue-hover,#1d4ed8);color:#ffffff;}" +
+      ".pte-lockin-option.is-correct .pte-lockin-opt-key{background:var(--emerald,#10b981);border-color:var(--emerald-dark,#059669);color:#ffffff;}" +
+      ".pte-lockin-option.is-wrong .pte-lockin-opt-key{background:var(--coral,#f43f5e);border-color:var(--coral-dark,#e11d48);color:#ffffff;}" +
+      ".pte-lockin-opt-text{font-size:14px;line-height:1.48;color:var(--ink,#142038);font-weight:500;}" +
+      ".pte-certainty-box{padding:11px 13px;border-radius:14px;background:var(--fill,#eef4ff);border:1.5px solid var(--line,#e2ebfa);margin-bottom:14px;}" +
+      ".pte-certainty-label{font-family:var(--font-display);font-size:12px;font-weight:800;color:var(--ink-soft,#2b3b58);margin-bottom:8px;}" +
+      ".pte-certainty-row{display:flex;flex-wrap:wrap;gap:8px;}" +
+      ".pte-certainty-chip{min-height:34px;padding:6px 13px;border-radius:999px;border:1.5px solid var(--border,#cbd8f0);background:#ffffff;font-family:var(--font-display);font-size:12.5px;font-weight:700;color:var(--ink-soft,#2b3b58);transition:all 120ms ease;}" +
+      ".pte-certainty-chip:hover:not(:disabled){border-color:#93c5fd;color:var(--blue-hover,#1d4ed8);}" +
+      ".pte-certainty-chip.selected{border-color:var(--violet,#7c3aed);background:var(--violet-soft,#f3eeff);color:var(--violet-ink,#6d28d9);box-shadow:0 2px 0 #ddd6fe;}" +
+      ".pte-lockin-feedback{padding:14px 16px;border-radius:16px;border:2px solid var(--emerald-line,#6ee7b7);background:var(--emerald-soft,#d1fae5);margin-bottom:14px;}" +
+      ".pte-lockin-feedback.is-trap{border-color:var(--coral-line,#fecdd3);background:var(--coral-soft,#fff1f5);}" +
+      ".pte-lockin-fb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}" +
+      ".pte-lockin-fb-title{font-family:var(--font-display);font-size:15.5px;font-weight:800;color:var(--ink,#142038);}" +
+      ".pte-lockin-fb-body{font-size:13.5px;line-height:1.52;color:var(--ink-soft,#2b3b58);margin:0;}" +
+      ".pte-lockin-trap-note{margin-top:8px;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,0.78);border:1px solid rgba(190,18,60,0.22);font-size:12.5px;font-weight:700;color:var(--coral-ink,#be123c);}" +
+      ".pte-why-next{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--violet-soft,#f3eeff);border:1px solid var(--violet-line,#ddd6fe);color:var(--violet-ink,#6d28d9);font-family:var(--font-display);font-size:11.5px;font-weight:700;line-height:1.35;max-width:100%;}" +
+      ".pte-solid-pill{background:var(--emerald-soft,#d1fae5);color:var(--emerald-ink,#047857);border:1.5px solid var(--emerald-line,#6ee7b7);}" +
+      ".pte-next-moves-sub{margin-top:14px;padding-top:14px;border-top:1.5px dashed var(--line,#e2ebfa);}" +
+      ".pte-next-moves-heading{font-family:var(--font-display);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted,#52627d);margin-bottom:8px;}" +
+      ".pte-consent-card{background:linear-gradient(135deg,#f0fdfa 0%,#eff6ff 100%) !important;border-color:#99f6e4 !important;}" +
+      "@media (max-width:720px){.pte-lockin-card{padding:17px 16px;}.pte-lockin-actions{width:100%;align-items:stretch;}.pte-lockin-actions .btn{width:100%;}}";
+    document.head.appendChild(style);
+  }
 
   // -------------------------------------------------------------------------
   // 0. Host Context & Audio Engine Configuration Helpers
@@ -1455,6 +1518,8 @@
       if (authOv && !authOv.classList.contains("hidden")) return false;
       var guideOv = document.getElementById("guideDrawer");
       if (guideOv && !guideOv.classList.contains("hidden")) return false;
+      var lockInOv = document.getElementById("lockInModal");
+      if (lockInOv && !lockInOv.classList.contains("hidden")) return false;
       if (document.querySelector('.recorder[data-state="recording"]')) return false;
     }
 
@@ -1901,6 +1966,23 @@
           '<div class="coach-callout callout-ok"><strong>Natural Response (High Score):</strong><br><em>“Expanding remote work lowers daily commute emissions, yet city centers must adjust commercial zoning into affordable apartments to remain vibrant.”</em></div>'
         );
       }
+    },
+    "solid-skills": {
+      tabLabel: "How Skills Become 'Solid'",
+      kicker: "Mastery Science",
+      title: "How Skills Become 'Solid'",
+      render: function () {
+        return (
+          '<p style="margin:0;">Doing well once right after seeing a tip is short-term performance — exam day tests what still holds up days later. Syfour guides every skill through four honest stages:</p>' +
+          '<div class="stack-sm">' +
+            '<div class="coach-callout"><strong>1. Practised</strong><br>You tried an exercise or Core Trick and built your first hands-on rep with the skill.</div>' +
+            '<div class="coach-callout"><strong>2. Learned</strong><br>You are consistently accurate across recent reps, clearing the <strong>95%+ mastery threshold</strong>.</div>' +
+            '<div class="coach-callout"><strong>3. On Track</strong><br>You re-verified the rule on a delayed follow-up check after time passed — proving it wasn\'t just short-term cramming.</div>' +
+            '<div class="coach-callout callout-ok"><strong>4. Solid (7-Day Held)</strong><br>Proven unaided on fresh <em>apply</em> and <em>trap-resist</em> checks at least <strong>7 days after first learning</strong> — ensuring exam-day stability under stress.</div>' +
+          "</div>" +
+          '<div class="coach-callout callout-neutral"><strong>Why Lock It In checks appear on Home:</strong> When a 24h or 7-day check opens, one 45-second unaided check verifies real retention and moves that skill toward <strong>Solid (7-Day Held)</strong>.</div>'
+        );
+      }
     }
   };
 
@@ -1918,7 +2000,8 @@
   function renderGuideTopic(topic, opts) {
     var o = opts && typeof opts === "object" ? opts : {};
     var c = rememberCtx(o.ctx);
-    var key = GUIDE_TOPICS[topic] ? topic : "visa-tiers";
+    var normTopic = (topic === "solid" || topic === "solid-mastery" || topic === "how-skills-become-solid") ? "solid-skills" : topic;
+    var key = GUIDE_TOPICS[normTopic] ? normTopic : "visa-tiers";
     var def = GUIDE_TOPICS[key];
 
     stopGuideDemoAudio();
@@ -1931,7 +2014,7 @@
     if (kickerEl) kickerEl.textContent = def.kicker;
     if (titleEl) titleEl.textContent = def.title;
 
-    var coreTabs = ["visa-tiers", "scoring", "reading-guides", "smart-review", "pte-vs-ielts"];
+    var coreTabs = ["visa-tiers", "scoring", "solid-skills", "reading-guides", "smart-review", "pte-vs-ielts"];
     if (coreTabs.indexOf(key) < 0) coreTabs.push(key);
 
     if (tabsEl) {
@@ -2158,6 +2241,8 @@
 
   async function persistProfilePrefs(ctx, payload) {
     var c = rememberCtx(ctx);
+    var hasConsentField = Boolean(payload && typeof payload.researchConsent === "boolean");
+    var nextConsent = hasConsentField ? Boolean(payload.researchConsent) : undefined;
     if (payload.nepaliCoach !== undefined && c.state) {
       c.state.nepaliCoach = Boolean(payload.nepaliCoach);
       try { global.localStorage.setItem(NEPALI_STORAGE_KEY, c.state.nepaliCoach ? "1" : "0"); } catch (_e) {}
@@ -2170,13 +2255,29 @@
     if (payload.smartReminders !== undefined) {
       try { global.localStorage.setItem(REMINDERS_STORAGE_KEY, payload.smartReminders ? "1" : "0"); } catch (_e) {}
     }
-    if (typeof c.saveProfilePrefs === "function") {
-      return c.saveProfilePrefs(payload);
+    if (hasConsentField && c.state && c.state.dashboard) {
+      c.state.dashboard.researchConsent = nextConsent;
     }
-    var body = Object.assign({ learnerId: getLearnerId(c) }, payload);
-    var res = await callApi(c, "/api/student/profile", body);
-    await refreshDash(c).catch(function () {});
-    syncShellChrome(c);
+    var res;
+    if (typeof c.saveProfilePrefs === "function") {
+      res = await c.saveProfilePrefs(payload);
+    } else {
+      var body = Object.assign({ learnerId: getLearnerId(c) }, payload);
+      res = await callApi(c, "/api/student/profile", body);
+      await refreshDash(c).catch(function () {});
+      syncShellChrome(c);
+    }
+    if (hasConsentField && c.state && c.state.dashboard) {
+      var resolvedConsent = res && typeof res.researchConsent === "boolean"
+        ? res.researchConsent
+        : (res && res.profilePrefs && typeof res.profilePrefs.researchConsent === "boolean"
+          ? res.profilePrefs.researchConsent
+          : nextConsent);
+      c.state.dashboard.researchConsent = Boolean(resolvedConsent);
+      if (c.state.dashboard.profilePrefs && typeof c.state.dashboard.profilePrefs === "object") {
+        c.state.dashboard.profilePrefs.researchConsent = Boolean(resolvedConsent);
+      }
+    }
     return res;
   }
 
@@ -2193,6 +2294,9 @@
       var saved = global.sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
       if (saved) {
         _onboardingDraft = JSON.parse(saved);
+        if (_onboardingDraft && typeof _onboardingDraft.researchConsent !== "boolean") {
+          _onboardingDraft.researchConsent = Boolean(d.researchConsent);
+        }
         return _onboardingDraft;
       }
     } catch (_e) {}
@@ -2211,6 +2315,7 @@
       preferredAccent: d.preferredAccent || (c.state && c.state.raAccent) || "en-AU",
       accentTouched: false,
       nepaliCoach: typeof d.nepaliCoach === "boolean" ? d.nepaliCoach : Boolean(c.state && c.state.nepaliCoach),
+      researchConsent: Boolean(d.researchConsent),
       primaryWorry: d.primaryWorry || "speaking_fluency"
     };
     return _onboardingDraft;
@@ -2233,6 +2338,7 @@
     var c = rememberCtx(ctx);
     var host = container || (typeof document !== "undefined" ? document.getElementById("view-onboarding") : null);
     if (!host) return;
+    ensureRootUiStyles();
 
     var draft = initOnboardingDraft(c);
     var step = Math.max(1, Math.min(5, _onboardingStep || 1));
@@ -2429,6 +2535,10 @@
               }).join("") +
             "</div>" +
           "</div>" +
+          '<label class="nepali-opt-row pte-consent-card">' +
+            '<input type="checkbox" id="obResearchConsentToggle" ' + (draft.researchConsent ? "checked" : "") + " />" +
+            '<div><strong>Help Improve Syfour Learning Science (Optional Anonymous Study)</strong><small>Allow Syfour to include your anonymous study timing, spacing intervals, and teaching-format comparisons (attested learning-science research). Unchecked by default; toggle anytime.</small></div>' +
+          "</label>" +
         "</div>";
     }
 
@@ -2475,6 +2585,7 @@
         displayName: (draft.displayName || "").trim() || undefined,
         preferredAccent: draft.preferredAccent || "en-AU",
         nepaliCoach: Boolean(draft.nepaliCoach),
+        researchConsent: Boolean(draft.researchConsent),
         primaryWorry: draft.primaryWorry,
         onboardingCompletedAt: new Date().toISOString()
       };
@@ -2604,6 +2715,14 @@
       };
     }
 
+    var resChk = document.getElementById("obResearchConsentToggle");
+    if (resChk) {
+      resChk.onchange = function () {
+        draft.researchConsent = Boolean(resChk.checked);
+        saveOnboardingDraft();
+      };
+    }
+
     host.querySelectorAll("[data-ob-worry]").forEach(function (btn) {
       btn.onclick = function () {
         draft.primaryWorry = btn.dataset.obWorry;
@@ -2626,6 +2745,7 @@
       skipAllBtn.onclick = async function () {
         try { global.sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch (_e) {}
         _onboardingDraft = null;
+        _profileDraft = null;
         _onboardingStep = 1;
         await persistProfilePrefs(c, { onboardingCompletedAt: new Date().toISOString() }).catch(function () {});
         navigateTo(c, "home");
@@ -2640,6 +2760,7 @@
             await persistProfilePrefs(c, buildSavePayload());
             try { global.sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch (_e) {}
             _onboardingDraft = null;
+            _profileDraft = null;
             _onboardingStep = 1;
             showToast(c, "Your personalized PTE study plan is ready!", "ok");
             navigateTo(c, "home");
@@ -2654,6 +2775,7 @@
     if (createAcctBtn) {
       createAcctBtn.onclick = async function () {
         await persistProfilePrefs(c, buildSavePayload()).catch(function () {});
+        _profileDraft = null;
         openAuthModal(c, { reason: "targets", tab: "signup" });
       };
     }
@@ -2920,7 +3042,598 @@
     );
   }
 
-  function renderSkillCardsHtml(cr, target, c) {
+  var PTE_SKILL_NODE_SET = {
+    "read-aloud": true,
+    "repeat-sentence": true,
+    "describe-retell": true,
+    "summarize-group-discussion": true,
+    "respond-to-situation": true,
+    "summarize-written-text": true,
+    "write-essay": true,
+    "reading-collocation-fib": true,
+    "reading-discourse-reorder": true,
+    "listening-dictation-sst": true
+  };
+
+  var LEARN_SESSION_NODE_MAP = {
+    "read-aloud": "read-aloud",
+    "read_aloud": "read-aloud",
+    "pronunciation": "read-aloud",
+    "repeat-sentence": "repeat-sentence",
+    "repeat_sentence": "repeat-sentence",
+    "answer-short-question": "repeat-sentence",
+    "answer_short_question": "repeat-sentence",
+    "asq": "repeat-sentence",
+    "describe-image": "describe-retell",
+    "describe_image": "describe-retell",
+    "retell-lecture": "describe-retell",
+    "retell_lecture": "describe-retell",
+    "image-lecture": "describe-retell",
+    "summarize-group-discussion": "summarize-group-discussion",
+    "summarize_group_discussion": "summarize-group-discussion",
+    "sgd": "summarize-group-discussion",
+    "frameworks": "summarize-group-discussion",
+    "respond-to-situation": "respond-to-situation",
+    "respond_to_situation": "respond-to-situation",
+    "rts": "respond-to-situation",
+    "summarize-written-text": "summarize-written-text",
+    "summarize_written_text": "summarize-written-text",
+    "swt": "summarize-written-text",
+    "write-essay": "write-essay",
+    "write_essay": "write-essay",
+    "originality-check": "write-essay",
+    "writing-check": "write-essay",
+    "fill-in-blanks": "reading-collocation-fib",
+    "reading_writing_fib": "reading-collocation-fib",
+    "reading_fib_drag": "reading-collocation-fib",
+    "reading-writing": "reading-collocation-fib",
+    "reading": "reading-collocation-fib",
+    "reorder-paragraphs": "reading-discourse-reorder",
+    "reorder_paragraphs": "reading-discourse-reorder",
+    "reading_mcq_multiple": "reading-discourse-reorder",
+    "reading_mcq_single": "reading-discourse-reorder",
+    "write-from-dictation": "listening-dictation-sst",
+    "write_from_dictation": "listening-dictation-sst",
+    "wfd": "listening-dictation-sst",
+    "summarize-spoken-text": "listening-dictation-sst",
+    "summarize_spoken_text": "listening-dictation-sst",
+    "sst": "listening-dictation-sst",
+    "listening-writing": "listening-dictation-sst",
+    "listening_fib": "listening-dictation-sst",
+    "listening_mcq_multiple": "listening-dictation-sst",
+    "listening_mcq_single": "listening-dictation-sst",
+    "highlight_correct_summary": "listening-dictation-sst",
+    "select_missing_word": "listening-dictation-sst",
+    "highlight_incorrect_words": "listening-dictation-sst"
+  };
+
+  var NODE_TO_SESSION = {
+    "read-aloud": "read-aloud",
+    "repeat-sentence": "repeat-sentence",
+    "describe-retell": "describe-image",
+    "summarize-group-discussion": "summarize-group-discussion",
+    "respond-to-situation": "respond-to-situation",
+    "summarize-written-text": "summarize-written-text",
+    "write-essay": "write-essay",
+    "reading-collocation-fib": "fill-in-blanks",
+    "reading-discourse-reorder": "reorder-paragraphs",
+    "listening-dictation-sst": "write-from-dictation"
+  };
+
+  var NODE_LABELS = {
+    "read-aloud": "Read Aloud",
+    "repeat-sentence": "Repeat Sentence & ASQ",
+    "describe-retell": "Describe Image & Retell",
+    "summarize-group-discussion": "Summarize Group Discussion",
+    "respond-to-situation": "Respond to a Situation",
+    "summarize-written-text": "Summarize Written Text",
+    "write-essay": "Write Essay",
+    "reading-collocation-fib": "Reading Fill in the Blanks",
+    "reading-discourse-reorder": "Reorder Paragraphs",
+    "listening-dictation-sst": "Write from Dictation & SST"
+  };
+
+  var MISCONCEPTION_LABELS = {
+    "np-dropped-final-consonants": "Dropping word-final consonants (-s, -ed, -t, -d, -k)",
+    "np-flat-stress": "Flat syllable-timed stress across content & function words",
+    "np-repeat-final-consonant-drop": "Omitting plural -s or past -ed endings in rapid repetition",
+    "np-describe-image-template-filler": "Memorized template filler instead of chart values & trends",
+    "np-retell-missing-cause": "Listing isolated nouns while omitting causal links",
+    "np-template-overuse-sgd": "Recycled single-speaker script instead of speaker attribution",
+    "np-template-overuse-rts": "Rigid scripted opener ignoring listener register",
+    "np-template-overuse-essay": "Memorized essay clichés that trigger Content penalties",
+    "np-template-overuse-swt": "Copied clauses instead of single-sentence synthesis",
+    "np-fib-meaning-over-collocation": "Broad synonym choice that breaks academic collocation",
+    "np-fib-grammar-agreement": "Missing subject-verb agreement or governed prepositions",
+    "np-reorder-topic-before-pronoun": "Placing an unresolved pronoun before its antecedent",
+    "np-wfd-inflection-drop": "Missing unstressed articles or -s/-ed suffixes in dictation",
+    "np-sst-verbatim-copy": "Verbatim fragments over 70 words instead of 50–70w synthesis"
+  };
+
+  function nodeForLearnSession(sessionOrType) {
+    var key = String(sessionOrType || "").trim().toLowerCase();
+    if (!key) return "read-aloud";
+    if (PTE_SKILL_NODE_SET[key]) return key;
+    if (LEARN_SESSION_NODE_MAP[key]) return LEARN_SESSION_NODE_MAP[key];
+    var dashed = key.replace(/_/g, "-");
+    if (PTE_SKILL_NODE_SET[dashed]) return dashed;
+    if (LEARN_SESSION_NODE_MAP[dashed]) return LEARN_SESSION_NODE_MAP[dashed];
+    return "read-aloud";
+  }
+
+  function resolveKnownNode(rawKey, itemHint) {
+    var key = String(rawKey || "").trim().toLowerCase();
+    if (!key) return null;
+    if (key === "reading-writing" && itemHint && /writing|essay|summary|sprint/i.test(String(itemHint))) {
+      return "write-essay";
+    }
+    if (PTE_SKILL_NODE_SET[key]) return key;
+    if (LEARN_SESSION_NODE_MAP[key]) return LEARN_SESSION_NODE_MAP[key];
+    var dashed = key.replace(/_/g, "-");
+    if (PTE_SKILL_NODE_SET[dashed]) return dashed;
+    if (LEARN_SESSION_NODE_MAP[dashed]) return LEARN_SESSION_NODE_MAP[dashed];
+    return null;
+  }
+
+  function lookupRootReason(d, item) {
+    var reasons = d && d.rootIntelligence && d.rootIntelligence.recommendedSlate && d.rootIntelligence.recommendedSlate.reasons;
+    if (!reasons || typeof reasons !== "object") return null;
+    var candidates = [];
+    if (item && item.node) candidates.push(item.node);
+    if (item && item.sessionId) candidates.push(item.sessionId);
+    if (item && item.action) {
+      if (item.action.kind === "mock") return null;
+      if (item.action.sessionId) candidates.push(item.action.sessionId);
+      if (item.action.node) candidates.push(item.action.node);
+      if (item.action.studio) candidates.push(item.action.studio);
+      if (item.action.sprintSection) {
+        if (item.action.sprintSection === "reading") candidates.push("reading-collocation-fib");
+        else if (item.action.sprintSection === "speaking") candidates.push("read-aloud");
+        else if (item.action.sprintSection === "listening") candidates.push("listening-dictation-sst");
+        else if (item.action.sprintSection === "writing") candidates.push("write-essay");
+      }
+    }
+    for (var i = 0; i < candidates.length; i += 1) {
+      var raw = String(candidates[i] || "").trim();
+      if (!raw) continue;
+      if (typeof reasons[raw] === "string" && reasons[raw]) {
+        return { node: resolveKnownNode(raw, item && (item.id || item.title)) || raw, reason: reasons[raw] };
+      }
+      var mapped = resolveKnownNode(raw, item && (item.id || item.title));
+      if (mapped && typeof reasons[mapped] === "string" && reasons[mapped]) {
+        return { node: mapped, reason: reasons[mapped] };
+      }
+    }
+    return null;
+  }
+
+  function getDueUnderstandingChecks(d) {
+    var list = (d && d.dueUnderstandingChecks) || (d && d.rootIntelligence && d.rootIntelligence.dueChecks) || [];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function extractRootSolidCounts(d) {
+    var intel = d && d.rootIntelligence && typeof d.rootIntelligence === "object" ? d.rootIntelligence : null;
+    if (!intel) return null;
+    var heldCount = typeof intel.heldCount === "number"
+      ? intel.heldCount
+      : (Array.isArray(intel.skills) ? intel.skills.filter(function (s) { return s && s.isHeld; }).length : 0);
+    var totalSkills = typeof intel.totalSkills === "number" && intel.totalSkills > 0
+      ? intel.totalSkills
+      : (Array.isArray(intel.skills) && intel.skills.length > 0 ? intel.skills.length : 10);
+    return { held: heldCount, total: totalSkills };
+  }
+
+  function extractChecksFromResponse(res) {
+    if (Array.isArray(res)) return res;
+    if (!res || typeof res !== "object") return null;
+    if (Array.isArray(res.dueUnderstandingChecks)) return res.dueUnderstandingChecks;
+    if (Array.isArray(res.dueChecks)) return res.dueChecks;
+    if (Array.isArray(res.checks)) return res.checks;
+    if (res.rootIntelligence && Array.isArray(res.rootIntelligence.dueChecks)) return res.rootIntelligence.dueChecks;
+    return null;
+  }
+
+  function formatMisconceptionLabel(id) {
+    var key = String(id || "").trim();
+    if (MISCONCEPTION_LABELS[key]) return MISCONCEPTION_LABELS[key];
+    return key.replace(/^np-/, "").replace(/[-_]+/g, " ");
+  }
+
+  function makeLockInAttemptId() {
+    return "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function setActiveLockInCheck(check, queueList) {
+    _lockInState.queue = Array.isArray(queueList) ? queueList.slice() : [];
+    _lockInState.activeCheck = check || null;
+    _lockInState.shownAtMs = Date.now();
+    _lockInState.attemptId = makeLockInAttemptId();
+    _lockInState.selectedChoiceId = null;
+    _lockInState.selectedConfidence = null;
+    _lockInState.submitting = false;
+    _lockInState.result = null;
+  }
+
+  function ensureLockInModalDom(ctx) {
+    if (typeof document === "undefined" || !document.body) return null;
+    ensureRootUiStyles();
+    var modal = document.getElementById("lockInModal");
+    if (!modal) {
+      var wrap = document.createElement("div");
+      wrap.innerHTML =
+        '<div id="lockInModal" class="modal-backdrop pte-lockin-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="lockInModalTitle">' +
+          '<div class="modal-card pte-lockin-modal" id="lockInModalCard"></div>' +
+        "</div>";
+      if (wrap.firstElementChild) document.body.appendChild(wrap.firstElementChild);
+      modal = document.getElementById("lockInModal");
+    }
+    if (modal && !_lockInModalBound) {
+      _lockInModalBound = true;
+      modal.addEventListener("click", function (ev) {
+        if (ev.target === modal) closeLockInModal(ctx);
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+          ev.preventDefault();
+          closeLockInModal(ctx);
+        }
+      });
+    }
+    return modal;
+  }
+
+  function closeLockInModal(ctx) {
+    var c = rememberCtx(ctx);
+    if (typeof document === "undefined") return;
+    var modal = document.getElementById("lockInModal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    try {
+      if (_lockInReturnFocus && typeof _lockInReturnFocus.focus === "function") _lockInReturnFocus.focus();
+    } catch (_e) {}
+    if (_lockInState.submittedAny) {
+      _lockInState.submittedAny = false;
+      syncShellChrome(c);
+      if (!c.state || !c.state.view || c.state.view === "home") {
+        renderHome(null, c);
+      }
+    }
+  }
+
+  function applyCheckSubmissionToDashboard(c, check, res, fallbackXp) {
+    if (!c.state) c.state = {};
+    if (!c.state.dashboard) c.state.dashboard = {};
+    var d = c.state.dashboard;
+
+    if (res && res.rootIntelligence && typeof res.rootIntelligence === "object") {
+      d.rootIntelligence = res.rootIntelligence;
+    }
+
+    var nextDue = extractChecksFromResponse(res);
+    if (nextDue) {
+      var filtered = nextDue.filter(function (item) { return item && item.id !== check.id; });
+      d.dueUnderstandingChecks = filtered;
+      if (d.rootIntelligence && typeof d.rootIntelligence === "object") {
+        d.rootIntelligence.dueChecks = filtered.slice();
+        d.rootIntelligence.dueUnderstandingChecksCount = filtered.length;
+      }
+    } else {
+      if (Array.isArray(d.dueUnderstandingChecks)) {
+        d.dueUnderstandingChecks = d.dueUnderstandingChecks.filter(function (item) { return item && item.id !== check.id; });
+      }
+      if (d.rootIntelligence && Array.isArray(d.rootIntelligence.dueChecks)) {
+        d.rootIntelligence.dueChecks = d.rootIntelligence.dueChecks.filter(function (item) { return item && item.id !== check.id; });
+        d.rootIntelligence.dueUnderstandingChecksCount = d.rootIntelligence.dueChecks.length;
+      }
+    }
+
+    var xpAwarded = res && typeof res.xpAwarded === "number" ? res.xpAwarded : fallbackXp;
+    if (res && res.continuousReadiness && typeof res.continuousReadiness === "object") {
+      d.continuousReadiness = d.readiness = res.continuousReadiness;
+      if (typeof res.continuousReadiness.xpTotal === "number") d.xpTotal = res.continuousReadiness.xpTotal;
+    } else if (res && typeof res.xpTotal === "number") {
+      d.xpTotal = res.xpTotal;
+      if (d.continuousReadiness) d.continuousReadiness.xpTotal = res.xpTotal;
+    } else {
+      var prevXp = Number(d.xpTotal) || (d.continuousReadiness && Number(d.continuousReadiness.xpTotal)) || 0;
+      d.xpTotal = prevXp + xpAwarded;
+      if (d.continuousReadiness) d.continuousReadiness.xpTotal = d.xpTotal;
+    }
+
+    syncShellChrome(c);
+    return getDueUnderstandingChecks(d);
+  }
+
+  function renderLockInModalBody(ctx) {
+    var c = rememberCtx(ctx);
+    var card = document.getElementById("lockInModalCard");
+    if (!card) return;
+    var active = _lockInState.activeCheck;
+    if (!active) {
+      card.innerHTML =
+        '<div class="modal-head"><div><h2 class="modal-title" id="lockInModalTitle">All caught up!</h2><p class="card-sub">Every due memory check is complete.</p></div>' +
+        '<button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseLockInModal" aria-label="Close">' + iconSvg(c, "x") + "</button></div>" +
+        '<div class="modal-actions"><button type="button" class="btn btn-primary btn-full" id="btnLockInDone">Done — Back to Home</button></div>';
+      var closeEmpty = document.getElementById("btnCloseLockInModal");
+      var doneEmpty = document.getElementById("btnLockInDone");
+      if (closeEmpty) closeEmpty.onclick = function () { closeLockInModal(c); };
+      if (doneEmpty) doneEmpty.onclick = function () { closeLockInModal(c); };
+      return;
+    }
+
+    var proofText = active.proof === "resist" ? "Spot & Resist Common Trap" : "Apply Rule on a Fresh Case";
+    var horizonText = Number(active.afterDays) >= 7 ? "7-Day Retention Check" : "24h Retention Check";
+    var skillTitle = active.skillTitle || NODE_LABELS[active.node] || active.node || "Skill Check";
+    var options = Array.isArray(active.options) ? active.options.slice(0, 4) : [];
+    var optIds = ["A", "B", "C", "D"];
+    var res = _lockInState.result;
+    var remainingAfterThis = _lockInState.queue.filter(function (q) { return q && q.id !== active.id; }).length;
+    var totalDueNow = res ? remainingAfterThis : remainingAfterThis + 1;
+
+    var optionsHtml = options.map(function (opt, idx) {
+      var oid = String((opt && opt.id) || optIds[idx] || (idx + 1));
+      var otext = (opt && opt.text) || String(opt || "");
+      var isSelected = _lockInState.selectedChoiceId === oid;
+      var cls = "pte-lockin-option";
+      if (res) {
+        if (res.rightOptionId && oid.toUpperCase() === String(res.rightOptionId).toUpperCase()) cls += " is-correct";
+        else if (!res.isCorrect && (oid.toUpperCase() === String(res.chosenOptionId || _lockInState.selectedChoiceId || "").toUpperCase())) cls += " is-wrong";
+      } else if (isSelected) {
+        cls += " selected";
+      }
+      return (
+        '<button type="button" class="' + cls + '" data-lockin-choice="' + escHtml(oid) + '" aria-pressed="' + (isSelected ? "true" : "false") + '"' + (res ? " disabled" : "") + ">" +
+          '<span class="pte-lockin-opt-key">' + escHtml(oid) + "</span>" +
+          '<span class="pte-lockin-opt-text">' + escHtml(otext) + "</span>" +
+        "</button>"
+      );
+    }).join("");
+
+    var certaintyChips = [
+      { label: "Guessing", val: 0.25 },
+      { label: "Fairly sure", val: 0.6 },
+      { label: "100% sure", val: 0.95 }
+    ];
+    var certaintyHtml =
+      '<div class="pte-certainty-box">' +
+        '<div class="pte-certainty-label">How sure are you? (Optional)</div>' +
+        '<div class="pte-certainty-row" role="group" aria-label="Answer certainty">' +
+          certaintyChips.map(function (ch) {
+            var activeChip = _lockInState.selectedConfidence === ch.val;
+            return (
+              '<button type="button" class="pte-certainty-chip' + (activeChip ? " selected" : "") + '" data-lockin-conf="' + ch.val + '" aria-pressed="' + (activeChip ? "true" : "false") + '"' + (res ? " disabled" : "") + ">" +
+                escHtml(ch.label) +
+              "</button>"
+            );
+          }).join("") +
+        "</div>" +
+      "</div>";
+
+    var feedbackHtml = "";
+    if (res) {
+      var xpAwarded = typeof res.xpAwarded === "number" ? res.xpAwarded : 25;
+      var caughtList = Array.isArray(res.caughtMisconceptions) ? res.caughtMisconceptions : [];
+      var fbHeading = res.isCorrect ? "Right!" : "Watch out for this trap";
+      var fbFallback = res.isCorrect
+        ? "Nice recall! Proving this skill across days moves it toward Solid (7-Day Held)."
+        : "Review the rule above — catching this trap early keeps your exam score steady.";
+      feedbackHtml =
+        '<div class="pte-lockin-feedback' + (res.isCorrect ? "" : " is-trap") + '" role="status" aria-live="polite">' +
+          '<div class="pte-lockin-fb-head">' +
+            '<span class="pte-lockin-fb-title">' + escHtml(fbHeading) + "</span>" +
+            '<span class="chip chip-violet">+' + escHtml(xpAwarded) + " XP</span>" +
+          "</div>" +
+          '<p class="pte-lockin-fb-body">' + escHtml(res.explanation || fbFallback) + "</p>" +
+          (caughtList.length > 0
+            ? '<div class="pte-lockin-trap-note">Caught misconception: ' +
+                caughtList.map(function (m) { return escHtml(formatMisconceptionLabel(m)); }).join(" · ") +
+              "</div>"
+            : "") +
+        "</div>";
+    }
+
+    var footerHtml = res
+      ? '<div class="modal-actions">' +
+          (remainingAfterThis > 0
+            ? '<button type="button" class="btn btn-secondary" id="btnLockInDone">Done — Back to Home</button>' +
+              '<button type="button" class="btn btn-primary" id="btnLockInNext">Next Check (' + remainingAfterThis + " left)" + iconSvg(c, "right") + "</button>"
+            : '<button type="button" class="btn btn-emerald btn-full" id="btnLockInDone">Done — Back to Home' + iconSvg(c, "check") + "</button>") +
+        "</div>"
+      : '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-ghost" id="btnLockInCancel">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="btnLockInSubmit"' + (_lockInState.selectedChoiceId ? "" : " disabled") + ">Submit Answer</button>" +
+        "</div>";
+
+    card.innerHTML =
+      '<div class="modal-head">' +
+        '<div style="min-width:0;">' +
+          '<div class="pte-lockin-meta">' +
+            '<span class="chip chip-blue">' + escHtml(horizonText) + "</span>" +
+            '<span class="chip chip-violet">' + escHtml(proofText) + "</span>" +
+            '<span class="chip chip-gold">+25 XP</span>' +
+            (totalDueNow > 0 && !res ? '<span class="chip chip-neutral">' + totalDueNow + " due</span>" : "") +
+          "</div>" +
+          '<h2 class="modal-title" id="lockInModalTitle">' + escHtml(skillTitle) + "</h2>" +
+          (active.reason ? '<p class="card-sub">' + escHtml(active.reason) + "</p>" : "") +
+        "</div>" +
+        '<button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseLockInModal" aria-label="Close">' + iconSvg(c, "x") + "</button>" +
+      "</div>" +
+      '<div class="pte-lockin-prompt">' + escHtml(active.prompt) + "</div>" +
+      '<div class="pte-lockin-options">' + optionsHtml + "</div>" +
+      certaintyHtml +
+      feedbackHtml +
+      footerHtml;
+
+    var closeBtn = document.getElementById("btnCloseLockInModal");
+    var cancelBtn = document.getElementById("btnLockInCancel");
+    if (closeBtn) closeBtn.onclick = function () { closeLockInModal(c); };
+    if (cancelBtn) cancelBtn.onclick = function () { closeLockInModal(c); };
+
+    card.querySelectorAll("[data-lockin-choice]").forEach(function (btn) {
+      btn.onclick = function () {
+        if (_lockInState.result || _lockInState.submitting) return;
+        _lockInState.selectedChoiceId = btn.dataset.lockinChoice;
+        renderLockInModalBody(c);
+      };
+    });
+
+    card.querySelectorAll("[data-lockin-conf]").forEach(function (btn) {
+      btn.onclick = function () {
+        if (_lockInState.result || _lockInState.submitting) return;
+        var val = Number(btn.dataset.lockinConf);
+        _lockInState.selectedConfidence = _lockInState.selectedConfidence === val ? null : val;
+        renderLockInModalBody(c);
+      };
+    });
+
+    var submitBtn = document.getElementById("btnLockInSubmit");
+    if (submitBtn) {
+      submitBtn.onclick = function () {
+        if (!_lockInState.selectedChoiceId || _lockInState.submitting) return;
+        _lockInState.submitting = true;
+        setBusy(submitBtn, "Checking…", async function () {
+          try {
+            var latencyMs = Math.max(50, Date.now() - (_lockInState.shownAtMs || Date.now()));
+            var payload = {
+              learnerId: getLearnerId(c),
+              checkId: active.id,
+              choiceId: _lockInState.selectedChoiceId,
+              latencyMs: latencyMs,
+              attemptId: _lockInState.attemptId || makeLockInAttemptId()
+            };
+            if (typeof _lockInState.selectedConfidence === "number" && Number.isFinite(_lockInState.selectedConfidence)) {
+              payload.confidence = _lockInState.selectedConfidence;
+            }
+            var resOut = await callApi(c, "/api/learn/submit-check", payload);
+            var xpEarned = resOut && typeof resOut.xpAwarded === "number" ? resOut.xpAwarded : 25;
+            var remainingQueue = applyCheckSubmissionToDashboard(c, active, resOut, xpEarned);
+            _lockInState.submittedAny = true;
+            _lockInState.completedCount += 1;
+            _lockInState.xpEarnedSession += xpEarned;
+            _lockInState.queue = remainingQueue.filter(function (q) { return q && q.id !== active.id; });
+            _lockInState.result = {
+              isCorrect: Boolean(resOut && (resOut.isCorrect || resOut.correct)),
+              chosenOptionId: (resOut && resOut.chosenOptionId) || _lockInState.selectedChoiceId,
+              rightOptionId: (resOut && resOut.rightOptionId) || "",
+              explanation: (resOut && resOut.explanation) || "",
+              caughtMisconceptions: (resOut && Array.isArray(resOut.caughtMisconceptions)) ? resOut.caughtMisconceptions : [],
+              xpAwarded: xpEarned
+            };
+            showToast(c, (_lockInState.result.isCorrect ? "Right! +" : "Check reviewed! +") + xpEarned + " XP", _lockInState.result.isCorrect ? "ok" : "info");
+            renderLockInModalBody(c);
+          } catch (err) {
+            showToast(c, "Couldn't submit check: " + (err && err.message ? err.message : "try again"), "err");
+          } finally {
+            _lockInState.submitting = false;
+          }
+        });
+      };
+    }
+
+    var nextBtn = document.getElementById("btnLockInNext");
+    if (nextBtn) {
+      nextBtn.onclick = function () {
+        var nextCheck = _lockInState.queue[0] || null;
+        if (!nextCheck) {
+          closeLockInModal(c);
+          return;
+        }
+        setActiveLockInCheck(nextCheck, _lockInState.queue);
+        renderLockInModalBody(c);
+      };
+    }
+
+    var doneBtn = document.getElementById("btnLockInDone");
+    if (doneBtn) {
+      doneBtn.onclick = function () { closeLockInModal(c); };
+    }
+  }
+
+  async function openLockInModal(ctx, opts) {
+    var c = rememberCtx(ctx);
+    var o = opts && typeof opts === "object" ? opts : {};
+    var d = (c.state && c.state.dashboard) || {};
+    var checks = Array.isArray(o.checks) && o.checks.length > 0 ? o.checks.slice() : getDueUnderstandingChecks(d).slice();
+    var modal = ensureLockInModalDom(c);
+    if (!modal) return;
+
+    _lockInState.submittedAny = false;
+    _lockInState.completedCount = 0;
+    _lockInState.xpEarnedSession = 0;
+
+    var refreshPromise = callApi(c, "/api/learn/due-checks?learnerId=" + encodeURIComponent(getLearnerId(c)))
+      .then(function (res) {
+        var fresh = extractChecksFromResponse(res);
+        if (fresh && fresh.length > 0) {
+          if (c.state && c.state.dashboard) {
+            c.state.dashboard.dueUnderstandingChecks = fresh.slice();
+            if (c.state.dashboard.rootIntelligence && typeof c.state.dashboard.rootIntelligence === "object") {
+              c.state.dashboard.rootIntelligence.dueChecks = fresh.slice();
+              c.state.dashboard.rootIntelligence.dueUnderstandingChecksCount = fresh.length;
+            }
+          }
+          return fresh;
+        }
+        return null;
+      })
+      .catch(function () { return null; });
+
+    if (checks.length === 0) {
+      var fetched = await refreshPromise;
+      if (fetched && fetched.length > 0) checks = fetched;
+    } else {
+      refreshPromise.then(function (fresh) {
+        if (!fresh || fresh.length === 0) return;
+        if (_lockInState.result || _lockInState.submitting || _lockInState.selectedChoiceId) return;
+        var curIds = _lockInState.queue.map(function (q) { return q.id; }).join("|");
+        var freshIds = fresh.map(function (q) { return q.id; }).join("|");
+        if (freshIds && freshIds !== curIds && !modal.classList.contains("hidden")) {
+          setActiveLockInCheck(fresh[0], fresh);
+          renderLockInModalBody(c);
+        }
+      });
+    }
+
+    if (checks.length === 0) {
+      showToast(c, "No memory checks are due right now!", "info");
+      return;
+    }
+
+    _lockInReturnFocus = typeof document !== "undefined" ? document.activeElement : null;
+    setActiveLockInCheck(checks[0], checks);
+    renderLockInModalBody(c);
+    modal.classList.remove("hidden");
+    var firstChoice = modal.querySelector("[data-lockin-choice]");
+    if (firstChoice) setTimeout(function () { try { firstChoice.focus(); } catch (_e) {} }, 30);
+  }
+
+  function renderLockInCardHtml(d, c) {
+    var dueChecks = getDueUnderstandingChecks(d);
+    if (!dueChecks || dueChecks.length === 0) return "";
+    var first = dueChecks[0] || {};
+    var count = dueChecks.length;
+    var previewTitle = first.skillTitle || NODE_LABELS[first.node] || "";
+    return (
+      '<div class="pte-lockin-card" id="homeLockInCard">' +
+        '<div class="pte-lockin-copy">' +
+          '<div class="pte-lockin-badges">' +
+            '<span class="chip chip-gold">' + count + " due</span>" +
+            '<span class="chip chip-violet">+25 XP per check</span>' +
+            (previewTitle ? '<span class="chip chip-blue">' + escHtml(previewTitle) + "</span>" : "") +
+          "</div>" +
+          '<h2 class="pte-lockin-title">Lock It In — Quick Memory Check</h2>' +
+          '<p class="pte-lockin-sub">A 45-second unaided check proves this skill has held across days and moves it toward Solid (7-Day Held).</p>' +
+          '<div><button type="button" class="link-btn" id="btnLockInGuideLink" style="font-size:12.5px;min-height:24px;padding:0;">How skills become \'Solid\' →</button></div>' +
+        "</div>" +
+        '<div class="pte-lockin-actions">' +
+          '<button type="button" class="btn btn-primary" id="btnStartLockInCheck">Start 45s Memory Check' + iconSvg(c, "right") + "</button>" +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderSkillCardsHtml(cr, target, c, d) {
     var skills = [
       { key: "speaking", label: "Speaking", session: "read-aloud", cardCls: "skill-card-speaking" },
       { key: "writing", label: "Writing", session: "write-essay", cardCls: "skill-card-writing" },
@@ -3037,6 +3750,8 @@
     var items = planSteps.length > 0
       ? planSteps.map(function (st, i) {
           return {
+            id: st.id,
+            node: st.node,
             title: cleanNoLegacyDates(st.title),
             subtitle: cleanNoLegacyDates(st.subtitle),
             tone: st.tone || "blue",
@@ -3046,6 +3761,8 @@
         })
       : recs.slice(0, 3).map(function (r, i) {
           return {
+            node: r.node,
+            sessionId: r.sessionId,
             title: r.title,
             subtitle: r.reason + " · " + r.estimatedMinutes + " min",
             tone: i === 0 ? "blue" : i === 1 ? "amber" : "emerald",
@@ -3062,21 +3779,68 @@
       ];
     }
 
+    var solidCounts = extractRootSolidCounts(d);
+    var shownReasonNodes = {};
+    var itemReasons = items.map(function (step) {
+      var hit = lookupRootReason(d, step);
+      if (hit && hit.node) shownReasonNodes[hit.node] = true;
+      return hit;
+    });
+
+    // Surface any additional rootIntelligence.recommendedSlate ideas/reasons not already shown above
+    var intel = d && d.rootIntelligence && typeof d.rootIntelligence === "object" ? d.rootIntelligence : null;
+    var slate = intel && intel.recommendedSlate && typeof intel.recommendedSlate === "object" ? intel.recommendedSlate : null;
+    var extraMoves = [];
+    if (slate && slate.reasons && typeof slate.reasons === "object") {
+      var candidateKeys = Array.isArray(slate.ideas) && slate.ideas.length > 0
+        ? slate.ideas.slice()
+        : Object.keys(slate.reasons);
+      var skillTitleMap = {};
+      if (intel && Array.isArray(intel.skills)) {
+        intel.skills.forEach(function (sk) {
+          if (sk && sk.node) skillTitleMap[sk.node] = sk.title || sk.englishTitle || "";
+        });
+      }
+      candidateKeys.forEach(function (rawKey) {
+        if (extraMoves.length >= 3) return;
+        var node = nodeForLearnSession(rawKey);
+        if (shownReasonNodes[node]) return;
+        var reasonTxt = slate.reasons[rawKey] || slate.reasons[node];
+        if (!reasonTxt) return;
+        shownReasonNodes[node] = true;
+        var sessionId = NODE_TO_SESSION[node] || (LEARN_SESSION_NODE_MAP[String(rawKey).toLowerCase()] ? rawKey : "read-aloud");
+        extraMoves.push({
+          node: node,
+          sessionId: sessionId,
+          title: skillTitleMap[node] || NODE_LABELS[node] || rawKey,
+          reason: reasonTxt
+        });
+      });
+    }
+
     return (
       '<div class="card">' +
         '<div class="card-head-row" style="margin-bottom:12px;">' +
-          '<div><h2 class="card-title">Today\'s Study Plan (' + dailyMins + ' min goal)</h2><p class="card-sub">Every practice win and mock updates your readiness forecast.</p></div>' +
+          '<div>' +
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">' +
+              '<h2 class="card-title" style="margin:0;">Today\'s Study Plan (' + dailyMins + ' min goal)</h2>' +
+              (solidCounts ? '<span class="chip chip-ok pte-solid-pill" title="Skills proven unaided 7+ days after learning">Solid: ' + solidCounts.held + "/" + solidCounts.total + "</span>" : "") +
+            "</div>" +
+            '<p class="card-sub">Every practice win and mock updates your readiness forecast.</p>' +
+          "</div>" +
           '<button type="button" class="btn btn-sm btn-secondary" id="btnHomeOpenLearnHub">Learn Hub' + iconSvg(c, "right") + "</button>" +
         "</div>" +
         '<div>' +
           items.map(function (step, i) {
+            var reasonHit = itemReasons[i];
             return (
               '<button type="button" class="plan-row" data-home-plan="' + i + '">' +
                 '<div class="plan-left">' +
                   '<div class="tile-icon tile-' + escHtml(step.tone) + '">' + iconSvg(c, step.action && step.action.kind === "mock" ? "play" : "sparkle") + "</div>" +
-                  "<div>" +
+                  '<div style="min-width:0;">' +
                     '<div class="plan-title">' + escHtml(step.title) + "</div>" +
                     '<div class="plan-sub">' + escHtml(step.subtitle) + "</div>" +
+                    (reasonHit ? '<div class="pte-why-next">Why this next: ' + escHtml(reasonHit.reason) + "</div>" : "") +
                   "</div>" +
                 "</div>" +
                 '<span class="chevron" aria-hidden="true">›</span>' +
@@ -3084,6 +3848,25 @@
             );
           }).join("") +
         "</div>" +
+        (extraMoves.length > 0
+          ? '<div class="pte-next-moves-sub">' +
+              '<div class="pte-next-moves-heading">Recommended Next Moves</div>' +
+              extraMoves.map(function (mv) {
+                return (
+                  '<button type="button" class="plan-row" data-home-session="' + escHtml(mv.sessionId) + '">' +
+                    '<div class="plan-left">' +
+                      '<div class="tile-icon tile-violet">' + iconSvg(c, "sparkle") + "</div>" +
+                      '<div style="min-width:0;">' +
+                        '<div class="plan-title">' + escHtml(mv.title) + "</div>" +
+                        '<div class="pte-why-next">Why this next: ' + escHtml(mv.reason) + "</div>" +
+                      "</div>" +
+                    "</div>" +
+                    '<span class="chevron" aria-hidden="true">›</span>' +
+                  "</button>"
+                );
+              }).join("") +
+            "</div>"
+          : "") +
       "</div>"
     );
   }
@@ -3092,6 +3875,7 @@
     var c = rememberCtx(ctx);
     var host = container || (typeof document !== "undefined" ? document.getElementById("view-home") : null);
     if (!host) return;
+    ensureRootUiStyles();
 
     var d = c.state && c.state.dashboard;
     if (!d) {
@@ -3105,6 +3889,7 @@
     var target = resolveTargetInfo(d);
     var cr = buildContinuousFallback(d, target);
     var g = extractGamifyStats(c);
+    var solidCountsTop = extractRootSolidCounts(d);
     var entryFlow = getActiveEntryFlow(c);
     var seen = new Set(Array.isArray(d.seenItemIds) ? d.seenItemIds : []);
     var hasHistory = (d.history && d.history.length > 0) || cr.hasRealHistory;
@@ -3133,6 +3918,7 @@
           examDatePill +
           '<span class="streak-pill">🔥 ' + g.streak + "d</span>" +
           '<span class="xp-pill">⚡ Lv ' + g.level + " · " + g.xpTotal + " XP</span>" +
+          (solidCountsTop ? '<span class="chip chip-ok pte-solid-pill">Solid: ' + solidCountsTop.held + "/" + solidCountsTop.total + "</span>" : "") +
         "</div>" +
       "</div>";
 
@@ -3199,6 +3985,8 @@
           '<div class="guest-save-strip"><span>Exploring as Guest · provisional progress stays in this browser until you sign in.</span><button type="button" class="btn btn-secondary btn-sm" id="btnGuestSaveFlow">Sign in to save targets &amp; progress</button></div>' +
         "</div>";
     }
+
+    var lockInCardHtml = renderLockInCardHtml(d, c);
 
     if (hasContinuousData) {
       // Single Contextual Smart Nudge Banner
@@ -3269,7 +4057,8 @@
           "</div>" +
         "</div>";
 
-      mainSectionsHtml += renderSkillCardsHtml(cr, target, c);
+      mainSectionsHtml += lockInCardHtml;
+      mainSectionsHtml += renderSkillCardsHtml(cr, target, c, d);
       mainSectionsHtml += '<div class="grid-2">' + renderDailyPlanHtml(d, cr, c) + renderWeeklyMomentumHtml(d, cr, c) + "</div>";
     } else {
       // Day-1 Friendly Baseline Hero (0 mocks & <2 practice items)
@@ -3295,13 +4084,23 @@
           "</div>" +
         "</div>";
 
-      mainSectionsHtml += renderSkillCardsHtml(cr, target, c);
+      mainSectionsHtml += lockInCardHtml;
+      mainSectionsHtml += renderSkillCardsHtml(cr, target, c, d);
       mainSectionsHtml += renderDailyPlanHtml(d, cr, c);
     }
 
     host.innerHTML = headerHtml + mainSectionsHtml;
 
     // Wire Home actions
+    var startLockInBtn = document.getElementById("btnStartLockInCheck");
+    if (startLockInBtn) {
+      startLockInBtn.onclick = function () { openLockInModal(c); };
+    }
+    var lockInGuideBtn = document.getElementById("btnLockInGuideLink");
+    if (lockInGuideBtn) {
+      lockInGuideBtn.onclick = function () { openGuideDrawer("solid-skills", { ctx: c }); };
+    }
+
     var signInTop = document.getElementById("btnHomeSignInTop");
     if (signInTop) signInTop.onclick = function () { openAuthModal(c, { reason: "practice_win" }); };
 
@@ -3443,8 +4242,11 @@
         weeklyMockGoal: typeof d.weeklyMockGoal === "number" ? d.weeklyMockGoal : 1,
         smartReminders: typeof d.smartReminders === "boolean" ? d.smartReminders : savedReminders,
         preferredAccent: d.preferredAccent || (c.state && c.state.raAccent) || "en-AU",
-        nepaliCoach: typeof d.nepaliCoach === "boolean" ? d.nepaliCoach : Boolean(c.state && c.state.nepaliCoach)
+        nepaliCoach: typeof d.nepaliCoach === "boolean" ? d.nepaliCoach : Boolean(c.state && c.state.nepaliCoach),
+        researchConsent: Boolean(d.researchConsent)
       };
+    } else if (typeof _profileDraft.researchConsent !== "boolean") {
+      _profileDraft.researchConsent = Boolean(d.researchConsent);
     }
     return _profileDraft;
   }
@@ -3463,6 +4265,7 @@
     var c = rememberCtx(ctx);
     var host = container || (typeof document !== "undefined" ? document.getElementById("view-profile") : null);
     if (!host) return;
+    ensureRootUiStyles();
 
     var d = (c.state && c.state.dashboard) || {};
     var guest = isGuestUser(c);
@@ -3653,6 +4456,22 @@
             "</div>" +
           "</div>" +
 
+          '<div class="card" id="profileSecPrivacy">' +
+            '<div class="card-header">' +
+              "<div>" +
+                '<div class="card-title">Learning Science &amp; Privacy</div>' +
+                '<div class="card-subtitle">Control optional anonymous research sharing</div>' +
+              "</div>" +
+            "</div>" +
+            '<label class="nepali-opt-row pte-consent-card" for="profResearchConsent">' +
+              '<input type="checkbox" id="profResearchConsent" ' + (draft.researchConsent ? "checked" : "") + " />" +
+              "<div>" +
+                "<strong>Help Improve Syfour Learning Science (Optional Anonymous Study)</strong>" +
+                "<span>Allow Syfour to include your anonymous study timing, spacing intervals, and teaching-format comparisons (attested learning-science research). Unchecked by default; toggle anytime.</span>" +
+              "</div>" +
+            "</label>" +
+          "</div>" +
+
           '<div style="display:flex;justify-content:flex-end;">' +
             '<button type="button" class="btn btn-primary btn-lg" id="btnProfileSaveBottom">Save Profile &amp; Study Plan</button>' +
           "</div>" +
@@ -3756,6 +4575,8 @@
 
     var nepChk = document.getElementById("profNepaliToggle");
     if (nepChk) nepChk.onchange = function () { draft.nepaliCoach = Boolean(nepChk.checked); };
+    var resChk = document.getElementById("profResearchConsent");
+    if (resChk) resChk.onchange = function () { draft.researchConsent = Boolean(resChk.checked); };
 
     var rerunObBtn = document.getElementById("btnProfRerunOnboarding");
     if (rerunObBtn) {
@@ -3880,7 +4701,8 @@
             weeklyMockGoal: Number(draft.weeklyMockGoal),
             smartReminders: Boolean(draft.smartReminders),
             preferredAccent: draft.preferredAccent || "en-AU",
-            nepaliCoach: Boolean(draft.nepaliCoach)
+            nepaliCoach: Boolean(draft.nepaliCoach),
+            researchConsent: Boolean(draft.researchConsent)
           };
           await persistProfilePrefs(c, payload);
           _profileDraft = null;
@@ -3921,7 +4743,10 @@
     renderOnboarding: renderOnboarding,
     renderHome: renderHome,
     renderProfile: renderProfile,
-    syncShellChrome: syncShellChrome
+    syncShellChrome: syncShellChrome,
+    nodeForLearnSession: nodeForLearnSession,
+    openLockInModal: openLockInModal,
+    closeLockInModal: closeLockInModal
   };
 
   if (global) {

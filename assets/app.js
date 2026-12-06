@@ -17,6 +17,16 @@
   const SESSION_ALIAS_MAP = {
     "writing-check": "write-essay", wfd: "write-from-dictation", asq: "answer-short-question",
     reading: "fill-in-blanks", writing: "write-essay", speaking: "read-aloud", listening: "write-from-dictation",
+    read_aloud: "read-aloud", repeat_sentence: "repeat-sentence", answer_short_question: "answer-short-question",
+    describe_image: "describe-image", retell_lecture: "retell-lecture",
+    summarize_group_discussion: "summarize-group-discussion", respond_to_situation: "respond-to-situation",
+    summarize_written_text: "summarize-written-text", write_essay: "write-essay",
+    reorder_paragraphs: "reorder-paragraphs", summarize_spoken_text: "summarize-spoken-text",
+    write_from_dictation: "write-from-dictation", originality_check: "originality-check",
+    "describe-retell": "describe-image",
+    "reading-collocation-fib": "fill-in-blanks",
+    "reading-discourse-reorder": "reorder-paragraphs",
+    "listening-dictation-sst": "write-from-dictation",
     reading_writing_fib: "fill-in-blanks", reading_fib_drag: "fill-in-blanks",
     reading_mcq_multiple: "fill-in-blanks", reading_mcq_single: "fill-in-blanks",
     listening_fib: "write-from-dictation", listening_mcq_multiple: "summarize-spoken-text",
@@ -87,7 +97,8 @@
     customSelectedTypes: ["read_aloud", "repeat_sentence", "write_from_dictation"],
     customBuilderOpen: false, reportFilter: "all", reportExpandAll: false,
     mistakeSkillFilter: "all", mistakeCategoryFilter: "all", mistakeShowResolved: false,
-    hardwareChecked: false, adminData: null, adminError: "", adminLoading: false
+    hardwareChecked: false, adminData: null, adminError: "", adminLoading: false,
+    adminRootLab: null, adminRootLabError: "", adminRootLabLoading: false
   };
   state.isGuest = !(state.auth && state.auth.accessToken);
 
@@ -360,7 +371,7 @@
     if (!dash || typeof dash !== "object") return dash;
     if (dash.profilePrefs && typeof dash.profilePrefs === "object") {
       const pp = dash.profilePrefs;
-      ["goalPurpose", "dailyStudyMinutes", "studyDaysPerWeek", "weeklyMockGoal", "preferredAccent", "nepaliCoach", "primaryWorry", "priorTestType", "priorScores", "customSkillFloors", "onboardingCompletedAt"].forEach((k) => {
+      ["goalPurpose", "dailyStudyMinutes", "studyDaysPerWeek", "weeklyMockGoal", "preferredAccent", "nepaliCoach", "primaryWorry", "priorTestType", "priorScores", "customSkillFloors", "onboardingCompletedAt", "researchConsent"].forEach((k) => {
         if (dash[k] === undefined && pp[k] !== undefined) dash[k] = pp[k];
       });
       if (!dash.profile) dash.profile = pp;
@@ -371,11 +382,36 @@
       if (Array.isArray(dash.continuousReadiness.snapshots) && !dash.readinessSnapshots) dash.readinessSnapshots = dash.continuousReadiness.snapshots;
       if (typeof dash.continuousReadiness.studyMinutes7d === "number" && dash.studyMinutes7d == null) dash.studyMinutes7d = dash.continuousReadiness.studyMinutes7d;
     }
+    if (dash.rootIntelligence && typeof dash.rootIntelligence === "object") {
+      const ri = dash.rootIntelligence;
+      if (dash.dueUnderstandingChecks === undefined && Array.isArray(ri.dueChecks)) {
+        dash.dueUnderstandingChecks = ri.dueChecks;
+      }
+      if (dash.researchConsent === undefined && typeof ri.experiments?.consented === "boolean") {
+        dash.researchConsent = ri.experiments.consented;
+      }
+    }
+    if (Array.isArray(dash.dueUnderstandingChecks)) {
+      if (dash.rootIntelligence && typeof dash.rootIntelligence === "object" && !Array.isArray(dash.rootIntelligence.dueChecks)) {
+        dash.rootIntelligence.dueChecks = dash.dueUnderstandingChecks;
+      }
+    } else if (dash.dueUnderstandingChecks !== undefined) {
+      dash.dueUnderstandingChecks = [];
+    }
+    if (dash.researchConsent !== undefined) dash.researchConsent = Boolean(dash.researchConsent);
     return dash;
   }
 
-  async function refreshDashboard() {
-    const [rawDash, cfg] = await Promise.all([api(`/api/student/dashboard?learnerId=${encodeURIComponent(LEARNER_ID)}`), api("/api/config")]);
+  async function refreshDashboard(opts) {
+    const bust = opts && opts.bustCache ? `&_t=${Date.now()}` : "";
+    const [rawDash, cfg] = await Promise.all([
+      api(`/api/student/dashboard?learnerId=${encodeURIComponent(LEARNER_ID)}${bust}`, {
+        method: "GET",
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" }
+      }),
+      state.config && !(opts && opts.reloadConfig) ? Promise.resolve(state.config) : api("/api/config", { method: "GET", cache: "no-store" })
+    ]);
     const dash = normalizeDashboard(rawDash);
     state.dashboard = dash;
     state.config = cfg;
@@ -619,6 +655,18 @@
       if (Array.isArray(res.seenContentIds)) {
         d.seenStudioIds = res.seenContentIds;
         d.uniqueItemsPracticed = Math.max(Number(d.uniqueItemsPracticed) || 0, res.seenContentIds.length);
+      }
+      if (res.rootIntelligence && typeof res.rootIntelligence === "object") {
+        d.rootIntelligence = res.rootIntelligence;
+        if (Array.isArray(res.rootIntelligence.dueChecks) && res.dueUnderstandingChecks === undefined) {
+          d.dueUnderstandingChecks = res.rootIntelligence.dueChecks;
+        }
+      }
+      if (Array.isArray(res.dueUnderstandingChecks)) {
+        d.dueUnderstandingChecks = res.dueUnderstandingChecks;
+      }
+      if (typeof res.researchConsent === "boolean") {
+        d.researchConsent = res.researchConsent;
       }
       if (res.sessionId === "read-aloud" || res.questionType === "read_aloud") state.raLastResult = res;
       if (res.sessionId === "write-from-dictation" || res.questionType === "write_from_dictation") state.wfdLastResult = res;
@@ -1124,6 +1172,9 @@
     });
   }
 
+  const getStoredAdminKey = () => { try { return sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""; } catch { return ""; } };
+  const setStoredAdminKey = (val) => { try { if (val) sessionStorage.setItem(ADMIN_KEY_STORAGE, val); else sessionStorage.removeItem(ADMIN_KEY_STORAGE); } catch {} };
+
   // ---------- Unified Host Context Object ----------
   const ctx = {
     state, api, esc, fmtTime, icon, toast, announce, telEmit, seededShuffle, confirmDialog, withBusy,
@@ -1138,24 +1189,25 @@
     onPracticeScored, saveProfilePrefs, getAuthConfig, getActiveTarget,
     getLearnerId: () => LEARNER_ID, setLearnerId,
     completeAuthSession, ensureFreshAuthToken, signOut,
-    syncShellChrome, updateChrome: syncShellChrome, openBugModal
+    syncShellChrome, updateChrome: syncShellChrome, openBugModal,
+    getAdminKey: () => getStoredAdminKey()
   };
   Object.defineProperty(ctx, "learnerId", { enumerable: true, get: () => LEARNER_ID });
   Object.defineProperty(ctx, "isGuest", { enumerable: true, get: () => isGuestUser() });
 
   // ---------- Private Telemetry & Insights Dashboard (#/admin) ----------
-  const getStoredAdminKey = () => { try { return sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""; } catch { return ""; } };
-  const setStoredAdminKey = (val) => { try { if (val) sessionStorage.setItem(ADMIN_KEY_STORAGE, val); else sessionStorage.removeItem(ADMIN_KEY_STORAGE); } catch {} };
 
   async function loadAdminTelemetry(passcode) {
     const key = String(passcode || getStoredAdminKey() || "").trim();
-    if (!key) { state.adminData = null; state.adminError = ""; renderAdmin(); return; }
+    if (!key) { state.adminData = null; state.adminError = ""; state.adminRootLab = null; state.adminRootLabError = ""; renderAdmin(); return; }
     state.adminLoading = true; state.adminError = ""; renderAdmin();
     try {
       const data = await api("/api/admin/telemetry", undefined, { "x-admin-key": key });
       setStoredAdminKey(key); state.adminData = data; state.adminError = "";
+      window.SyfourViewsExamsProgress?.loadAdminRootLab?.(key, ctx, { force: true });
     } catch (err) {
       state.adminData = null;
+      state.adminRootLab = null;
       if (err.status === 401 || err.status === 403) { setStoredAdminKey(""); state.adminError = "Invalid admin passcode. Please try again."; }
       else state.adminError = `Failed to load telemetry: ${err.message}`;
     } finally { state.adminLoading = false; renderAdmin(); }
@@ -1239,6 +1291,7 @@
         <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.bugSignalsCount || 0) > 0 ? "var(--gold-ink)" : "var(--emerald)"};">${s.bugSignalsCount ?? 0}</div><div class="admin-kpi-label">Auto Bug Signals</div></div>
         <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.activeErrorSignatures || 0) > 0 ? "var(--coral-ink)" : "var(--emerald)"};">${s.activeErrorSignatures ?? 0}</div><div class="admin-kpi-label">Error Signatures</div></div>
       </div>
+      <div id="adminRootLabSlot"></div>
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Submitted Bug Reports</h2>${renderAdminTable(d.testerFeedback, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "learner_id", label: "Learner" }, { key: "view", label: "View" }, { key: "payload", label: "Category", format: (p) => p?.category || "—" }, { key: "payload", label: "Note", format: (p) => String(p?.note || "—").slice(0, 100) }, { key: "payload", label: "Screenshot", render: (p, _r, idx) => (p?.screenshotUrl ? `<img src="${esc(p.screenshotUrl)}" alt="Bug thumbnail" class="admin-bug-thumb js-bug-inspect" data-bug-idx="${idx}" />` : "—") }, { key: "payload", label: "Context", format: (p) => [p?.exam?.itemType, p?.studio, p?.flightRecorder?.timeline ? `${p.flightRecorder.timeline.length} steps` : "", p?.vw ? `${p.vw}x${p.vh}` : ""].filter(Boolean).join(" · ") || "—" }, { key: "payload", label: "Inspect", render: (_p, _r, idx) => `<button type="button" class="btn btn-sm btn-secondary js-bug-inspect" data-bug-idx="${idx}">Inspect</button>` }, { key: "ua_class", label: "Device" }], "No bug reports submitted yet.")}</div>
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Automated Bug-Hunter Signals (Collisions, Overflows, Text Leaks, Stalls, Rage Clicks)</h2>${renderAdminTable(d.bugSignals, [{ key: "created_at", label: "Time", format: fmtTs }, { key: "kind", label: "Signal" }, { key: "view", label: "View" }, { key: "learner_id", label: "Learner" }, { key: "payload", label: "Detail", format: (p) => String(p?.reason || p?.text || p?.message || p?.src || p?.target?.id || p?.target?.text || JSON.stringify(p || {})).slice(0, 95) }, { key: "ua_class", label: "Device" }], "Zero automated bug signals detected!")}</div>
       <div class="grid-equal-2">
@@ -1256,6 +1309,10 @@
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">API Route Latency &amp; Error Rates</h2>${renderAdminTable(d.apiRoutes, [{ key: "source", label: "Src" }, { key: "method", label: "Method" }, { key: "route", label: "Route" }, { key: "requests", label: "Requests" }, { key: "errors", label: "Errors" }, { key: "error_pct", label: "Err %" }, { key: "p50_ms", label: "p50 (ms)" }, { key: "p95_ms", label: "p95 (ms)" }], "No API telemetry rows yet.")}</div>
       <div class="card"><h2 class="card-title" style="margin-bottom:10px;">Recent Client &amp; Server Errors</h2>${renderAdminTable(d.errors, [{ key: "source", label: "Src" }, { key: "kind", label: "Kind" }, { key: "signature", label: "Signature", format: (v) => String(v || "").slice(0, 95) }, { key: "occurrences", label: "Hits" }, { key: "last_ua_class", label: "Device" }], "Zero errors logged!")}</div>
     </div>`;
+    const rootLabSlot = document.getElementById("adminRootLabSlot");
+    if (rootLabSlot) {
+      window.SyfourViewsExamsProgress?.renderAdminRootLab?.(rootLabSlot, ctx, { adminKey: savedKey });
+    }
     root.querySelectorAll(".js-bug-inspect").forEach((el) => {
       el.addEventListener("click", () => {
         const idx = Number(el.getAttribute("data-bug-idx"));
@@ -1265,7 +1322,15 @@
     document.getElementById("btnCloseAdminBugModal")?.addEventListener("click", closeAdminBugDetail);
     document.getElementById("adminBugDetailModal")?.addEventListener("click", (ev) => { if (ev.target?.id === "adminBugDetailModal") closeAdminBugDetail(); });
     document.getElementById("btnAdminRefresh")?.addEventListener("click", () => loadAdminTelemetry(getStoredAdminKey()));
-    document.getElementById("btnAdminLock")?.addEventListener("click", () => { setStoredAdminKey(""); state.adminData = null; state.adminError = ""; renderAdmin(); });
+    document.getElementById("btnAdminLock")?.addEventListener("click", () => {
+      setStoredAdminKey("");
+      state.adminData = null;
+      state.adminError = "";
+      state.adminRootLab = null;
+      state.adminRootLabError = "";
+      state.adminRootLabLoading = false;
+      renderAdmin();
+    });
   }
 
   // ---------- Global Shell Wiring & Keyboard Shortcuts ----------
@@ -1411,6 +1476,19 @@
     setTimeout(() => { ensureLearnCatalog().catch(() => {}); }, 800);
   }
 
-  window.SyfourPteApp = { version: APP_VERSION, state, ctx };
+  const appHandle = {
+    version: APP_VERSION,
+    state,
+    ctx,
+    refreshDashboard,
+    loadDashboard: refreshDashboard,
+    getDashboard: () => state.dashboard,
+    renderCurrentView,
+    openSession,
+    openLearnSession: openSession,
+    setView
+  };
+  window.SyfourPteApp = appHandle;
+  window.PteApp = appHandle;
   boot();
 })();
