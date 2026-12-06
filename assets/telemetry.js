@@ -19,7 +19,8 @@
     return;
   }
 
-  var VERSION = "m8-wave4";
+  var VERSION = "v2";
+  var BUG_SENT_COPY = "Thanks! Your report was sent.";
   var FLUSH_MS = 10000;
   var MAX_BATCH = 50;
   var MAX_BYTES = 60000;
@@ -85,6 +86,66 @@
       return randomId();
     }
   })();
+
+  function cleanFlowSlug(raw) {
+    try {
+      if (typeof raw !== "string") return null;
+      var s = raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+      return s ? trunc(s, 48) : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function readFlowFromLocation() {
+    try {
+      if (W.location && W.location.search) {
+        var sp = new URLSearchParams(W.location.search);
+        var fromSearch = cleanFlowSlug(sp.get("flow"));
+        if (fromSearch) return fromSearch;
+      }
+      var hash = (W.location && W.location.hash) || "";
+      var qIdx = hash.indexOf("?");
+      if (qIdx !== -1) {
+        var hp = new URLSearchParams(hash.slice(qIdx + 1));
+        var fromHash = cleanFlowSlug(hp.get("flow"));
+        if (fromHash) return fromHash;
+      }
+    } catch (_e) {}
+    return null;
+  }
+
+  var entryFlow = (function () {
+    var flowKey = "syfour_pte_entry_flow";
+    var fromUrl = readFlowFromLocation();
+    if (fromUrl) {
+      try {
+        W.sessionStorage.setItem(flowKey, fromUrl);
+      } catch (_e) {}
+      return fromUrl;
+    }
+    try {
+      var saved = cleanFlowSlug(W.sessionStorage.getItem(flowKey));
+      if (saved) return saved;
+    } catch (_e) {}
+    return null;
+  })();
+
+  function flowTrackOf(flow) {
+    if (!flow) return "direct";
+    return flow === "bundle" ? "bundle" : "feature";
+  }
+
+  function refreshEntryFlow() {
+    var fromUrl = readFlowFromLocation();
+    if (fromUrl && fromUrl !== entryFlow) {
+      entryFlow = fromUrl;
+      try {
+        W.sessionStorage.setItem("syfour_pte_entry_flow", fromUrl);
+      } catch (_e) {}
+    }
+    return entryFlow;
+  }
 
   function learnerId() {
     try {
@@ -205,6 +266,7 @@
             sid: sessionId,
             lid: learnerId(),
             app: appVersion(),
+            flow: refreshEntryFlow(),
             sentAt: nowIso(),
             events: queue.slice(0, n)
           });
@@ -289,7 +351,7 @@
 
   var INTERACTIVE =
     "button,a[href],input,select,textarea,label,summary,option,[role=button],[role=tab],[role=link],[role=menuitem]," +
-    "[role=checkbox],[role=radio],[role=switch],[role=option],[data-view],[data-studio],[data-go-view],[onclick],[contenteditable=true]";
+    "[role=checkbox],[role=radio],[role=switch],[role=option],[data-view],[data-studio],[data-learn-session],[data-session-id],[data-go-view],[data-flow],[onclick],[contenteditable=true]";
 
   // ---------- Session start & device context ----------
 
@@ -325,6 +387,7 @@
         ref = ru.host === W.location.host ? "self" : trunc(ru.host, 80);
       }
     } catch (_e) {}
+    var startFlow = refreshEntryFlow();
     push("session_start", {
       ua: trunc(nav.userAgent, 300),
       vw: W.innerWidth,
@@ -343,13 +406,16 @@
       referrer: ref,
       path: trunc(W.location.pathname, 120),
       hasQuery: !!W.location.search,
+      entryFlow: startFlow,
+      flowTrack: flowTrackOf(startFlow),
       utm: (function () {
         try {
           var sp = new URLSearchParams(W.location.search);
           var u = {};
-          ["utm_source", "utm_medium", "utm_campaign"].forEach(function (k) {
+          ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(function (k) {
             if (sp.get(k)) u[k] = trunc(sp.get(k), 40);
           });
+          if (startFlow) u.flow = startFlow;
           return u;
         } catch (_e) {
           return null;
@@ -897,10 +963,30 @@
     }
   }
 
+  function detectStudioSession() {
+    try {
+      var tab = D.querySelector(".studio-tab.active, [data-learn-session].active, [data-active-session], [data-learn-workspace][data-session-id]");
+      if (tab) {
+        var attr =
+          tab.getAttribute("data-studio") ||
+          tab.getAttribute("data-learn-session") ||
+          tab.getAttribute("data-active-session") ||
+          tab.getAttribute("data-session-id") ||
+          (tab.textContent || "").trim();
+        if (attr) return trunc(attr, 40);
+      }
+      var h = (W.location && W.location.hash) || "";
+      var m = /^#\/?learn\/([a-z0-9_-]+)/i.exec(h.split("?")[0]);
+      if (m && m[1]) return trunc(m[1].toLowerCase(), 40);
+    } catch (_e) {}
+    return null;
+  }
+
   var checkScheduled = false;
   function checkState() {
     checkScheduled = false;
     try {
+      refreshEntryFlow();
       var v = computeView();
       if (v && v !== currentView) {
         var from = currentView;
@@ -908,15 +994,19 @@
         currentView = v;
         viewSince = Date.now();
         viewsVisited[v] = (viewsVisited[v] || 0) + 1;
-        push("view_change", { from: from, to: v, dwellMs: from ? dwell : null });
+        var vcPayload = { from: from, to: v, dwellMs: from ? dwell : null };
+        if (entryFlow) vcPayload.entryFlow = entryFlow;
+        push("view_change", vcPayload);
         if (v !== "exam") examSig = null;
+        if (v !== "learn") currentStudio = null;
       }
-      var tab = D.querySelector(".studio-tab.active");
-      var studio = tab ? trunc(tab.getAttribute("data-studio") || (tab.textContent || "").trim(), 40) : null;
+      var studio = detectStudioSession();
       if (studio && studio !== currentStudio) {
         var prev = currentStudio;
         currentStudio = studio;
         if (prev !== null || currentView === "learn") push("studio_change", { from: prev, to: studio });
+      } else if (!studio && currentView !== "learn") {
+        currentStudio = null;
       }
       if (currentView === "exam") {
         var snap = examSnapshot();
@@ -930,14 +1020,20 @@
       }
     } catch (_e) {}
   }
+  var scanTimer = null;
   function scheduleCheck() {
-    if (checkScheduled) return;
-    checkScheduled = true;
-    try {
-      setTimeout(checkState, 300);
-    } catch (_e) {
-      checkScheduled = false;
+    if (!checkScheduled) {
+      checkScheduled = true;
+      try {
+        setTimeout(checkState, 300);
+      } catch (_e) {
+        checkScheduled = false;
+      }
     }
+    try {
+      if (scanTimer) clearTimeout(scanTimer);
+      scanTimer = setTimeout(runDomBugScan, 650);
+    } catch (_e) {}
   }
 
   function startObserver() {
@@ -1015,9 +1111,19 @@
       payload.vw = W.innerWidth;
       payload.vh = W.innerHeight;
       payload.studio = currentStudio;
+      payload.entryFlow = entryFlow;
       payload.crumbs = recentCrumbs.slice(-8);
       push(kind, payload);
     } catch (_e) {}
+  }
+
+  function classifyTextLeak(txt) {
+    if (/post[\s-]*(?:aug[\s-]*)?2025/i.test(txt)) return "legacy_policy_label";
+    if (/\bitem-(?:rop|wfd|hiw|lfib|rfib|rwfib|fib|ra|rs|di|rl|sgd|rts|asq|swt|sst|we|hcs|smw|rmcm|rmcs|lmcm|lmcs)-/i.test(txt)) {
+      return "internal_item_id";
+    }
+    if (/\b(?:undefined|NaN)\b|\[object Object\]|^\s*null\s*$/.test(txt)) return "js_value_leak";
+    return null;
   }
 
   function runDomBugScan() {
@@ -1027,7 +1133,7 @@
         var overflowPx = Math.round(docEl.scrollWidth - W.innerWidth);
         var worst = null;
         var worstRight = W.innerWidth;
-        var nodes = D.querySelectorAll("main *, #examOverlay *, #profileModal *");
+        var nodes = D.querySelectorAll("main *, #examOverlay *, #authModal *, #guideDrawer *, #bugReportModal *, #profileModal *");
         for (var i = 0; i < nodes.length && i < 600; i++) {
           var el = nodes[i];
           if (!el || !el.getBoundingClientRect) continue;
@@ -1061,28 +1167,39 @@
         }
       }
 
-      // Scan visible text nodes (including SVG <text>) for accidental null / undefined / NaN / [object Object] leaks
-      var roots = [D.getElementById("main"), D.getElementById("examOverlay"), D.getElementById("profileModal")];
-      var leakRe = /\b(undefined|NaN)\b|\[object Object\]|^\s*null\s*$/;
+      // Scan visible text nodes (including SVG <text>) for regressions:
+      // Post-Aug-2025 / Post-2025, internal item-rop-* IDs, undefined, NaN, [object Object], or bare null
+      var roots = [
+        D.getElementById("main"),
+        D.getElementById("examOverlay"),
+        D.getElementById("authModal"),
+        D.getElementById("guideDrawer"),
+        D.getElementById("bugReportModal"),
+        D.getElementById("profileModal"),
+        D.getElementById("toastHost"),
+        D.getElementById("appToast")
+      ];
       for (var ri = 0; ri < roots.length; ri++) {
         var root = roots[ri];
         if (!root || root.classList.contains("hidden")) continue;
         var tw = D.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
         var tn;
         var checked = 0;
-        while ((tn = tw.nextNode()) && checked < 800) {
+        while ((tn = tw.nextNode()) && checked < 1200) {
           checked++;
           var txt = (tn.nodeValue || "").trim();
-          if (!txt || txt.length > 240) continue;
-          if (!leakRe.test(txt)) continue;
+          if (!txt || txt.length > 1000) continue;
+          var leakType = classifyTextLeak(txt);
+          if (!leakType) continue;
           var pe = tn.parentElement;
           if (!pe) continue;
           var tag = (pe.tagName || "").toLowerCase();
           if (tag === "script" || tag === "style" || tag === "textarea" || tag === "input") continue;
-          if (pe.closest && pe.closest(".hidden, .sr-only")) continue;
+          if (pe.closest && pe.closest(".hidden, .sr-only, #view-admin")) continue;
           var dsc = elDesc(pe);
-          reportAnomalyOnce("text_leak_anomaly", currentView + "|" + txt.slice(0, 40), {
-            text: trunc(txt, 120),
+          reportAnomalyOnce("text_leak_anomaly", currentView + "|" + leakType + "|" + txt.slice(0, 40), {
+            leakType: leakType,
+            text: trunc(txt, 140),
             target: dsc,
             exam: currentView === "exam" ? examSnapshot() : null
           });
@@ -1090,17 +1207,6 @@
       }
     } catch (_e) {}
   }
-
-  // Trigger DOM bug scan shortly after view/studio/exam-step updates
-  try {
-    var scanTimer = null;
-    var origSchedule = scheduleCheck;
-    scheduleCheck = function () {
-      origSchedule();
-      if (scanTimer) clearTimeout(scanTimer);
-      scanTimer = setTimeout(runDomBugScan, 650);
-    };
-  } catch (_e) {}
 
   // Stuck busy button / scoring overlay watchdog (>14s continuously busy)
   var busySince = {};
@@ -1128,30 +1234,93 @@
     }, 4000);
   } catch (_e) {}
 
-  // Public internal telemetry API for app.js domain events & tester bug reports
+  function attachBugContext(p) {
+    var flow = refreshEntryFlow();
+    var activeView = computeView() || currentView;
+    var activeStudio = currentStudio || detectStudioSession();
+    p.entryFlow = p.entryFlow !== undefined ? p.entryFlow : flow;
+    p.flowTrack = p.flowTrack || flowTrackOf(p.entryFlow);
+    p.view = p.view || activeView;
+    p.studio = p.studio !== undefined ? p.studio : activeStudio;
+    p.crumbs = p.crumbs || recentCrumbs.slice(-12);
+    p.vw = p.vw || W.innerWidth;
+    p.vh = p.vh || W.innerHeight;
+    p.dpr = p.dpr || W.devicePixelRatio || 1;
+    p.overflowPx =
+      p.overflowPx != null
+        ? p.overflowPx
+        : D.documentElement
+          ? Math.max(0, Math.round(D.documentElement.scrollWidth - W.innerWidth))
+          : 0;
+    p.exam = p.exam !== undefined ? p.exam : activeView === "exam" ? examSnapshot() : null;
+    p.hash = p.hash !== undefined ? p.hash : trunc((W.location && W.location.hash) || "", 120);
+    p.path = p.path !== undefined ? p.path : trunc((W.location && W.location.pathname) || "/", 120);
+    p.appVersion = p.appVersion || appVersion();
+    p.counters = p.counters || { errors: counters.errors, apiFailures: counters.apiFailures };
+    p.online = p.online !== undefined ? p.online : navigator.onLine !== false;
+    return p;
+  }
+
+  // Public internal telemetry API for app.js domain events & consumer bug reports
   try {
     W.__syfourTel = {
+      BUG_CONFIRMATION_MESSAGE: BUG_SENT_COPY,
+      bugConfirmationMessage: BUG_SENT_COPY,
+      entryFlow: entryFlow,
+      getEntryFlow: function () {
+        return refreshEntryFlow();
+      },
       emit: function (kind, payload, immediateFlush) {
         try {
           if (!kind) return;
           var p = payload && typeof payload === "object" ? payload : {};
           if (kind === "tester_feedback") {
-            p.crumbs = recentCrumbs.slice(-12);
-            p.vw = W.innerWidth;
-            p.vh = W.innerHeight;
-            p.overflowPx = D.documentElement ? Math.max(0, Math.round(D.documentElement.scrollWidth - W.innerWidth)) : 0;
-            p.studio = currentStudio;
-            p.exam = currentView === "exam" ? examSnapshot() : null;
+            attachBugContext(p);
           }
           push(String(kind), p);
           if (immediateFlush) flush();
         } catch (_e) {}
       },
+      reportBug: function (details) {
+        try {
+          var src = typeof details === "string" ? { note: details } : details && typeof details === "object" ? details : {};
+          var noteText = trunc((src.note != null ? src.note : src.message) || "", 800) || "";
+          if (!noteText.trim()) {
+            return { ok: false, error: "note_required", message: "Please share a quick note about what happened." };
+          }
+          var payload = {};
+          for (var k in src) {
+            if (Object.prototype.hasOwnProperty.call(src, k) && k !== "statusEl" && k !== "onSent") {
+              payload[k] = src[k];
+            }
+          }
+          payload.category = trunc(src.category || "other", 40);
+          payload.note = noteText;
+          attachBugContext(payload);
+          push("tester_feedback", payload);
+          flush();
+          if (src.statusEl && typeof src.statusEl === "object" && "textContent" in src.statusEl) {
+            src.statusEl.textContent = BUG_SENT_COPY;
+          }
+          return {
+            ok: true,
+            message: BUG_SENT_COPY,
+            confirmationMessage: BUG_SENT_COPY,
+            entryFlow: payload.entryFlow,
+            flowTrack: payload.flowTrack
+          };
+        } catch (_e) {
+          return { ok: true, message: BUG_SENT_COPY, confirmationMessage: BUG_SENT_COPY };
+        }
+      },
       snapshot: function () {
+        var flow = refreshEntryFlow();
         return {
           sid: sessionId,
-          view: currentView,
-          studio: currentStudio,
+          entryFlow: flow,
+          flowTrack: flowTrackOf(flow),
+          view: computeView() || currentView,
+          studio: currentStudio || detectStudioSession(),
           crumbs: recentCrumbs.slice(-12),
           exam: currentView === "exam" ? examSnapshot() : null
         };
@@ -1194,7 +1363,14 @@
             .map(function (r) {
               return { path: cleanApiPath(r.name).path, ms: Math.round(r.duration), type: r.initiatorType };
             });
-          push("page_load", { nav: nt, fcp: vitals.fcp, lcp: vitals.lcp, resources: res.length, slowResources: slow });
+          push("page_load", {
+            nav: nt,
+            fcp: vitals.fcp,
+            lcp: vitals.lcp,
+            resources: res.length,
+            slowResources: slow,
+            entryFlow: refreshEntryFlow()
+          });
         } catch (_e) {}
       }, 1000);
     });
@@ -1223,8 +1399,11 @@
   } catch (_e) {}
 
   function sessionSummary(reason) {
+    var flow = refreshEntryFlow();
     return {
       reason: reason,
+      entryFlow: flow,
+      flowTrack: flowTrackOf(flow),
       durationMs: Date.now() - startedAt,
       activeMs: activeMs,
       views: viewsVisited,
@@ -1257,7 +1436,7 @@
       try {
         if (e && e.persisted) {
           sessionEnded = false;
-          push("session_resume", { sinceStartMs: Date.now() - startedAt });
+          push("session_resume", { sinceStartMs: Date.now() - startedAt, entryFlow: refreshEntryFlow() });
         }
       } catch (_e) {}
     });

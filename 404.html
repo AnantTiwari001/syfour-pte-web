@@ -3,60 +3,85 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Syfour Prep — PTE Academic (Post-Aug-2025) Free AI Practice &amp; Mock Exams</title>
-  <meta name="theme-color" content="#F1F2F4" />
-  <meta name="description" content="New Post-2025 PTE? Test If Your Template Will Get Flagged — Syfour Prep PTE Academic AI practice studio for Australia DHA visa targets, real acoustic pause analysis, 131+ original exam items, and strict full mock simulator." />
+  <title>Syfour Prep — PTE Academic</title>
+  <meta name="theme-color" content="#F2F7FF" />
+  <meta name="app-version" content="v2" />
+  <meta name="description" content="Syfour Prep — PTE Academic interactive AI practice studios, instant word-level pronunciation feedback, realistic timed mock exams, and continuous score readiness forecasting." />
   <link rel="canonical" href="https://pte.syfour.online/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Syfour Prep" />
-  <meta property="og:title" content="Syfour Prep — PTE Academic (Post-Aug-2025) AI Studio &amp; Full Mock" />
-  <meta property="og:description" content="Check if your PTE templates get flagged under Post-Aug-2025 human double-marking. Practice all 22 question types with real acoustic pause analysis and Australia DHA component floors." />
+  <meta property="og:title" content="Syfour Prep — PTE Academic" />
+  <meta property="og:description" content="Practice all 22 PTE Academic question types with instant pronunciation coaching, timed mock exams, smart mistake review, and personalized readiness forecasts." />
   <meta property="og:url" content="https://pte.syfour.online/" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Syfour Prep — PTE Academic (Post-Aug-2025)" />
-  <meta name="twitter:description" content="Post-Aug-2025 PTE Academic AI practice studios, 131+ original items, all-7 template safety auditor, and full timed mocks." />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Syfour Prep — PTE Academic","url":"https://pte.syfour.online/","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"en","description":"Independent AI self-study studio and full mock simulator for Post-Aug-2025 PTE Academic."}</script>
+  <meta name="twitter:title" content="Syfour Prep — PTE Academic" />
+  <meta name="twitter:description" content="Interactive PTE Academic practice studios, word-level pronunciation comparison, timed mocks, and continuous readiness tracking." />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Syfour Prep — PTE Academic","url":"https://pte.syfour.online/","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"en","description":"Interactive AI self-study studio and timed mock simulator for PTE Academic."}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave4-tel2" />
+  <link rel="stylesheet" href="/assets/styles.css?v=v2-live-1" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
   <div class="app-shell" id="appShell">
     <!-- Left Navigation Rail (Desktop) -->
     <aside class="sidebar" aria-label="Primary navigation">
-      <div>
+      <div class="sidebar-top">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">S</div>
           <div class="brand-copy">
             <span class="brand-name">Syfour Prep</span>
-            <span class="brand-tag">PTE Post-Aug-2025</span>
+            <span class="brand-tag">PTE Academic</span>
           </div>
         </div>
 
-        <nav class="nav-list">
-          <button type="button" class="nav-item active" data-view="home" id="nav-home">
+        <!-- Lively Streak Flame + XP Level Strip -->
+        <div class="gamify-strip" id="sidebarGamifyStrip" aria-label="Study streak and XP progress">
+          <div class="gamify-strip-row">
+            <span class="streak-pill" title="Daily study streak">
+              <span class="pill-emoji" aria-hidden="true">🔥</span>
+              <span id="sbStreak">0 days</span>
+            </span>
+            <span class="xp-pill" title="Total XP earned">
+              <span class="pill-emoji" aria-hidden="true">⚡</span>
+              <span id="sbXp">0 XP</span>
+            </span>
+          </div>
+          <div class="level-bar-wrap">
+            <div class="level-bar-meta">
+              <span class="level-label" id="sbLevel">Level 1</span>
+              <span class="level-next" id="sbLevelNext">0 / 100 XP</span>
+            </div>
+            <div class="level-bar" role="progressbar" aria-label="XP level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="level-bar-fill" id="sbXpFill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="Main sections">
+          <button type="button" class="nav-item active" data-nav="home" data-view="home" id="nav-home">
             <span class="nav-item-left">
               <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
               <span>Home</span>
             </span>
           </button>
-          <button type="button" class="nav-item" data-view="learn" id="nav-learn">
+          <button type="button" class="nav-item" data-nav="learn" data-view="learn" id="nav-learn">
             <span class="nav-item-left">
               <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5A2.5 2.5 0 0 1 22 22V5.5Z"/></svg>
               <span>Learn</span>
             </span>
           </button>
-          <button type="button" class="nav-item" data-view="exams" id="nav-exams">
+          <button type="button" class="nav-item" data-nav="exams" data-view="exams" id="nav-exams">
             <span class="nav-item-left">
               <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
               <span>Exams</span>
             </span>
           </button>
-          <button type="button" class="nav-item" data-view="progress" id="nav-progress">
+          <button type="button" class="nav-item" data-nav="progress" data-view="progress" id="nav-progress">
             <span class="nav-item-left">
               <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
               <span>Progress</span>
@@ -66,242 +91,71 @@
         </nav>
       </div>
 
+      <!-- Clean Profile Entry (navigates to #/profile) -->
       <div class="sidebar-footer">
-        <button type="button" class="profile-chip profile-chip-btn" id="btnOpenProfileModal" title="Profile, Exam Date &amp; Sync">
-          <div class="profile-avatar" id="sidebarAvatar">S</div>
+        <button type="button" class="profile-chip profile-chip-btn" id="btnOpenProfile" data-nav="profile" data-view="profile" title="Profile &amp; Settings">
+          <div class="profile-avatar" id="sidebarAvatar">G</div>
           <div class="profile-meta">
-            <div class="profile-label" id="sidebarProfileLine">Student · AU Proficient</div>
-            <div class="profile-sub" id="providerStatusLine">Offline Mock Mode</div>
+            <div class="profile-label" id="sidebarProfileName">Guest</div>
+            <div class="profile-sub" id="sidebarProfileSub">Sign in to save</div>
           </div>
-          <svg class="profile-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <svg class="profile-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </button>
-        <div class="legal-note">Syfour Prep is an independent AI self-study software tool. Not affiliated with or endorsed by Pearson PLC. All prompts are 100% original.</div>
       </div>
     </aside>
 
     <!-- Main Column -->
     <div class="main-col">
-      <!-- Mobile Compact Header -->
+      <!-- Mobile Compact Top Header -->
       <header class="mobile-header">
         <div class="mobile-brand">
           <div class="brand-mark brand-mark-sm" aria-hidden="true">S</div>
           <div>
             <strong class="mobile-brand-name">Syfour Prep</strong>
-            <div class="mobile-brand-sub">PTE Post-2025</div>
+            <div class="mobile-brand-sub">PTE Academic</div>
           </div>
         </div>
         <div class="mobile-header-actions">
-          <span class="chip chip-blue" id="mobileScoreBadge">AU Proficient</span>
-          <button type="button" class="btn btn-secondary btn-icon mobile-profile-btn" id="btnMobileProfile" aria-label="Profile">
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          <div class="mobile-gamify-pill" id="mobileGamifyPill" aria-label="Streak and XP">
+            <span class="mobile-streak">🔥 <span id="mobStreak">0</span></span>
+            <span class="mobile-xp-sep" aria-hidden="true">·</span>
+            <span class="mobile-xp">⚡ <span id="mobXp">0</span></span>
+          </div>
+          <button type="button" class="mobile-profile-btn" id="btnMobileProfile" data-nav="profile" data-view="profile" aria-label="Profile and Settings">
+            <span class="profile-avatar profile-avatar-sm" id="mobileAvatar">G</span>
           </button>
         </div>
       </header>
 
-      <main class="content-wrap" id="main" tabindex="-1">
-        <!-- ==================== VIEW 1: HOME ==================== -->
-        <section id="view-home" class="view-section">
-          <div class="page-head home-head">
-            <div>
-              <h1 class="page-title" id="homeGreeting">Good morning</h1>
-              <p class="page-sub" id="homeVisaSub">PTE Academic (Post-Aug-2025) · Every skill must clear its visa floor independently</p>
-            </div>
-            <div class="target-control">
-              <label for="homePresetSelect" class="target-control-label">Visa / Score Target (Post-Aug-2025)</label>
-              <div class="target-preset-bar">
-                <select id="homePresetSelect" class="input-area input-compact target-preset-select" aria-label="Post-Aug-2025 Visa Target Preset">
-                  <option value="au_student_500">AU Student 500 (Overall 47 · Min 36)</option>
-                  <option value="au_competent">AU Competent (L47 · R48 · W51 · S54)</option>
-                  <option value="au_proficient" selected>AU Proficient · 10 pts (L58 · R59 · W69 · S76)</option>
-                  <option value="au_superior">AU Superior · 20 pts (L69 · R70 · W85 · S88)</option>
-                  <option value="uniform_50">Uniform 50+ (All skills ≥ 50)</option>
-                  <option value="uniform_65">Uniform 65+ (All skills ≥ 65)</option>
-                  <option value="uniform_79">Uniform 79+ (All skills ≥ 79)</option>
-                </select>
-              </div>
-              <div class="segmented segmented-compact" role="group" aria-label="Quick Australia DHA presets">
-                <button type="button" class="seg-btn" data-target-preset="au_competent" id="goal50">Competent</button>
-                <button type="button" class="seg-btn active" data-target-preset="au_proficient" id="goal65">Proficient (10pt)</button>
-                <button type="button" class="seg-btn" data-target-preset="au_superior" id="goal79">Superior (20pt)</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="homeMetaRow" class="meta-strip"></div>
-
-          <div id="resumeExamBanner" class="resume-banner hidden"></div>
-
-          <div id="firstRunSlot"></div>
-
-          <!-- Estimated Readiness Hero Card -->
-          <div class="card readiness-hero-card">
-            <div class="card-head-row">
-              <div>
-                <h2 class="card-title">Estimated Readiness</h2>
-                <p class="card-sub">Every communicative skill must clear its Post-Aug-2025 visa floor independently — no averaging.</p>
-              </div>
-              <span class="chip chip-blue" id="homeFloorPill">L58 · R59 · W69 · S76</span>
-            </div>
-
-            <div class="readiness-grid">
-              <div class="readiness-score-box">
-                <div class="score-ring-wrap no-score">
-                  <svg class="score-ring-svg" viewBox="0 0 132 132" aria-hidden="true">
-                    <circle class="score-ring-track" cx="66" cy="66" r="56" />
-                    <circle class="score-ring-arc" id="homeScoreRing" cx="66" cy="66" r="56" stroke-dasharray="351.86" stroke-dashoffset="92" />
-                  </svg>
-                  <div class="score-ring-center">
-                    <span class="score-big" id="homeOverallScore">—</span>
-                    <span class="score-denom">/ 90</span>
-                  </div>
-                </div>
-                <div class="score-caption" id="homeScoreCaption">Estimated score</div>
-              </div>
-              <div class="skill-bars-wrap" id="homeSkillBars"></div>
-            </div>
-
-            <div id="homeVerdictStrip" class="verdict-strip"></div>
-
-            <div class="floor-legend">
-              <span id="homeVisaNote">Post-Aug-7-2025 Australia DHA Proficient English (10 pts): Listening 58, Reading 59, Writing 69, Speaking 76.</span>
-              <button type="button" class="btn btn-sm btn-secondary" data-go-view="progress">See full score profile</button>
-            </div>
-          </div>
-
-          <!-- Daily Study Plan + Quick vs Full Exam Cards -->
-          <div class="grid-2">
-            <div class="card">
-              <div class="card-head-row" style="margin-bottom:10px;">
-                <div>
-                  <h2 class="card-title">Today's plan · 25 min</h2>
-                  <p class="card-sub">Ranked by your biggest gap against your visa component floors.</p>
-                </div>
-                <span class="chip chip-neutral">3 steps</span>
-              </div>
-              <div id="homeDailyPlan"></div>
-            </div>
-
-            <div class="stack">
-              <div class="card cta-card-primary">
-                <div class="cta-card-top">
-                  <span class="chip chip-blue">Start here</span>
-                  <span class="cta-meta-text">25 min · 18 items</span>
-                </div>
-                <h2 class="card-title">Express Mock — 25 minutes</h2>
-                <p class="card-sub">All 3 parts in one short sitting. Gives you a real score in every skill.</p>
-                <div class="cta-card-action">
-                  <button type="button" class="btn btn-primary btn-full" id="btnHomeQuickExam">Start Express Mock</button>
-                </div>
-              </div>
-
-              <div class="card cta-card-secondary">
-                <div class="cta-card-top">
-                  <span class="chip chip-neutral">Full simulation</span>
-                  <span class="cta-meta-text">2h 15m · 65 scored + intro</span>
-                </div>
-                <h2 class="card-title">Full Mock Exam — 2h 15m</h2>
-                <p class="card-sub">Exam-day stamina: every task type, audio plays once, strict timing.</p>
-                <div class="cta-card-action">
-                  <button type="button" class="btn btn-secondary btn-full" id="btnHomeFullExam">Start Full Mock</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== VIEW 2: LEARN (5 STUDIOS) ==================== -->
-        <section id="view-learn" class="view-section hidden">
-          <div class="page-head" style="margin-bottom:14px;">
-            <div>
-              <h1 class="page-title">PTE Academic Learning Studio</h1>
-              <p class="page-sub">Skill-specific coaching without exam-clock pressure — slow audio, interactive labs &amp; instant fixes</p>
-            </div>
-          </div>
-
-          <div class="studio-tabs" role="tablist" aria-label="Learning Studios">
-            <button type="button" class="studio-tab active" role="tab" aria-selected="true" id="tab-pronunciation" aria-controls="learnStudioContent" data-studio="pronunciation">
-              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
-              <span class="tab-long">Pronunciation &amp; ASQ</span><span class="tab-short">Speaking</span>
-            </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-image-lecture" aria-controls="learnStudioContent" data-studio="image-lecture">
-              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 14v-3M12 14V8M16 14v-5"/><path d="M8 21h8"/></svg>
-              <span class="tab-long">Image &amp; Lecture</span><span class="tab-short">DI &amp; RL</span>
-            </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-frameworks" aria-controls="learnStudioContent" data-studio="frameworks">
-              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
-              <span class="tab-long">Speaking Frameworks</span><span class="tab-short">Templates</span>
-            </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-listening-writing" aria-controls="learnStudioContent" data-studio="listening-writing">
-              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/></svg>
-              <span class="tab-long">Listening to Writing</span><span class="tab-short">Listening</span>
-            </button>
-            <button type="button" class="studio-tab" role="tab" aria-selected="false" id="tab-reading-writing" aria-controls="learnStudioContent" data-studio="reading-writing">
-              <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              <span class="tab-long">Reading &amp; Essay</span><span class="tab-short">R &amp; W</span>
-            </button>
-          </div>
-
-          <div id="learnStudioContent" role="tabpanel" aria-labelledby="tab-pronunciation"></div>
-        </section>
-
-        <!-- ==================== VIEW 3: EXAMS HUB ==================== -->
-        <section id="view-exams" class="view-section hidden">
-          <div class="page-head">
-            <div>
-              <h1 class="page-title">PTE Academic — Exams Hub</h1>
-              <p class="page-sub">Same strict Post-Aug-2025 scoring and audio locks — choose full stamina, a sprint, or a custom question-type drill</p>
-            </div>
-          </div>
-
-          <div id="examsHubContent"></div>
-        </section>
-
-        <!-- ==================== VIEW 4: PROGRESS & MISTAKE BANK ==================== -->
-        <section id="view-progress" class="view-section hidden">
-          <div class="page-head">
-            <div>
-              <h1 class="page-title">Score Profile &amp; Mistake Bank</h1>
-              <p class="page-sub">Psychometric 10–90 composite, 6 enabling skills &amp; recurring errors to drill</p>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm no-print" data-go-view="exams">Take New Timed Exam →</button>
-          </div>
-
-          <div id="progressContent"></div>
-        </section>
-
-        <!-- ==================== VIEW 5: PRIVATE TELEMETRY DASHBOARD (#/admin) ==================== -->
-        <section id="view-admin" class="view-section hidden">
-          <div class="page-head">
-            <div>
-              <h1 class="page-title">Telemetry &amp; Platform Insights</h1>
-              <p class="page-sub">Private operator dashboard — live sessions, conversion funnel, API latency, errors &amp; mic diagnostics</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" data-go-view="home">← Back to Student App</button>
-          </div>
+      <!-- Main Dynamic Views Container -->
+      <main class="content-wrap main" id="main" tabindex="-1">
+        <section id="view-home" class="view view-section active" aria-label="Home"></section>
+        <section id="view-learn" class="view view-section hidden" aria-label="Learn"></section>
+        <section id="view-exams" class="view view-section hidden" aria-label="Exams"></section>
+        <section id="view-progress" class="view view-section hidden" aria-label="Progress"></section>
+        <section id="view-profile" class="view view-section hidden" aria-label="Profile and Settings"></section>
+        <section id="view-onboarding" class="view view-section hidden" aria-label="Welcome Setup"></section>
+        <section id="view-admin" class="view view-section hidden" aria-label="Admin Insights">
           <div id="adminContent"></div>
         </section>
-
-        <footer class="mobile-legal-footer no-print">
-          Syfour Prep is an independent AI self-study software tool. Not affiliated with or endorsed by Pearson PLC. All prompts are 100% original.
-        </footer>
       </main>
     </div>
 
-    <!-- Mobile Bottom Nav -->
+    <!-- Mobile Bottom Navigation (4 Roomy Tabs) -->
     <nav class="mobile-nav" aria-label="Mobile navigation">
-      <button type="button" class="mobile-nav-btn active" data-view="home">
+      <button type="button" class="mobile-nav-btn active" data-nav="home" data-view="home">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
         <span>Home</span>
       </button>
-      <button type="button" class="mobile-nav-btn" data-view="learn">
+      <button type="button" class="mobile-nav-btn" data-nav="learn" data-view="learn">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5A2.5 2.5 0 0 1 22 22V5.5Z"/></svg>
         <span>Learn</span>
       </button>
-      <button type="button" class="mobile-nav-btn" data-view="exams">
+      <button type="button" class="mobile-nav-btn" data-nav="exams" data-view="exams">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
         <span>Exams</span>
       </button>
-      <button type="button" class="mobile-nav-btn" data-view="progress">
+      <button type="button" class="mobile-nav-btn" data-nav="progress" data-view="progress">
         <span class="mobile-nav-icon-wrap">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
           <span class="mobile-nav-badge hidden" id="mobileMistakeCount">0</span>
@@ -311,160 +165,127 @@
     </nav>
   </div>
 
-  <!-- Full-Screen Clinical Distraction-Free Exam Mode Overlay -->
+  <!-- Full-Screen Calm Focused Exam Mode Overlay -->
   <div id="examOverlay" class="exam-fullscreen hidden" role="dialog" aria-modal="true" aria-label="PTE Academic Exam Runner">
-    <header class="exam-topbar" id="examTopbar"></header>
+    <header class="exam-topbar" id="examTopbar">
+      <div class="exam-topbar-slots" id="examTopbarContent"></div>
+      <button type="button" class="exam-bug-btn" id="btnExamBug" title="Report a bug" aria-label="Report a bug">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+      </button>
+    </header>
     <div class="exam-progress-bar" aria-hidden="true"><div class="exam-progress-fill" id="examProgressFill"></div></div>
-    <div class="exam-stage">
+    <div class="exam-stage" id="examStage">
       <div class="exam-stage-inner" id="examStageInner"></div>
     </div>
     <footer class="exam-footer" id="examFooter"></footer>
   </div>
 
-  <!-- Student Profile, Exam Countdown, PIN Lock & Cross-Device Sync Modal -->
-  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
-    <div class="modal-card">
+  <!-- Sign-In / Sign-Up Modal (Google-first + Verified Email/Password + 6-Digit OTP) -->
+  <div id="authModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card auth-modal-card">
       <div class="modal-head">
         <div>
-          <h2 class="card-title" id="profileModalTitle" style="margin:0;">Student Profile &amp; Exam Goal</h2>
-          <p class="card-sub">Set your Post-Aug-2025 visa floors, PIN-protect your handle, or sync across devices.</p>
+          <span class="chip chip-violet auth-modal-kicker" id="authModalKicker">Sync &amp; Save</span>
+          <h2 class="modal-title" id="authModalTitle">Save your progress</h2>
+          <p class="card-sub" id="authModalSub">Keep your scores, recordings, streak, and personal study plan synced across every device.</p>
         </div>
-        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseProfileModal" aria-label="Close">
+        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseAuthModal" aria-label="Close">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
-      <div class="stack-sm">
+      <div id="authCredentialsStep" class="stack-sm">
+        <button type="button" class="btn btn-google btn-full btn-lg" id="btnAuthGoogle">
+          <svg class="google-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z"/>
+            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.87 8.88 4.76 12 4.76Z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="auth-divider" aria-hidden="true"><span>or with email</span></div>
+
+        <div class="segmented auth-mode-tabs" role="tablist" aria-label="Email authentication mode">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-auth-tab="signin" id="authTabSignIn">Sign in</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-auth-tab="signup" id="authTabSignUp">Create account</button>
+        </div>
+
+        <form id="authEmailForm" class="stack-xs" novalidate>
+          <div id="authNameWrap" class="hidden">
+            <label for="authNameInput" class="field-label">Your name</label>
+            <input type="text" id="authNameInput" class="input-area input-compact" placeholder="e.g. Aarav" autocomplete="name" />
+          </div>
+          <div>
+            <label for="authEmailInput" class="field-label">Email</label>
+            <input type="email" id="authEmailInput" class="input-area input-compact" placeholder="you@example.com" autocomplete="email" required />
+          </div>
+          <div>
+            <label for="authPasswordInput" class="field-label">Password</label>
+            <input type="password" id="authPasswordInput" class="input-area input-compact" placeholder="Minimum 6 characters" autocomplete="current-password" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-full" id="btnAuthSubmit">Sign in</button>
+        </form>
+      </div>
+
+      <!-- 6-Digit Email OTP Verification Step -->
+      <div id="authOtpStep" class="stack-sm hidden">
+        <div class="otp-callout">
+          <div class="otp-callout-title">Check your inbox</div>
+          <p class="card-sub" id="authOtpHint">Enter the 6-digit verification code we sent to your email address.</p>
+        </div>
         <div>
-          <label for="profNameInput" class="field-label">Display Name</label>
-          <input type="text" id="profNameInput" class="input-area input-compact" placeholder="e.g. Aarav" />
+          <label for="authOtpInput" class="field-label">6-digit code</label>
+          <input type="text" id="authOtpInput" class="input-area otp-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" />
         </div>
-        <div class="grid-equal-2">
-          <div>
-            <label for="profDateInput" class="field-label">Target PTE Exam Date</label>
-            <input type="date" id="profDateInput" class="input-area input-compact" />
-          </div>
-          <div>
-            <label for="profPresetSelect" class="field-label">Visa Component Target</label>
-            <select id="profPresetSelect" class="input-area input-compact">
-              <option value="au_student_500">AU Student 500 (47 / min 36)</option>
-              <option value="au_competent">AU Competent (L47 R48 W51 S54)</option>
-              <option value="au_proficient">AU Proficient 10pt (L58 R59 W69 S76)</option>
-              <option value="au_superior">AU Superior 20pt (L69 R70 W85 S88)</option>
-              <option value="uniform_50">Uniform 50+ (All ≥ 50)</option>
-              <option value="uniform_65">Uniform 65+ (All ≥ 65)</option>
-              <option value="uniform_79">Uniform 79+ (All ≥ 79)</option>
-            </select>
-          </div>
+        <button type="button" class="btn btn-emerald btn-full" id="btnAuthVerifyOtp">Verify &amp; continue</button>
+        <div class="otp-actions">
+          <button type="button" class="link-btn" id="btnAuthBackToForm">← Change email</button>
+          <button type="button" class="link-btn" id="btnAuthResendOtp">Resend code</button>
         </div>
-        <label class="nepali-opt-row" for="profNepaliCoachToggle">
-          <input type="checkbox" id="profNepaliCoachToggle" />
-          <span>
-            <strong>नेपालीमा बुझ्नुहोस् (Nepali Coach Helper)</strong>
-            <small>Adds a short Nepali takeaway inside AI Coach explanations. Exam prompts stay 100% English.</small>
-          </span>
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-primary" id="btnSaveProfile">Save Profile</button>
-        </div>
+      </div>
 
-        <hr class="modal-divider" />
+      <div id="authStatusLine" class="modal-status" role="status" aria-live="polite"></div>
 
-        <div class="auth-panel" id="profAuthPanel">
-          <div class="pin-panel-head">
-            <label class="field-label" style="margin:0;">Syfour Account (Real Sync &amp; Cloud Backup)</label>
-            <span class="chip chip-neutral" id="profAuthBadge">Guest Mode</span>
-          </div>
-          <p class="card-sub" style="margin:4px 0 8px;">Optional: sign in with email to keep your scores, mistake bank, and study streak permanently tied to your account. Current guest progress migrates automatically.</p>
-
-          <div id="profAuthSignedIn" class="hidden">
-            <div class="auth-signed-box">
-              <div>
-                <div class="auth-signed-email" id="profAuthEmailText"></div>
-                <div class="auth-signed-sub">Signed in · Cloud-synced across devices</div>
-              </div>
-              <button type="button" class="btn btn-sm btn-secondary" id="btnAuthSignOut">Sign Out</button>
-            </div>
-          </div>
-
-          <div id="profAuthFormWrap">
-            <div class="segmented segmented-compact auth-mode-tabs" role="tablist" aria-label="Account sign-in mode">
-              <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-auth-tab="signin" id="authTabSignIn">Sign In</button>
-              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-auth-tab="signup" id="authTabSignUp">Create Account</button>
-              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-auth-tab="magic" id="authTabMagic">Magic Link</button>
-            </div>
-            <div class="stack-xs" style="margin-top:8px;">
-              <input type="email" id="authEmailInput" class="input-area input-compact" placeholder="you@example.com" autocomplete="email" />
-              <div id="authPasswordWrap">
-                <input type="password" id="authPasswordInput" class="input-area input-compact" placeholder="Password (min 6 characters)" autocomplete="current-password" />
-              </div>
-              <div class="sync-input-row">
-                <button type="button" class="btn btn-primary" id="btnAuthSubmit">Sign In</button>
-                <span class="auth-hint-inline" id="authModeHint">Guest progress transfers automatically.</span>
-              </div>
-            </div>
-          </div>
-          <div id="authStatusLine" class="modal-status" role="status" aria-live="polite"></div>
-        </div>
-
-        <hr class="modal-divider" />
-
-        <div class="pin-panel">
-          <div class="pin-panel-head">
-            <label for="profNewPinInput" class="field-label" style="margin:0;">Profile PIN Lock (optional, 4–6 digits)</label>
-            <span class="chip chip-neutral" id="profPinBadge">Unlocked</span>
-          </div>
-          <p class="card-sub" style="margin:4px 0 8px;">Prevents others from opening your study handle on a shared computer or lab.</p>
-          <div id="profCurrentPinWrap" class="hidden" style="margin-bottom:8px;">
-            <input type="password" inputmode="numeric" maxlength="6" id="profCurrentPinInput" class="input-area input-compact" placeholder="Current PIN (required to change or remove)" autocomplete="off" />
-          </div>
-          <div class="sync-input-row">
-            <input type="password" inputmode="numeric" maxlength="6" id="profNewPinInput" class="input-area input-compact" placeholder="Set 4–6 digit PIN (e.g. 2580)" autocomplete="off" />
-            <button type="button" class="btn btn-secondary" id="btnSavePin">Set PIN</button>
-            <button type="button" class="btn btn-ghost hidden" id="btnRemovePin">Remove</button>
-          </div>
-        </div>
-
-        <hr class="modal-divider" />
-
-        <div class="sync-panel">
-          <label for="profSwitchInput" class="field-label">Switch / Sync Study Handle (across devices)</label>
-          <div class="sync-id-row">Current ID: <code id="profCurrentId"></code></div>
-          <div class="sync-input-row">
-            <input type="text" id="profSwitchInput" class="input-area input-compact" placeholder="Enter study handle" autocomplete="off" autocapitalize="off" spellcheck="false" />
-            <button type="button" class="btn btn-secondary" id="btnSwitchProfile">Switch</button>
-          </div>
-          <div id="profSwitchPinWrap" class="hidden" style="margin-top:8px;">
-            <div class="sync-input-row">
-              <input type="password" inputmode="numeric" maxlength="6" id="profSwitchPinInput" class="input-area input-compact" placeholder="Enter 4–6 digit PIN for this handle" autocomplete="off" />
-              <button type="button" class="btn btn-primary" id="btnSwitchProfilePin">Unlock</button>
-            </div>
-          </div>
-          <p class="field-warn">Don't use your personal email as a handle. Add a PIN above if you study on shared devices.</p>
-
-          <div class="backup-row">
-            <button type="button" class="btn btn-sm btn-secondary" id="btnExportProgress">Export Progress (.json)</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="btnImportProgress">Import Progress (.json)</button>
-            <input type="file" id="profImportFile" accept="application/json,.json" class="hidden" />
-          </div>
-          <div id="profModalStatus" class="modal-status" role="status" aria-live="polite"></div>
-        </div>
+      <div class="auth-modal-foot">
+        <button type="button" class="link-btn auth-guest-link" id="btnAuthContinueGuest">Continue as Guest</button>
       </div>
     </div>
   </div>
 
-  <!-- Lightweight Internal-Tester 1-Click Issue Flagger (captures full page/exam/breadcrumb context) -->
-  <button type="button" class="bug-fab no-print" id="btnOpenBugModal" title="Flag a UI, audio, or scoring issue on this screen">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-    <span>Flag issue</span>
+  <!-- Reusable Knowledge Guide Slide-Over Drawer -->
+  <div id="guideDrawer" class="guide-drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="guideDrawerTitle">
+    <aside class="guide-drawer" tabindex="-1">
+      <div class="guide-drawer-head">
+        <div>
+          <span class="chip chip-blue" id="guideDrawerKicker">Quick Guide</span>
+          <h2 class="guide-drawer-title" id="guideDrawerTitle">How PTE Academic Works</h2>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseGuideDrawer" aria-label="Close guide">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="guide-drawer-tabs" id="guideDrawerTabs" role="tablist" aria-label="Guide topics"></div>
+      <div class="guide-drawer-body" id="guideDrawerBody"></div>
+      <div class="guide-drawer-foot" id="guideDrawerFooter">
+        <button type="button" class="btn btn-primary btn-full" id="btnGuideDrawerDone">Got it</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Subtle Icon-Only Floating Bug Report Button (hidden during exams via body.exam-open) -->
+  <button type="button" class="bug-fab no-print" id="btnOpenBugModal" title="Report a bug" aria-label="Report a bug" data-tooltip="Report a bug">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
   </button>
 
+  <!-- Clean Consumer Bug Report Modal (diagnostic context attached silently in JS) -->
   <div id="bugReportModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="bugModalTitle">
-    <div class="modal-card" style="max-width:460px;">
+    <div class="modal-card bug-modal-card">
       <div class="modal-head">
         <div>
-          <h2 class="card-title" id="bugModalTitle" style="margin:0;">Flag an Issue (Internal Beta)</h2>
-          <p class="card-sub">Automatically attaches current screen, question ID, viewport, and recent actions.</p>
+          <h2 class="modal-title" id="bugModalTitle">Report a bug</h2>
+          <p class="card-sub">Spot something off with audio, scoring, or layout? Tell us quickly and we'll look right into it.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseBugModal" aria-label="Close">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -472,31 +293,37 @@
       </div>
       <div class="stack-sm">
         <div>
-          <label for="bugCategorySel" class="field-label">Category</label>
+          <label for="bugCategorySel" class="field-label">What kind of issue?</label>
           <select id="bugCategorySel" class="input-area input-compact">
-            <option value="audio_mic">Audio / Microphone</option>
-            <option value="scoring_ai">Scoring / AI Feedback</option>
-            <option value="ui_layout">UI / Layout / Visual</option>
-            <option value="broken_flow">Broken Button / Stuck Flow</option>
-            <option value="ux_confusing">Confusing Wording / UX</option>
-            <option value="other">Other</option>
+            <option value="audio_mic">Audio or Microphone</option>
+            <option value="scoring_ai">Scoring or Feedback</option>
+            <option value="ui_layout">Visual or Layout</option>
+            <option value="broken_flow">Button or Stuck Screen</option>
+            <option value="ux_confusing">Confusing Wording</option>
+            <option value="other">Something else</option>
           </select>
         </div>
         <div>
           <label for="bugNoteInput" class="field-label">What happened?</label>
-          <textarea id="bugNoteInput" class="input-area" rows="3" placeholder="e.g., Audio clipped on last word, or submit felt slow…"></textarea>
+          <textarea id="bugNoteInput" class="input-area" rows="3" placeholder="e.g., Audio paused early, or score didn't load…"></textarea>
         </div>
-        <div id="bugContextPreview" class="field-hint" style="font-family:monospace;font-size:11.5px;"></div>
+        <div id="bugReportStatus" class="modal-status" role="status" aria-live="polite"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="btnCancelBugModal">Cancel</button>
-          <button type="button" class="btn btn-primary" id="btnSubmitBugReport">Send Issue Report</button>
+          <button type="button" class="btn btn-primary" id="btnSubmitBugReport">Send report</button>
         </div>
       </div>
     </div>
   </div>
 
+  <div id="toastHost" aria-live="polite" aria-atomic="true"></div>
+
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=m8-wave4-tel2"></script>
-  <script src="/assets/app.js?v=m8-wave4-tel2"></script>
+  <script src="/assets/telemetry.js?v=v2-live-1"></script>
+  <script src="/assets/audio-engine.js?v=v2-live-1"></script>
+  <script src="/assets/ui-home-profile.js?v=v2-live-1"></script>
+  <script src="/assets/ui-learn.js?v=v2-live-1"></script>
+  <script src="/assets/ui-exams-progress.js?v=v2-live-1"></script>
+  <script src="/assets/app.js?v=v2-live-1"></script>
 </body>
 </html>

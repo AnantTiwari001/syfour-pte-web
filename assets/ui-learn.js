@@ -1,0 +1,4805 @@
+/* ============================================================================
+ * Syfour Prep PTE v2 — Learn Hub & Distraction-Free Focused Workspaces
+ * Exposes window.SyfourViewsLearn (classic browser script, zero bundler)
+ * ============================================================================ */
+(function (global) {
+  "use strict";
+
+  var RA_GUIDE_STORAGE_KEY = "syfour_pte_ra_guide_seen_v2";
+  var RA_SEEN_STORAGE_KEY = "syfour_pte_ra_seen_ids_v2";
+  var PREF_ACCENT_STORAGE_KEY = "syfour_pte_preferred_accent";
+  var ENTRY_FLOW_SESSION_KEY = "syfour_pte_entry_flow";
+  var NEPALI_STORAGE_KEY = "syfour_pte_nepali_coach";
+
+  var VALID_ACCENTS = ["en-AU", "en-GB", "en-US", "en-IN"];
+  var ACCENT_LABELS = {
+    "en-AU": "AU",
+    "en-GB": "UK",
+    "en-US": "US",
+    "en-IN": "IN",
+  };
+  var ACCENT_FULL_LABELS = {
+    "en-AU": "Australian (en-AU)",
+    "en-GB": "British (en-GB)",
+    "en-US": "North American (en-US)",
+    "en-IN": "Indian (en-IN)",
+  };
+
+  var SESSION_ALIASES = {
+    "read-aloud": "read-aloud",
+    "repeat-sentence": "repeat-sentence",
+    "asq": "answer-short-question",
+    "answer-short-question": "answer-short-question",
+    "describe-image": "describe-image",
+    "retell-lecture": "retell-lecture",
+    "sgd": "summarize-group-discussion",
+    "summarize-group-discussion": "summarize-group-discussion",
+    "rts": "respond-to-situation",
+    "respond-to-situation": "respond-to-situation",
+    "wfd": "write-from-dictation",
+    "write-from-dictation": "write-from-dictation",
+    "sst": "summarize-spoken-text",
+    "summarize-spoken-text": "summarize-spoken-text",
+    "reading-fib": "fill-in-blanks",
+    "fib": "fill-in-blanks",
+    "fill-in-blanks": "fill-in-blanks",
+    "reorder": "reorder-paragraphs",
+    "reorder-paragraphs": "reorder-paragraphs",
+    "swt": "summarize-written-text",
+    "summarize-written-text": "summarize-written-text",
+    "essay": "write-essay",
+    "write-essay": "write-essay",
+    "originality": "originality-check",
+    "originality-check": "originality-check",
+    "template-audit": "originality-check",
+  };
+
+  var SESSION_META = {
+    "read-aloud": {
+      sessionId: "read-aloud",
+      title: "Read Aloud",
+      shortDescription: "Crisp final consonants, steady pacing, and natural phrasing across 20 passages.",
+      questionType: "read_aloud",
+      estimatedMinutes: 6,
+      xp: 45,
+      badge: "High Impact",
+      targetSkills: ["Speaking", "Reading"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: true,
+      poolSize: 5,
+    },
+    "repeat-sentence": {
+      sessionId: "repeat-sentence",
+      title: "Repeat Sentence",
+      shortDescription: "Build clean short-term recall from 7-word warmups to 16-word academic sentences.",
+      questionType: "repeat_sentence",
+      estimatedMinutes: 6,
+      xp: 35,
+      badge: "High Impact",
+      targetSkills: ["Listening", "Speaking"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "write-from-dictation": {
+      sessionId: "write-from-dictation",
+      title: "Write from Dictation",
+      shortDescription: "Lock in plural -s, -ed endings, and tricky academic spellings across accents.",
+      questionType: "write_from_dictation",
+      estimatedMinutes: 6,
+      xp: 35,
+      badge: "Top Score Driver",
+      targetSkills: ["Listening", "Writing"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "fill-in-blanks": {
+      sessionId: "fill-in-blanks",
+      title: "Reading: Fill in the Blanks",
+      shortDescription: "Tap inline gaps to master academic collocations, prepositions, and word forms.",
+      questionType: "reading_writing_fib",
+      estimatedMinutes: 7,
+      xp: 35,
+      badge: "High Impact",
+      targetSkills: ["Reading", "Writing"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "describe-image": {
+      sessionId: "describe-image",
+      title: "Describe Image",
+      shortDescription: "Turn charts, cycles, and tables into clear spoken key facts without stiff templates.",
+      questionType: "describe_image",
+      estimatedMinutes: 7,
+      xp: 40,
+      badge: "Trending",
+      targetSkills: ["Speaking"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "summarize-group-discussion": {
+      sessionId: "summarize-group-discussion",
+      title: "Summarize Group Discussion",
+      shortDescription: "Track three speakers on a clean noteboard and attribute viewpoints in your own voice.",
+      questionType: "summarize_group_discussion",
+      estimatedMinutes: 8,
+      xp: 45,
+      badge: "Trending",
+      targetSkills: ["Listening", "Speaking"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "respond-to-situation": {
+      sessionId: "respond-to-situation",
+      title: "Respond to a Situation",
+      shortDescription: "Match tone and register naturally for professors, classmates, and shift managers.",
+      questionType: "respond_to_situation",
+      estimatedMinutes: 6,
+      xp: 35,
+      badge: "Quick Win",
+      targetSkills: ["Speaking"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "summarize-spoken-text": {
+      sessionId: "summarize-spoken-text",
+      title: "Summarize Spoken Text",
+      shortDescription: "Compress spoken lectures into a crisp 50–70 word summary covering core points.",
+      questionType: "summarize_spoken_text",
+      estimatedMinutes: 8,
+      xp: 40,
+      badge: "High Impact",
+      targetSkills: ["Listening", "Writing"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "write-essay": {
+      sessionId: "write-essay",
+      title: "Write Essay",
+      shortDescription: "Draft natural 200–300 word essays with balanced reasoning and clean cohesion.",
+      questionType: "write_essay",
+      estimatedMinutes: 12,
+      xp: 50,
+      badge: "High Impact",
+      targetSkills: ["Writing"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "retell-lecture": {
+      sessionId: "retell-lecture",
+      title: "Retell Lecture",
+      shortDescription: "Take fast 3-column notes while listening and deliver an unscripted 40-second retell.",
+      questionType: "retell_lecture",
+      estimatedMinutes: 7,
+      xp: 40,
+      badge: "Trending",
+      targetSkills: ["Listening", "Speaking"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: true,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "summarize-written-text": {
+      sessionId: "summarize-written-text",
+      title: "Summarize Written Text",
+      shortDescription: "Combine key arguments into a single well-punctuated 5–75 word sentence.",
+      questionType: "summarize_written_text",
+      estimatedMinutes: 7,
+      xp: 35,
+      badge: "Quick Win",
+      targetSkills: ["Reading", "Writing"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "reorder-paragraphs": {
+      sessionId: "reorder-paragraphs",
+      title: "Reorder Paragraphs",
+      shortDescription: "Spot pronoun links, chronology, and claim-to-evidence flow across paragraph pairs.",
+      questionType: "reorder_paragraphs",
+      estimatedMinutes: 6,
+      xp: 35,
+      badge: "Quick Win",
+      targetSkills: ["Reading"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "answer-short-question": {
+      sessionId: "answer-short-question",
+      title: "Answer Short Question",
+      shortDescription: "Fast audio-only rapid fire across 24 general knowledge questions with live streak.",
+      questionType: "answer_short_question",
+      estimatedMinutes: 4,
+      xp: 20,
+      badge: "Quick Win",
+      targetSkills: ["Listening", "Speaking"],
+      hasAudio: true,
+      hasAccent: true,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 5,
+    },
+    "originality-check": {
+      sessionId: "originality-check",
+      title: "Originality & Phrasing Check",
+      shortDescription: "Check any of the 7 open-response tasks for stiff phrasing and tap instant rewrites.",
+      questionType: "originality_check",
+      estimatedMinutes: 5,
+      xp: 25,
+      badge: "Tool",
+      targetSkills: ["Speaking", "Writing"],
+      hasAudio: false,
+      hasAccent: false,
+      hasLoop: false,
+      hasGuides: false,
+      poolSize: 1,
+    },
+  };
+
+  var ALL_SESSION_ORDER = [
+    "read-aloud",
+    "repeat-sentence",
+    "write-from-dictation",
+    "fill-in-blanks",
+    "describe-image",
+    "summarize-group-discussion",
+    "respond-to-situation",
+    "summarize-spoken-text",
+    "write-essay",
+    "retell-lecture",
+    "summarize-written-text",
+    "reorder-paragraphs",
+    "answer-short-question",
+    "originality-check",
+  ];
+
+  // Runtime teardown hooks so audio / timers / popovers clean up cleanly between renders
+  var _cleanupFns = [];
+  var _manifestRequested = false;
+  var _userPlayAudio = null;
+
+  function registerCleanup(fn) {
+    if (typeof fn === "function") _cleanupFns.push(fn);
+  }
+
+  function runCleanups() {
+    while (_cleanupFns.length) {
+      var fn = _cleanupFns.pop();
+      try { fn(); } catch (_) {}
+    }
+    stopUserTakePlayback();
+  }
+
+  function stopActiveAudioAndRecording() {
+    runCleanups();
+    var eng = getAudioEngine();
+    if (eng) {
+      try { eng.stop(); } catch (_) {}
+      try { eng.stopWordSlice(); } catch (_) {}
+      try {
+        if (eng.isRecording && eng.isRecording()) eng.cancelRecording();
+      } catch (_) {}
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * Helpers: Escaping, Icons, State, Context, Styles
+   * -------------------------------------------------------------------------- */
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function clamp(num, min, max) {
+    return Math.min(max, Math.max(min, num));
+  }
+
+  function countWords(text) {
+    var clean = String(text || "").trim();
+    if (!clean) return 0;
+    return clean.split(/\s+/).filter(Boolean).length;
+  }
+
+  function countSentences(text) {
+    var clean = String(text || "").trim();
+    if (!clean) return 0;
+    var parts = clean.split(/[.!?]+(?:\s+|$)/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return parts.length;
+  }
+
+  function fmtTimer(sec) {
+    var s = Math.max(0, Math.round(Number(sec) || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
+  function fmtMediaSec(sec) {
+    var s = Math.max(0, Math.floor(Number(sec) || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
+  function svgIcon(name) {
+    var icons = {
+      arrowLeft: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>',
+      arrowRight: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+      chevronLeft: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+      chevronRight: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+      play: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 5.25a1 1 0 0 1 1.52-.85l10.2 6.75a1 1 0 0 1 0 1.7l-10.2 6.75a1 1 0 0 1-1.52-.85V5.25Z"/></svg>',
+      pause: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.5" height="15" rx="1.4"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1.4"/></svg>',
+      stop: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.4"/></svg>',
+      mic: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5v4"/><path d="M8.5 21.5h7"/></svg>',
+      volume: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>',
+      loop: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+      spark: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/></svg>',
+      check: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
+      close: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+      up: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>',
+      down: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+      eye: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    };
+    return icons[name] || "";
+  }
+
+  function ensureLearnFallbackStyles() {
+    if (typeof document === "undefined" || document.getElementById("syfour-learn-v2-fallback")) return;
+    var style = document.createElement("style");
+    style.id = "syfour-learn-v2-fallback";
+    style.textContent = [
+      ".learn-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:24px 0 12px;flex-wrap:wrap;}",
+      ".learn-section-title{margin:0;font-family:var(--font-display);font-size:19px;font-weight:800;color:var(--ink);letter-spacing:-0.015em;}",
+      ".learn-section-sub{margin:2px 0 0;font-size:13.5px;color:var(--muted);}",
+      ".explore-rail-arrows{display:inline-flex;align-items:center;gap:6px;}",
+      ".mastery-bar-track{height:7px;border-radius:999px;background:var(--fill-2);overflow:hidden;margin-top:8px;}",
+      ".mastery-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#3b82f6,#10b981);transition:width 240ms ease;}",
+      ".session-steps-pills{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}",
+      ".session-step-pill{width:28px;height:28px;border-radius:999px;border:2px solid var(--line);background:var(--fill);color:var(--muted);font-family:var(--font-display);font-size:12px;font-weight:800;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;}",
+      ".session-step-pill.current{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-hover);box-shadow:0 0 0 3px rgba(37,99,235,0.16);}",
+      ".session-step-pill.done{border-color:var(--emerald);background:var(--emerald);color:#ffffff;}",
+      ".session-xp-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--gold-soft);border:1.5px solid var(--gold-line);color:var(--gold-ink);font-family:var(--font-display);font-size:12px;font-weight:800;white-space:nowrap;}",
+      ".session-xp-pill.earned{background:var(--emerald-soft);border-color:var(--emerald-line);color:var(--emerald-ink);}",
+      ".ctrl-loop{width:108px;min-width:108px;justify-content:center;flex-shrink:0;}",
+      ".ctrl-guides{width:128px;min-width:128px;justify-content:center;flex-shrink:0;}",
+      ".ctrl-speed{width:76px;min-width:76px;justify-content:center;flex-shrink:0;}",
+      ".ctrl-help{width:38px;min-width:38px;padding:0;justify-content:center;flex-shrink:0;font-size:15px;}",
+      ".ra-main-dock-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}",
+      ".btn-dock-record{background:#142038;color:#ffffff;border:2px solid #0f172a;border-bottom:4px solid #09101f;box-shadow:0 8px 20px rgba(20,32,56,0.22);min-height:48px;padding:10px 20px;border-radius:15px;font-family:var(--font-display);font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:9px;cursor:pointer;transition:transform 100ms ease,background 140ms ease;}",
+      ".btn-dock-record:hover:not(:disabled){background:#1e2f52;}",
+      ".btn-dock-record.is-recording{background:linear-gradient(180deg,#fb5572,#f43f5e);border-color:#e11d48;border-bottom-color:#be123c;box-shadow:0 8px 22px rgba(244,63,94,0.34);}",
+      ".ra-key-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}",
+      ".ra-key-item{background:var(--fill);border:1.5px solid var(--line);border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.5;}",
+      ".ra-key-sample{display:inline-block;font-family:var(--font-serif);font-size:17px;color:var(--ink);margin-bottom:4px;font-weight:600;}",
+      ".guest-divergence-card{margin-top:16px;padding:18px 20px;border-radius:18px;background:linear-gradient(120deg,#ecfdf5 0%,#eff6ff 60%,#f5f3ff 100%);border:2px solid #a7f3d0;box-shadow:0 5px 0 #bbf7d0;display:flex;flex-direction:column;gap:12px;}",
+      ".guest-divergence-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}",
+      ".guest-divergence-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}",
+      ".flagged-span{display:inline;padding:1px 5px;border-radius:6px;background:rgba(244,63,94,0.14);border-bottom:2.5px solid var(--coral);color:var(--coral-ink);cursor:pointer;font-weight:600;}",
+      ".flagged-span.active,.flagged-span:hover{background:rgba(244,63,94,0.24);}",
+      ".flagged-span.applied{background:rgba(16,185,129,0.16);border-bottom-color:var(--emerald);color:var(--emerald-ink);}",
+      ".prep-timer-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;border-radius:14px;background:var(--gold-soft);border:1.5px solid var(--gold-line);color:var(--gold-ink);font-family:var(--font-display);font-size:13.5px;font-weight:800;}",
+      ".compare-panel{margin-top:14px;border:2px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;}",
+      ".compare-summary{list-style:none;cursor:pointer;padding:12px 16px;background:var(--fill);font-family:var(--font-display);font-size:14px;font-weight:800;color:var(--blue-hover);display:flex;align-items:center;justify-content:space-between;}",
+      ".compare-summary::-webkit-details-marker{display:none;}",
+      ".compare-body{padding:14px 16px;font-size:14px;line-height:1.65;color:var(--ink);}",
+      ".wp-auto-tag{font-family:var(--font-display);font-size:10.5px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;}",
+      ".wp-heard-line{font-size:13px;color:#dbeafe;margin-bottom:10px;}",
+      ".ra-retry-box{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);font-size:12.5px;color:#e2ebfa;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}",
+      "@media (max-width:600px){.ra-key-grid{grid-template-columns:1fr;}}"
+    ].join("\n");
+    if (document.head.firstChild) {
+      document.head.insertBefore(style, document.head.firstChild);
+    } else {
+      document.head.appendChild(style);
+    }
+  }
+
+  function getAudioEngine() {
+    return global.SyfourAudioEngine || null;
+  }
+
+  function ensureManifestLoaded() {
+    if (_manifestRequested) return;
+    _manifestRequested = true;
+    var eng = getAudioEngine();
+    if (eng && typeof eng.loadManifest === "function") {
+      try {
+        eng.loadManifest().catch(function () { return null; });
+      } catch (_) {}
+    }
+  }
+
+  function normalizeSessionId(rawId) {
+    if (!rawId) return null;
+    var clean = String(rawId).trim().toLowerCase();
+    return SESSION_ALIASES[clean] || null;
+  }
+
+  function getSessionMeta(sessionId) {
+    var canonical = normalizeSessionId(sessionId) || "read-aloud";
+    return SESSION_META[canonical] || SESSION_META["read-aloud"];
+  }
+
+  function normalizeAccent(raw) {
+    if (!raw) return null;
+    var s = String(raw).trim();
+    if (VALID_ACCENTS.indexOf(s) !== -1) return s;
+    var lo = s.toLowerCase();
+    if (lo.indexOf("au") !== -1 || lo.indexOf("australia") !== -1) return "en-AU";
+    if (lo.indexOf("gb") !== -1 || lo.indexOf("uk") !== -1 || lo.indexOf("brit") !== -1) return "en-GB";
+    if (lo.indexOf("us") !== -1 || lo.indexOf("ca") !== -1 || lo.indexOf("america") !== -1 || lo.indexOf("canada") !== -1) return "en-US";
+    if (lo.indexOf("in") !== -1 || lo.indexOf("india") !== -1 || lo.indexOf("nepal") !== -1) return "en-IN";
+    return null;
+  }
+
+  function resolveDefaultAccent(ctx) {
+    try {
+      var saved = global.localStorage && global.localStorage.getItem(PREF_ACCENT_STORAGE_KEY);
+      var normSaved = normalizeAccent(saved);
+      if (normSaved) return normSaved;
+    } catch (_) {}
+    var state = (ctx && ctx.state) || {};
+    var profile = (state.dashboard && state.dashboard.profile) || state.profile || {};
+    var candidates = [
+      profile.preferredAccent,
+      profile.accent,
+      profile.targetCountry,
+      profile.goalCountry,
+      profile.targetPreset,
+      state.preferredAccent,
+      state.targetCountry,
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var mapped = normalizeAccent(candidates[i]);
+      if (mapped) return mapped;
+    }
+    return "en-AU";
+  }
+
+  function ensureLearnUiState(ctx) {
+    var state = (ctx && ctx.state) || {};
+    if (!state.learnUi) {
+      state.learnUi = {
+        accent: resolveDefaultAccent(ctx),
+        speed: 1.0,
+        loop: false,
+        guidesOn: true,
+        sessionSteps: {},      // { [sessionId]: { stepIndex, completedSteps: [], earnedXp, lastResult, guestDone } }
+        raIndex: 0,
+        raPassageId: null,
+        raResult: null,
+        raSelectedWordIdx: null,
+        raWordAudio: {},       // { [wordKey]: { recording } }
+        raWordRetried: {},     // { [wordKey]: { status, label, rec } }
+        raRec: null,
+        raGuidesForcedClosed: false,
+        rsFilterCount: "all",
+        rsIndex: 0,
+        rsRevealChunks: false,
+        rsTyped: "",
+        rsResult: null,
+        rsRec: null,
+        asqIndex: 0,
+        asqRevealQuestion: false,
+        asqStreak: 0,
+        asqTyped: "",
+        asqResult: null,
+        asqRec: null,
+        diIndex: 0,
+        diTyped: "",
+        diResult: null,
+        diRec: null,
+        diPrepLeft: 0,
+        rlIndex: 0,
+        rlNotes: {},           // { [labId]: { topic, findings, implication } }
+        rlTyped: "",
+        rlResult: null,
+        rlRec: null,
+        sgdIndex: 0,
+        sgdNotes: {},          // { [labId]: ["", "", ""] }
+        sgdTyped: "",
+        sgdResult: null,
+        sgdRec: null,
+        rtsIndex: 0,
+        rtsTyped: "",
+        rtsResult: null,
+        rtsRec: null,
+        rtsPrepLeft: 0,
+        wfdIndex: 0,
+        wfdTyped: "",
+        wfdResult: null,
+        sstIndex: 0,
+        sstText: "",
+        sstResult: null,
+        fibIndex: 0,
+        fibAnswers: {},        // { [lessonId]: { [blankIndex]: selectedWord } }
+        fibStates: {},         // { [lessonId]: { [blankIndex]: { status: "idle"|"retry"|"correct", attempts, lastWrong, result } } }
+        fibOpenBlank: null,
+        fibCompletedLessons: {},
+        ropIndex: 0,
+        ropOrders: {},         // { [lessonId]: string[] }
+        ropResult: null,
+        swtIndex: 0,
+        swtText: "",
+        swtResult: null,
+        essayIndex: 0,
+        essayText: "",
+        essayResult: null,
+        origTaskType: "describe_image",
+        origText: "",
+        origTopic: "",
+        origResult: null,
+        origSelectedSpanIdx: 0,
+        origAppliedSpans: {},
+      };
+    }
+    return state.learnUi;
+  }
+
+  function isGuestUser(ctx) {
+    var state = (ctx && ctx.state) || {};
+    if (ctx && typeof ctx.isGuest === "boolean") return ctx.isGuest;
+    if (typeof state.isGuest === "boolean") return state.isGuest;
+    if (state.guestMode === true) return true;
+    if (state.auth && state.auth.isGuest === true) return true;
+    var lid = getLearnerId(ctx);
+    return !lid || lid === "guest";
+  }
+
+  function getLearnerId(ctx) {
+    var state = (ctx && ctx.state) || {};
+    return (
+      (ctx && ctx.learnerId) ||
+      state.learnerId ||
+      (state.dashboard && state.dashboard.profile && state.dashboard.profile.id) ||
+      "guest"
+    );
+  }
+
+  function callToast(ctx, msg, tone) {
+    if (ctx && typeof ctx.toast === "function") {
+      ctx.toast(msg, tone || "info");
+    } else if (typeof global.showToast === "function") {
+      global.showToast(msg, tone || "info");
+    }
+  }
+
+  async function apiCall(ctx, path, body) {
+    if (ctx && typeof ctx.api === "function") {
+      return await ctx.api(path, body);
+    }
+    var opts = body !== undefined
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : { method: "GET" };
+    var resp = await fetch(path, opts);
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) {
+      var err = new Error(data.error || data.message || ("HTTP " + resp.status));
+      err.status = resp.status;
+      err.body = data;
+      throw err;
+    }
+    return data;
+  }
+
+  async function ensureCatalog(ctx) {
+    var state = (ctx && ctx.state) || {};
+    if (state.learn && state.learn.pronunciation && state.learn.pronunciation.length) {
+      return state.learn;
+    }
+    if (ctx && typeof ctx.ensureLearnCatalog === "function") {
+      var res = await ctx.ensureLearnCatalog();
+      if (state.learn && state.learn.pronunciation) return state.learn;
+      if (res && res.pronunciation) {
+        state.learn = res;
+        return res;
+      }
+    }
+    var cat = await apiCall(ctx, "/api/learn/catalog");
+    state.learn = cat;
+    return cat;
+  }
+
+  function emitPracticeScored(ctx, rawRes, sessionId, fallbackQuestionType, fallbackXp) {
+    if (!ctx || typeof ctx.onPracticeScored !== "function") return;
+    var payload = Object.assign({}, rawRes || {});
+    if (!payload.questionType && fallbackQuestionType) payload.questionType = fallbackQuestionType;
+    if (!payload.sessionId && sessionId) payload.sessionId = sessionId;
+    if (payload.xpAwarded == null && typeof fallbackXp === "number") payload.xpAwarded = fallbackXp;
+    try {
+      ctx.onPracticeScored(payload);
+    } catch (_) {}
+  }
+
+  function openSignupModal(ctx, reasonText) {
+    if (ctx && typeof ctx.openAuthModal === "function") {
+      ctx.openAuthModal("signup", reasonText || "");
+      return;
+    }
+    if (ctx && typeof ctx.openSignupModal === "function") {
+      ctx.openSignupModal(reasonText || "");
+      return;
+    }
+    var authModal = typeof document !== "undefined" ? document.getElementById("authModal") : null;
+    if (authModal) {
+      authModal.hidden = false;
+      return;
+    }
+    callToast(ctx, "Create a free account to save your recordings and track progress across devices.", "info");
+  }
+
+  function navigateToLearnHub(container, ctx) {
+    stopActiveAudioAndRecording();
+    var state = (ctx && ctx.state) || {};
+    if (ctx && typeof ctx.openLearnHub === "function") {
+      ctx.openLearnHub();
+      return;
+    }
+    if (ctx && typeof ctx.setActiveLearnSession === "function") {
+      ctx.setActiveLearnSession(null);
+      return;
+    }
+    state.activeLearnSession = null;
+    try {
+      if (global.location && global.location.hash !== "#/learn") {
+        global.location.hash = "#/learn";
+      }
+    } catch (_) {}
+    renderLearn(container, ctx);
+  }
+
+  function navigateToSession(container, ctx, sessionId, extraOpts) {
+    stopActiveAudioAndRecording();
+    var canonical = normalizeSessionId(sessionId) || "read-aloud";
+    var state = (ctx && ctx.state) || {};
+    var ui = ensureLearnUiState(ctx);
+    if (extraOpts && extraOpts.recommendedLessonId && canonical === "read-aloud") {
+      ui.raPassageId = extraOpts.recommendedLessonId;
+    }
+    if (ctx && typeof ctx.openLearnSession === "function") {
+      ctx.openLearnSession(canonical, extraOpts);
+      return;
+    }
+    if (ctx && typeof ctx.goLearnSession === "function") {
+      ctx.goLearnSession(canonical, extraOpts);
+      return;
+    }
+    if (ctx && typeof ctx.setActiveLearnSession === "function") {
+      ctx.setActiveLearnSession(canonical);
+      return;
+    }
+    state.activeLearnSession = canonical;
+    try {
+      if (global.location) global.location.hash = "#/learn/" + canonical;
+    } catch (_) {}
+    renderLearn(container, ctx);
+  }
+
+  function navigateHomeFromGuest(container, ctx) {
+    stopActiveAudioAndRecording();
+    if (ctx && typeof ctx.goHome === "function") {
+      ctx.goHome();
+      return;
+    }
+    if (ctx && typeof ctx.navigate === "function") {
+      ctx.navigate("home");
+      return;
+    }
+    navigateToLearnHub(container, ctx);
+  }
+
+  function launchExpressMock(ctx) {
+    stopActiveAudioAndRecording();
+    if (ctx && typeof ctx.startExam === "function") {
+      ctx.startExam({ preset: "express", durationMinutes: 25 });
+      return;
+    }
+    if (ctx && typeof ctx.navigate === "function") {
+      ctx.navigate("exams", { preset: "express" });
+      return;
+    }
+    try {
+      if (global.location) global.location.hash = "#/exams";
+    } catch (_) {}
+  }
+
+  function getSessionProgress(ui, sessionId) {
+    var meta = getSessionMeta(sessionId);
+    if (!ui.sessionSteps[sessionId]) {
+      ui.sessionSteps[sessionId] = {
+        stepIndex: 0,
+        completed: {},
+        earnedXp: 0,
+        guestCompleted: false,
+      };
+    }
+    var st = ui.sessionSteps[sessionId];
+    if (!st.maxSteps) st.maxSteps = meta.poolSize || 5;
+    return st;
+  }
+
+  function markSessionStepDone(ui, sessionId, stepNum, xpVal) {
+    var st = getSessionProgress(ui, sessionId);
+    st.completed[stepNum % st.maxSteps] = true;
+    st.earnedXp = (st.earnedXp || 0) + (xpVal || getSessionMeta(sessionId).xp || 30);
+    st.guestCompleted = true;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Audio Path Resolution + Preloading + Player + Recorder
+   * -------------------------------------------------------------------------- */
+  function resolveClip(clipId, accent) {
+    var eng = getAudioEngine();
+    var useAccent = normalizeAccent(accent) || "en-AU";
+    if (eng && typeof eng.resolveClipUrl === "function") {
+      return eng.resolveClipUrl(clipId, useAccent);
+    }
+    return {
+      clipId: clipId,
+      url: "audio/" + useAccent + "/" + clipId + ".mp3",
+      fallbackUrl: "audio/" + clipId + ".mp3",
+      timingsUrl: "audio/timings/" + useAccent + "/" + clipId + ".json",
+    };
+  }
+
+  function preloadAndPrefetch(clipId, nextClipId, accent) {
+    var eng = getAudioEngine();
+    if (!eng) return;
+    ensureManifestLoaded();
+    var res = resolveClip(clipId, accent);
+    try {
+      if (typeof eng.preload === "function") {
+        eng.preload({
+          clipId: clipId,
+          url: res.url,
+          fallbackUrl: res.fallbackUrl,
+          accent: accent,
+        }).catch(function () { return null; });
+      }
+    } catch (_) {}
+    if (nextClipId && typeof eng.prefetchNext === "function") {
+      try {
+        eng.prefetchNext(nextClipId, { accent: accent });
+      } catch (_) {}
+    }
+  }
+
+  function stopUserTakePlayback() {
+    if (_userPlayAudio) {
+      try {
+        _userPlayAudio.pause();
+        _userPlayAudio.currentTime = 0;
+      } catch (_) {}
+      _userPlayAudio = null;
+    }
+  }
+
+  function toggleUserTakePlayback(rec, btnEl, defaultLabel) {
+    if (!rec || !rec.audioUrl) return;
+    if (_userPlayAudio && _userPlayAudio._recId === rec.recordingId && !_userPlayAudio.paused) {
+      stopUserTakePlayback();
+      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+      return;
+    }
+    stopUserTakePlayback();
+    var audio = new Audio(rec.audioUrl);
+    audio._recId = rec.recordingId;
+    _userPlayAudio = audio;
+    if (btnEl) btnEl.innerHTML = svgIcon("pause") + " <span>Pause take</span>";
+    audio.onended = function () {
+      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+      _userPlayAudio = null;
+    };
+    audio.onerror = function () {
+      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+      _userPlayAudio = null;
+    };
+    audio.play().catch(function () {
+      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+    });
+  }
+
+  function mountAudioPlayer(hostEl, opts) {
+    if (!hostEl) return null;
+    var eng = getAudioEngine();
+    var stateLabel = opts.idleLabel || "Listen to example";
+    var playLabel = opts.playLabel || stateLabel;
+    var pauseLabel = opts.pauseLabel || "Pause";
+    var resumeLabel = opts.resumeLabel || "Resume";
+    var isPlayingThis = false;
+    var isPausedThis = false;
+
+    hostEl.innerHTML =
+      '<div class="aplayer" data-state="idle">' +
+        '<button type="button" class="aplayer-btn" aria-label="' + esc(playLabel) + '">' + svgIcon("play") + '</button>' +
+        '<div class="aplayer-main">' +
+          '<div class="aplayer-top">' +
+            '<span class="aplayer-label">' + esc(playLabel) + '</span>' +
+            '<span class="aplayer-time">0:00 / 0:00</span>' +
+          '</div>' +
+          '<div class="aplayer-track" role="slider" aria-label="Audio progress" tabindex="0">' +
+            '<div class="aplayer-fill"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var box = hostEl.querySelector(".aplayer");
+    var btn = hostEl.querySelector(".aplayer-btn");
+    var lbl = hostEl.querySelector(".aplayer-label");
+    var timeEl = hostEl.querySelector(".aplayer-time");
+    var trackEl = hostEl.querySelector(".aplayer-track");
+    var fillEl = hostEl.querySelector(".aplayer-fill");
+
+    function updateUi(st) {
+      if (!box) return;
+      var sameClip = st && st.clipId === opts.clipId;
+      if (!sameClip) {
+        isPlayingThis = false;
+        isPausedThis = false;
+        box.setAttribute("data-state", "idle");
+        btn.innerHTML = svgIcon("play");
+        btn.setAttribute("aria-label", playLabel);
+        lbl.textContent = playLabel;
+        fillEl.style.width = "0%";
+        if (!st || !st.durationSec) timeEl.textContent = "0:00 / 0:00";
+        return;
+      }
+      isPlayingThis = st.status === "playing";
+      isPausedThis = st.status === "paused";
+      box.setAttribute("data-state", st.status || "idle");
+      if (st.status === "loading") {
+        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+        lbl.textContent = "Loading audio...";
+      } else if (st.status === "playing") {
+        btn.innerHTML = svgIcon("pause");
+        btn.setAttribute("aria-label", pauseLabel);
+        lbl.textContent = opts.playingLabel || pauseLabel;
+      } else if (st.status === "paused") {
+        btn.innerHTML = svgIcon("play");
+        btn.setAttribute("aria-label", resumeLabel);
+        lbl.textContent = resumeLabel;
+      } else {
+        btn.innerHTML = svgIcon("play");
+        btn.setAttribute("aria-label", playLabel);
+        lbl.textContent = playLabel;
+      }
+      var dur = Number(st.durationSec) || 0;
+      var cur = Number(st.offsetSec) || 0;
+      var pct = dur > 0 ? clamp((cur / dur) * 100, 0, 100) : 0;
+      fillEl.style.width = pct.toFixed(1) + "%";
+      timeEl.textContent = fmtMediaSec(cur) + " / " + fmtMediaSec(dur);
+    }
+
+    var unsub = null;
+    if (eng && typeof eng.subscribe === "function") {
+      unsub = eng.subscribe(function (st) {
+        updateUi(st);
+        if (st && st.clipId === opts.clipId && typeof opts.onState === "function") {
+          opts.onState(st);
+        }
+      });
+      registerCleanup(unsub);
+    }
+
+    async function startPlay() {
+      if (!eng) {
+        if (typeof opts.onUnavailable === "function") opts.onUnavailable();
+        return;
+      }
+      var resolved = resolveClip(opts.clipId, opts.accent);
+      try {
+        await eng.playPassage({
+          clipId: opts.clipId,
+          url: resolved.url,
+          fallbackUrl: resolved.fallbackUrl,
+          timingsUrl: resolved.timingsUrl,
+          accent: opts.accent,
+          text: opts.text || "",
+          rate: opts.rate || 1.0,
+          loop: Boolean(opts.loop),
+          allowBrowserTtsFallback: false,
+          onStart: opts.onStart,
+          onWordChange: opts.onWordChange,
+          onProgress: opts.onProgress,
+          onEnd: opts.onEnd,
+          onError: function (err) {
+            if (lbl) lbl.textContent = "Audio unavailable";
+            if (typeof opts.onError === "function") opts.onError(err);
+          },
+        });
+      } catch (err) {
+        if (lbl) lbl.textContent = "Audio unavailable";
+        if (typeof opts.onError === "function") opts.onError(err);
+      }
+    }
+
+    btn.addEventListener("click", function () {
+      if (!eng) return;
+      var st = eng.getState();
+      if (st && st.clipId === opts.clipId && (st.status === "playing" || st.status === "paused")) {
+        eng.togglePause();
+        return;
+      }
+      startPlay();
+    });
+
+    if (opts.allowSeek !== false) {
+      trackEl.addEventListener("click", function (ev) {
+        if (!eng) return;
+        var st = eng.getState();
+        if (!st || st.clipId !== opts.clipId || !st.durationSec) return;
+        var rect = trackEl.getBoundingClientRect();
+        if (!rect.width) return;
+        var frac = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+        eng.seek(frac * st.durationSec);
+      });
+    }
+
+    return {
+      play: startPlay,
+      destroy: function () {
+        if (unsub) unsub();
+      },
+    };
+  }
+
+  function mountRecorder(hostEl, opts) {
+    if (!hostEl) return null;
+    var eng = getAudioEngine();
+    var maxSec = opts.maxDurationSec || 40;
+    var prepTimer = null;
+    var recordingNow = false;
+    var stateName = "idle";
+    var prepLeft = 0;
+
+    function buildHtml() {
+      var levelBars = "";
+      for (var i = 0; i < 6; i++) levelBars += "<span></span>";
+      return (
+        '<div class="recorder' + (opts.compact ? " recorder-compact" : "") + '" data-state="idle">' +
+          '<button type="button" class="mic-fab" aria-label="' + esc(opts.startLabel || "Start recording") + '">' +
+            '<svg class="mic-fab-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9"/></svg>' +
+            '<span class="mic-fab-icon">' + svgIcon("mic") + '</span>' +
+          '</button>' +
+          '<div class="recorder-meta">' +
+            '<div class="recorder-label">' + esc(opts.title || "Speak into your microphone") + '</div>' +
+            '<div class="recorder-hint">' + esc(opts.hint || ("Tap microphone to record up to " + maxSec + " seconds.")) + '</div>' +
+            '<div class="recorder-live">' +
+              '<div class="level-bars" aria-hidden="true">' + levelBars + '</div>' +
+              '<span class="rec-timer">00:00 / ' + fmtTimer(maxSec) + '</span>' +
+            '</div>' +
+          '</div>' +
+          (opts.prepSeconds ? '<button type="button" class="btn btn-soft btn-sm js-prep-btn">' + esc(opts.prepLabel || ("Prep " + opts.prepSeconds + "s")) + '</button>' : '') +
+        '</div>'
+      );
+    }
+
+    hostEl.innerHTML = buildHtml();
+    var recEl = hostEl.querySelector(".recorder");
+    var micBtn = hostEl.querySelector(".mic-fab");
+    var micIcon = hostEl.querySelector(".mic-fab-icon");
+    var ringCircle = hostEl.querySelector(".mic-fab-ring circle");
+    var titleEl = hostEl.querySelector(".recorder-label");
+    var hintEl = hostEl.querySelector(".recorder-hint");
+    var timerEl = hostEl.querySelector(".rec-timer");
+    var bars = Array.prototype.slice.call(hostEl.querySelectorAll(".level-bars > span"));
+    var prepBtn = hostEl.querySelector(".js-prep-btn");
+
+    function clearPrepTimer() {
+      if (prepTimer) {
+        clearInterval(prepTimer);
+        prepTimer = null;
+      }
+      prepLeft = 0;
+    }
+
+    function setVisualState(nextState) {
+      stateName = nextState;
+      if (recEl) recEl.setAttribute("data-state", nextState);
+    }
+
+    function updateBars(lvl) {
+      var weights = [0.65, 0.9, 1.15, 1.0, 0.85, 0.6];
+      var base = clamp(Number(lvl) || 0, 0, 1);
+      for (var i = 0; i < bars.length; i++) {
+        var h = Math.round(4 + base * 18 * weights[i]);
+        bars[i].style.height = clamp(h, 4, 22) + "px";
+      }
+    }
+
+    async function finishRecording(reason) {
+      if (!recordingNow || !eng) return;
+      recordingNow = false;
+      setVisualState("done");
+      micBtn.disabled = true;
+      micIcon.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+      titleEl.textContent = "Analyzing response...";
+      hintEl.textContent = "Scoring clarity, pacing, and key coverage.";
+      try {
+        var res = await eng.stopRecording(reason || "manual");
+        micBtn.disabled = false;
+        micIcon.innerHTML = svgIcon("mic");
+        setVisualState("idle");
+        titleEl.textContent = opts.title || "Speak into your microphone";
+        hintEl.textContent = opts.hint || ("Tap microphone to record up to " + maxSec + " seconds.");
+        if (ringCircle) ringCircle.style.strokeDashoffset = "100";
+        updateBars(0);
+        if (typeof opts.onRecorded === "function") {
+          await opts.onRecorded(res);
+        }
+      } catch (err) {
+        micBtn.disabled = false;
+        micIcon.innerHTML = svgIcon("mic");
+        setVisualState("idle");
+        if (typeof opts.onError === "function") opts.onError(err);
+      }
+    }
+
+    async function beginRecording() {
+      clearPrepTimer();
+      if (!eng || typeof eng.startRecording !== "function") {
+        setVisualState("unavailable");
+        titleEl.textContent = "Microphone unavailable";
+        hintEl.textContent = "Use the typed option below if your browser has no mic access.";
+        return;
+      }
+      try {
+        // Stop any playback cleanly before recording
+        try { eng.stop(); } catch (_) {}
+        try { eng.stopWordSlice(); } catch (_) {}
+        stopUserTakePlayback();
+        recordingNow = true;
+        setVisualState("recording");
+        micIcon.innerHTML = svgIcon("stop");
+        micBtn.setAttribute("aria-label", "Stop recording");
+        if (prepBtn) prepBtn.hidden = true;
+        titleEl.textContent = opts.recordingTitle || "Recording... tap to finish";
+        hintEl.textContent = opts.recordingHint || "Speak clearly at a natural pace.";
+
+        await eng.startRecording({
+          maxDurationSec: maxSec,
+          silenceAutoStopMs: opts.silenceAutoStopMs || 3500,
+          initialSilenceAutoStopMs: opts.initialSilenceAutoStopMs || 6500,
+          onLevel: function (lvl) {
+            updateBars(lvl);
+          },
+          onTick: function (elapsedSec, maxD, frac) {
+            if (timerEl) timerEl.textContent = fmtTimer(elapsedSec) + " / " + fmtTimer(maxD || maxSec);
+            if (ringCircle) {
+              var offset = clamp(100 - (frac || 0) * 100, 0, 100);
+              ringCircle.style.strokeDashoffset = offset.toFixed(1);
+            }
+            if (typeof opts.onTick === "function") opts.onTick(elapsedSec, maxD || maxSec, frac || 0);
+          },
+          onSilenceWarning: function () {
+            if (hintEl && recordingNow) hintEl.textContent = "Paused for a moment — finish speaking or tap Stop.";
+          },
+          onSilenceCleared: function () {
+            if (hintEl && recordingNow) hintEl.textContent = opts.recordingHint || "Speak clearly at a natural pace.";
+          },
+          onAutoStop: async function (res) {
+            recordingNow = false;
+            micIcon.innerHTML = svgIcon("mic");
+            setVisualState("idle");
+            if (prepBtn) prepBtn.hidden = false;
+            if (ringCircle) ringCircle.style.strokeDashoffset = "100";
+            updateBars(0);
+            if (typeof opts.onRecorded === "function") {
+              await opts.onRecorded(res);
+            }
+          },
+        });
+      } catch (err) {
+        recordingNow = false;
+        setVisualState("unavailable");
+        micIcon.innerHTML = svgIcon("mic");
+        if (prepBtn) prepBtn.hidden = false;
+        titleEl.textContent = "Microphone access needed";
+        hintEl.textContent = "Allow microphone permission in your browser, or use Type instead below.";
+        if (typeof opts.onError === "function") opts.onError(err);
+      }
+    }
+
+    function startPrepCountdown() {
+      clearPrepTimer();
+      var total = opts.prepSeconds || 10;
+      prepLeft = total;
+      setVisualState("prep");
+      titleEl.textContent = "Prepare your response (" + prepLeft + "s)";
+      hintEl.textContent = "Scan key details — recording starts automatically when timer reaches 0.";
+      if (prepBtn) prepBtn.textContent = "Speak now";
+      prepTimer = setInterval(function () {
+        prepLeft -= 1;
+        if (prepLeft <= 0) {
+          clearPrepTimer();
+          beginRecording();
+          return;
+        }
+        titleEl.textContent = "Prepare your response (" + prepLeft + "s)";
+        if (ringCircle) {
+          ringCircle.style.strokeDashoffset = ((prepLeft / total) * 100).toFixed(1);
+        }
+      }, 1000);
+    }
+
+    micBtn.addEventListener("click", function () {
+      if (recordingNow) {
+        finishRecording("manual");
+      } else {
+        beginRecording();
+      }
+    });
+
+    if (prepBtn) {
+      prepBtn.addEventListener("click", function () {
+        if (stateName === "prep") {
+          beginRecording();
+        } else {
+          startPrepCountdown();
+        }
+      });
+    }
+
+    registerCleanup(function () {
+      clearPrepTimer();
+      if (recordingNow && eng) {
+        recordingNow = false;
+        try { eng.cancelRecording(); } catch (_) {}
+      }
+    });
+
+    return {
+      start: beginRecording,
+      stop: function () { return finishRecording("manual"); },
+      startPrep: startPrepCountdown,
+      isRecording: function () { return recordingNow; },
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * Portaled Modals & Guides (? Guide Drawer + 1st-Time Read Aloud Guide Modal)
+   * -------------------------------------------------------------------------- */
+  function getPortal() {
+    if (typeof document === "undefined") return null;
+    var el = document.getElementById("syfourLearnPortal");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "syfourLearnPortal";
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function closePortal() {
+    var portal = getPortal();
+    if (portal) portal.innerHTML = "";
+    var eng = getAudioEngine();
+    if (eng) {
+      try { eng.stop(); } catch (_) {}
+    }
+  }
+
+  function openReadAloudGuideModal(ctx, lesson) {
+    var portal = getPortal();
+    if (!portal) return;
+    var demoClip = (lesson && lesson.id) || "ra-renewable";
+    var accent = ensureLearnUiState(ctx).accent || "en-AU";
+
+    portal.innerHTML =
+      '<div class="modal-backdrop" id="raGuideModal" role="dialog" aria-modal="true" aria-labelledby="raGuideTitle">' +
+        '<div class="modal-card" style="max-width:560px">' +
+          '<div class="modal-head">' +
+            '<div>' +
+              '<div class="chip chip-blue">Read Aloud Guide</div>' +
+              '<h2 class="modal-title" id="raGuideTitle" style="margin-top:8px">How passage reading guides work</h2>' +
+              '<p class="muted" style="margin:0;font-size:13.5px">Subtle markers show breath breaks and endings. Turn them off anytime with <strong>Guides Off</strong>.</p>' +
+            '</div>' +
+            '<button type="button" class="wp-close js-ra-guide-close" aria-label="Close guide" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
+          '</div>' +
+          '<div class="guide-demo-box" id="raGuideDemoPassage">' +
+            'Re<span class="ra-syllable-dot">&middot;</span>new<span class="ra-syllable-dot">&middot;</span>able microgrids help <span class="ra-link-arc">&#8255;</span> remote ' +
+            '<span class="ra-pause-bar">|</span> towns cut diesel cost<span class="ra-end-hl">s</span> across regional district<span class="ra-end-hl">s</span>.' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 14px">' +
+            '<button type="button" class="btn btn-soft btn-sm js-ra-guide-preview">' + svgIcon("play") + ' <span>Play 20s preview</span></button>' +
+            '<span class="muted" style="font-size:12.5px">Tap any word on the main card anytime to hear it aloud.</span>' +
+          '</div>' +
+          '<div class="ra-key-grid">' +
+            '<div class="ra-key-item">' +
+              '<div class="ra-key-sample"><span class="ra-pause-bar" style="margin-left:0">|</span> Breath pause</div>' +
+              '<div class="muted">Take a light natural beat at phrase breaks without rushing.</div>' +
+            '</div>' +
+            '<div class="ra-key-item">' +
+              '<div class="ra-key-sample">district<span class="ra-end-hl">s</span></div>' +
+              '<div class="muted">Finish underlined plural and past endings (-s, -ts, -ed) crisply.</div>' +
+            '</div>' +
+            '<div class="ra-key-item">' +
+              '<div class="ra-key-sample">re<span class="ra-syllable-dot">&middot;</span>new<span class="ra-syllable-dot">&middot;</span>able</div>' +
+              '<div class="muted">Give each syllable steady timing without swallowing middle sounds.</div>' +
+            '</div>' +
+            '<div class="ra-key-item">' +
+              '<div class="ra-key-sample">help <span class="ra-link-arc">&#8255;</span> remote</div>' +
+              '<div class="muted">Link smooth word pairs naturally instead of choppy pauses.</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap">' +
+            '<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer">' +
+              '<input type="checkbox" id="raGuideDontShow" checked /> Don\'t show automatically next time' +
+            '</label>' +
+            '<button type="button" class="btn btn-primary js-ra-guide-close">Start reading ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var modal = portal.querySelector("#raGuideModal");
+    var previewBtn = portal.querySelector(".js-ra-guide-preview");
+    var dontShow = portal.querySelector("#raGuideDontShow");
+
+    function dismiss() {
+      if (!dontShow || dontShow.checked) {
+        try { global.localStorage && global.localStorage.setItem(RA_GUIDE_STORAGE_KEY, "1"); } catch (_) {}
+      }
+      closePortal();
+    }
+
+    Array.prototype.forEach.call(portal.querySelectorAll(".js-ra-guide-close"), function (b) {
+      b.addEventListener("click", dismiss);
+    });
+    modal.addEventListener("click", function (ev) {
+      if (ev.target === modal) dismiss();
+    });
+    previewBtn.addEventListener("click", function () {
+      var eng = getAudioEngine();
+      if (!eng) return;
+      var st = eng.getState();
+      if (st && st.clipId === demoClip && st.status === "playing") {
+        eng.stop();
+        previewBtn.innerHTML = svgIcon("play") + " <span>Play 20s preview</span>";
+        return;
+      }
+      var res = resolveClip(demoClip, accent);
+      previewBtn.innerHTML = svgIcon("pause") + " <span>Pause preview</span>";
+      eng.playPassage({
+        clipId: demoClip,
+        url: res.url,
+        fallbackUrl: res.fallbackUrl,
+        accent: accent,
+        text: (lesson && lesson.plainText) || "Renewable microgrids help remote towns cut diesel costs across regional districts.",
+        allowBrowserTtsFallback: false,
+        onEnd: function () {
+          if (previewBtn) previewBtn.innerHTML = svgIcon("play") + " <span>Play 20s preview</span>";
+        },
+        onError: function () {
+          if (previewBtn) previewBtn.innerHTML = svgIcon("play") + " <span>Play 20s preview</span>";
+        },
+      });
+    });
+  }
+
+  function openSessionGuideDrawer(sessionId, itemData) {
+    var portal = getPortal();
+    if (!portal) return;
+    var meta = getSessionMeta(sessionId);
+    var bodyHtml = "";
+
+    if (sessionId === "describe-image") {
+      var outlines = (itemData && itemData.structurePrompts) || {};
+      bodyHtml =
+        '<div class="coach-callout callout-ok"><strong>Natural 3-step speaking flow</strong><br/>1. Identify what the visual compares.<br/>2. Highlight the highest, lowest, or sharpest change with real figures.<br/>3. Give one concise takeaway — avoid memorized filler openings.</div>' +
+        (outlines.overview ? '<div class="card" style="padding:14px"><strong>Current chart quick cues</strong><p style="margin:6px 0 4px"><b>Overview:</b> ' + esc(outlines.overview) + '</p><p style="margin:4px 0"><b>Key contrast:</b> ' + esc(outlines.peakContrast || "") + '</p><p style="margin:4px 0 0"><b>Takeaway:</b> ' + esc(outlines.conclusion || "") + '</p></div>' : "");
+    } else if (sessionId === "summarize-spoken-text") {
+      var sst = itemData || {};
+      bodyHtml =
+        '<div class="coach-callout"><strong>Why 50–70 words works best</strong><br/>Between 50 and 70 words earns full form credit while giving enough room for the main topic, two supporting points, and the conclusion.</div>' +
+        (sst.step1Notes ? '<div class="card" style="padding:14px"><strong>Worked example: Notes &rarr; Draft &rarr; Final</strong>' +
+          '<p style="margin:8px 0 4px"><b>1. Raw notes:</b> ' + esc(sst.step1Notes) + '</p>' +
+          '<p style="margin:6px 0"><b>2. First draft:</b> ' + esc(sst.step2Draft || "") + '</p>' +
+          '<p style="margin:6px 0 0"><b>3. Polished 50–70w summary:</b> ' + esc(sst.step3SafeSummary || "") + '</p></div>' : "");
+    } else if (sessionId === "respond-to-situation") {
+      var rts = itemData || {};
+      bodyHtml =
+        '<div class="coach-callout"><strong>Match your tone to the listener</strong><br/>Notice who you are addressing before speaking. Speak respectfully to faculty or managers, and warmly but clearly to peers.</div>' +
+        (rts.naturalOpener ? '<div class="card" style="padding:14px"><strong>Natural opener example</strong><p style="margin:8px 0">' + esc(rts.naturalOpener) + '</p><p class="muted" style="margin:0;font-size:13px">' + esc(rts.coachingRule || "") + '</p></div>' : "");
+    } else if (sessionId === "reorder-paragraphs") {
+      var rop = itemData || {};
+      var pairsHtml = "";
+      if (rop.orderedBoxes && rop.orderedBoxes.length > 1) {
+        pairsHtml = '<div class="stack-sm">';
+        for (var i = 0; i < rop.orderedBoxes.length - 1; i++) {
+          pairsHtml += '<div class="card" style="padding:12px"><strong>Step ' + (i + 1) + ' &rarr; ' + (i + 2) + ' (' + esc(rop.orderedBoxes[i].role || "Link") + ')</strong><p class="muted" style="margin:4px 0 0;font-size:13px">' + esc(rop.orderedBoxes[i].linkToNext || "Check subject continuity and timeline words.") + '</p></div>';
+        }
+        pairsHtml += '</div>';
+      }
+      bodyHtml =
+        '<div class="coach-callout"><strong>Look for adjacent links</strong><br/>Look first for a self-contained topic sentence (no opening "this", "these", or "however"), then connect pronouns, cause-effect cues, and timelines.</div>' +
+        pairsHtml;
+    } else if (sessionId === "retell-lecture" || sessionId === "summarize-group-discussion") {
+      bodyHtml =
+        '<div class="coach-callout"><strong>Active note-taking beats scripts</strong><br/>Jot down short noun-verb keywords in the 3 columns while listening. When speaking, connect the main point first, then 2 specific findings or speaker viewpoints.</div>' +
+        (itemData && itemData.audioScript ? '<details class="compare-panel"><summary class="compare-summary">Read lecture audio script</summary><div class="compare-body">' + esc(itemData.audioScript) + '</div></details>' : "");
+    } else if (sessionId === "write-essay" || sessionId === "summarize-written-text") {
+      bodyHtml =
+        '<div class="coach-callout"><strong>Clear structure without memorized filler</strong><br/>State a direct position in sentence one, develop two concrete reasons with examples, and finish cleanly inside the target word window.</div>';
+    } else {
+      bodyHtml =
+        '<div class="coach-callout"><strong>Focused session tips</strong><br/>' + esc(meta.shortDescription) + '</div>';
+    }
+
+    portal.innerHTML =
+      '<div class="guide-drawer-backdrop" id="learnGuideDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="learnGuideTitle">' +
+        '<aside class="guide-drawer">' +
+          '<div class="guide-drawer-head">' +
+            '<div>' +
+              '<span class="chip chip-blue">Session Guide</span>' +
+              '<h2 class="guide-drawer-title" id="learnGuideTitle">' + esc(meta.title) + '</h2>' +
+            '</div>' +
+            '<button type="button" class="wp-close js-guide-close" aria-label="Close guide" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
+          '</div>' +
+          '<div class="guide-drawer-body">' + bodyHtml + '</div>' +
+          '<div class="guide-drawer-foot">' +
+            '<button type="button" class="btn btn-primary btn-full js-guide-close">Back to practice</button>' +
+          '</div>' +
+        '</aside>' +
+      '</div>';
+
+    var backdrop = portal.querySelector("#learnGuideDrawerBackdrop");
+    Array.prototype.forEach.call(portal.querySelectorAll(".js-guide-close"), function (el) {
+      el.addEventListener("click", closePortal);
+    });
+    backdrop.addEventListener("click", function (ev) {
+      if (ev.target === backdrop) closePortal();
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * Shared Workspace Chrome: Topbar + Guest Divergence Card
+   * -------------------------------------------------------------------------- */
+  function isGuestAdHomeFlow(ctx) {
+    if (!isGuestUser(ctx)) return false;
+    var state = (ctx && ctx.state) || {};
+    var sessFlow = "";
+    try {
+      sessFlow = (global.sessionStorage && global.sessionStorage.getItem(ENTRY_FLOW_SESSION_KEY)) || "";
+    } catch (_) {}
+    return Boolean(
+      state.guestExploreOrigin === "home" ||
+      state.entryMode === "ad" ||
+      (ctx && ctx.fromHome) ||
+      sessFlow.indexOf("ad") !== -1 ||
+      sessFlow === "home"
+    );
+  }
+
+  function renderSessionTopbar(container, ctx, sessionId, itemMeta) {
+    var ui = ensureLearnUiState(ctx);
+    var meta = getSessionMeta(sessionId);
+    var prog = getSessionProgress(ui, sessionId);
+    var backFromAdHome = isGuestAdHomeFlow(ctx);
+    var backLabel = backFromAdHome ? "Home" : "Back to Learn";
+
+    var totalSteps = (itemMeta && itemMeta.totalSteps) || 5;
+    var stepIdx = (itemMeta && typeof itemMeta.stepIndex === "number") ? itemMeta.stepIndex : prog.stepIndex;
+    var stepCountPills = "";
+    var maxDots = Math.min(5, totalSteps);
+    for (var s = 0; s < maxDots; s++) {
+      var cls = "session-step-pill";
+      if (prog.completed[s]) cls += " done";
+      if (s === (stepIdx % maxDots)) cls += " current";
+      stepCountPills += '<span class="' + cls + '" title="Step ' + (s + 1) + '">' + (prog.completed[s] && s !== (stepIdx % maxDots) ? "&#10003;" : (s + 1)) + '</span>';
+    }
+
+    var controlsHtml = "";
+    if (meta.hasAudio) {
+      var spLabel = ui.speed === 0.85 ? "0.85x" : ui.speed === 1.15 ? "1.15x" : "1x";
+      controlsHtml += '<button type="button" class="ctrl-btn ctrl-speed js-ctrl-speed" title="Playback speed">' + spLabel + '</button>';
+    }
+    if (meta.hasAccent) {
+      var accOpts = VALID_ACCENTS.map(function (a) {
+        return '<option value="' + a + '"' + (ui.accent === a ? " selected" : "") + '>' + ACCENT_LABELS[a] + '</option>';
+      }).join("");
+      controlsHtml += '<select class="ctrl-accent js-ctrl-accent" aria-label="Speaker accent">' + accOpts + '</select>';
+    }
+    if (meta.hasLoop) {
+      controlsHtml +=
+        '<button type="button" class="ctrl-btn ctrl-loop js-ctrl-loop' + (ui.loop ? " active" : "") + '" aria-pressed="' + (ui.loop ? "true" : "false") + '">' +
+          svgIcon("loop") + ' <span>' + (ui.loop ? "Loop On" : "Loop") + '</span>' +
+        '</button>';
+    }
+    if (meta.hasGuides) {
+      controlsHtml +=
+        '<button type="button" class="ctrl-btn ctrl-guides js-ctrl-guides' + (ui.guidesOn ? " active" : "") + '" aria-pressed="' + (ui.guidesOn ? "true" : "false") + '">' +
+          (ui.guidesOn ? "Guides On" : "Guides Off") +
+        '</button>';
+    }
+    controlsHtml += '<button type="button" class="ctrl-btn ctrl-help js-ctrl-help" aria-label="Open session guide" title="Session guide">?</button>';
+
+    var html =
+      '<div class="session-topbar">' +
+        '<div class="session-topbar-left">' +
+          '<button type="button" class="btn btn-secondary btn-sm js-session-back">' + svgIcon("arrowLeft") + ' <span>' + esc(backLabel) + '</span></button>' +
+          '<div>' +
+            '<h1 class="session-topbar-title">' + esc(meta.title) + '</h1>' +
+            '<div class="session-topbar-meta">' + esc((itemMeta && itemMeta.subtitle) || ("Item " + ((stepIdx % totalSteps) + 1) + " of " + totalSteps)) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+          '<div class="session-steps-pills" aria-label="Session steps">' + stepCountPills + '</div>' +
+          '<span class="session-xp-pill' + (prog.earnedXp > 0 ? " earned" : "") + '">+' + (prog.earnedXp > 0 ? prog.earnedXp : meta.xp) + ' XP' + (prog.earnedXp > 0 ? " earned" : "") + '</span>' +
+        '</div>' +
+        '<div class="session-controls">' + controlsHtml + '</div>' +
+      '</div>';
+
+    return html;
+  }
+
+  function wireSessionTopbar(root, container, ctx, sessionId, handlers) {
+    var ui = ensureLearnUiState(ctx);
+    var eng = getAudioEngine();
+
+    var backBtn = root.querySelector(".js-session-back");
+    if (backBtn) {
+      backBtn.addEventListener("click", function () {
+        if (isGuestAdHomeFlow(ctx)) {
+          navigateHomeFromGuest(container, ctx);
+        } else {
+          navigateToLearnHub(container, ctx);
+        }
+      });
+    }
+
+    var speedBtn = root.querySelector(".js-ctrl-speed");
+    if (speedBtn) {
+      speedBtn.addEventListener("click", function () {
+        var order = [0.85, 1.0, 1.15];
+        var nextIdx = (order.indexOf(ui.speed) + 1) % order.length;
+        ui.speed = order[nextIdx];
+        speedBtn.textContent = ui.speed === 1.0 ? "1x" : ui.speed + "x";
+        if (eng && typeof eng.setRate === "function") eng.setRate(ui.speed);
+        if (handlers && typeof handlers.onSpeedChange === "function") handlers.onSpeedChange(ui.speed);
+      });
+    }
+
+    var accentSel = root.querySelector(".js-ctrl-accent");
+    if (accentSel) {
+      accentSel.addEventListener("change", function () {
+        ui.accent = normalizeAccent(accentSel.value) || "en-AU";
+        try { global.localStorage && global.localStorage.setItem(PREF_ACCENT_STORAGE_KEY, ui.accent); } catch (_) {}
+        if (eng) {
+          try { eng.stop(); } catch (_) {}
+        }
+        if (handlers && typeof handlers.onAccentChange === "function") handlers.onAccentChange(ui.accent);
+      });
+    }
+
+    var loopBtn = root.querySelector(".js-ctrl-loop");
+    if (loopBtn) {
+      loopBtn.addEventListener("click", function () {
+        ui.loop = !ui.loop;
+        loopBtn.classList.toggle("active", ui.loop);
+        loopBtn.setAttribute("aria-pressed", ui.loop ? "true" : "false");
+        loopBtn.innerHTML = svgIcon("loop") + " <span>" + (ui.loop ? "Loop On" : "Loop") + "</span>";
+        if (eng && typeof eng.setLoop === "function") eng.setLoop(ui.loop);
+        if (handlers && typeof handlers.onLoopChange === "function") handlers.onLoopChange(ui.loop);
+      });
+    }
+
+    var guidesBtn = root.querySelector(".js-ctrl-guides");
+    if (guidesBtn) {
+      guidesBtn.addEventListener("click", function () {
+        ui.guidesOn = !ui.guidesOn;
+        guidesBtn.classList.toggle("active", ui.guidesOn);
+        guidesBtn.setAttribute("aria-pressed", ui.guidesOn ? "true" : "false");
+        guidesBtn.textContent = ui.guidesOn ? "Guides On" : "Guides Off";
+        if (handlers && typeof handlers.onGuidesChange === "function") handlers.onGuidesChange(ui.guidesOn);
+      });
+    }
+
+    var helpBtn = root.querySelector(".js-ctrl-help");
+    if (helpBtn) {
+      helpBtn.addEventListener("click", function () {
+        if (handlers && typeof handlers.onHelp === "function") {
+          handlers.onHelp();
+        } else {
+          openSessionGuideDrawer(sessionId, handlers && handlers.itemData);
+        }
+      });
+    }
+  }
+
+  function buildGuestDivergenceHtml(ctx, sessionId, xpEarned, nextLabel) {
+    if (!isGuestUser(ctx)) return "";
+    var altPairs = {
+      "read-aloud": ["repeat-sentence", "Try Repeat Sentence"],
+      "repeat-sentence": ["write-from-dictation", "Try Write from Dictation"],
+      "answer-short-question": ["read-aloud", "Try Read Aloud"],
+      "describe-image": ["retell-lecture", "Try Retell Lecture"],
+      "retell-lecture": ["describe-image", "Try Describe Image"],
+      "summarize-group-discussion": ["respond-to-situation", "Try Respond to a Situation"],
+      "respond-to-situation": ["read-aloud", "Try Read Aloud"],
+      "write-from-dictation": ["summarize-spoken-text", "Try Summarize Spoken Text"],
+      "summarize-spoken-text": ["write-from-dictation", "Try Write from Dictation"],
+      "fill-in-blanks": ["reorder-paragraphs", "Try Reorder Paragraphs"],
+      "reorder-paragraphs": ["fill-in-blanks", "Try Reading FIB"],
+      "summarize-written-text": ["write-essay", "Try Write Essay"],
+      "write-essay": ["summarize-written-text", "Try Summarize Written Text"],
+      "originality-check": ["write-essay", "Try Write Essay"],
+    };
+    var alt = altPairs[sessionId] || ["repeat-sentence", "Try Repeat Sentence"];
+    var xp = xpEarned || getSessionMeta(sessionId).xp || 35;
+
+    return (
+      '<div class="celebrate-banner" style="margin-top:16px">' +
+        '<div>' +
+          '<div style="font-family:var(--font-display);font-size:17px;font-weight:800;color:var(--emerald-ink)">Great! +' + xp + ' XP</div>' +
+          '<div class="muted" style="font-size:13px">Keep going or save your score and recordings to a free account.</div>' +
+        '</div>' +
+        '<div class="guest-divergence-pills">' +
+          '<button type="button" class="btn btn-primary btn-sm js-guest-next">' + esc(nextLabel || "Next item") + ' ' + svgIcon("arrowRight") + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm js-guest-save">Save recording</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="divergence-bar">' +
+        '<span class="muted" style="font-size:13px;font-weight:700">Try something else next:</span>' +
+        '<div class="guest-divergence-pills">' +
+          '<button type="button" class="btn btn-soft btn-sm js-guest-alt" data-target-session="' + esc(alt[0]) + '">' + esc(alt[1]) + ' &rarr;</button>' +
+          '<button type="button" class="btn btn-soft btn-sm js-guest-mock">Try 25-min Express Mock &rarr;</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function wireGuestDivergence(root, container, ctx, onNext) {
+    var nextBtn = root.querySelector(".js-guest-next");
+    if (nextBtn) nextBtn.addEventListener("click", function () { if (onNext) onNext(); });
+    var saveBtn = root.querySelector(".js-guest-save");
+    if (saveBtn) saveBtn.addEventListener("click", function () { openSignupModal(ctx, "Save your recording and track score gains."); });
+    var altBtn = root.querySelector(".js-guest-alt");
+    if (altBtn) {
+      altBtn.addEventListener("click", function () {
+        navigateToSession(container, ctx, altBtn.getAttribute("data-target-session"));
+      });
+    }
+    var mockBtn = root.querySelector(".js-guest-mock");
+    if (mockBtn) mockBtn.addEventListener("click", function () { launchExpressMock(ctx); });
+  }
+
+  /* --------------------------------------------------------------------------
+   * VIEW: Mobbin-Style Learn Hub (#/learn)
+   * -------------------------------------------------------------------------- */
+  function renderLearnHub(container, ctx) {
+    runCleanups();
+    ensureLearnFallbackStyles();
+    ensureManifestLoaded();
+
+    var state = (ctx && ctx.state) || {};
+    var readiness = (state.dashboard && state.dashboard.continuousReadiness) || {};
+    var recs = readiness.learnRecommendations || {};
+    var recFocus = recs.recordingFocus || {
+      cluster: "ending:-s",
+      title: "Crisp final consonants (-s / -ts / -dz)",
+      subtitle: "Keep word-final endings clear across plurals and verbs so automated speech recognition catches every syllable.",
+      accuracyPct: null,
+      misses: 0,
+      exampleWords: ["districts", "standards", "projects"],
+      sessionId: "read-aloud",
+      recommendedLessonId: "",
+      ctaLabel: "Start Session",
+    };
+
+    var clusterStats = readiness.clusterStats || {};
+    function estimateMasteryPct(meta) {
+      if (meta.sessionId === "read-aloud" && typeof recFocus.accuracyPct === "number") {
+        return clamp(Math.round(recFocus.accuracyPct), 15, 100);
+      }
+      var skills = readiness.skills || readiness.subscores || {};
+      var qReadiness = readiness.byQuestionType && readiness.byQuestionType[meta.questionType];
+      if (typeof qReadiness === "number") return clamp(Math.round(qReadiness), 18, 100);
+      if (skills && typeof skills.speaking === "number" && meta.targetSkills.indexOf("Speaking") !== -1) {
+        return clamp(Math.round(skills.speaking), 20, 95);
+      }
+      if (clusterStats && clusterStats[meta.questionType] && typeof clusterStats[meta.questionType].accuracy === "number") {
+        return clamp(Math.round(clusterStats[meta.questionType].accuracy), 15, 100);
+      }
+      return 64;
+    }
+
+    // Resolve Next Moves (3-4 cards)
+    var nextMovesList = Array.isArray(recs.nextMoves) && recs.nextMoves.length
+      ? recs.nextMoves.slice(0, 4)
+      : ["read-aloud", "repeat-sentence", "write-from-dictation", "fill-in-blanks"].map(function (id) {
+          var m = getSessionMeta(id);
+          return {
+            sessionId: m.sessionId,
+            title: m.title,
+            shortDescription: m.shortDescription,
+            questionType: m.questionType,
+            estimatedMinutes: m.estimatedMinutes,
+            badge: m.badge,
+            targetSkills: m.targetSkills,
+            reason: "High-leverage skill transfer across your target score.",
+          };
+        });
+
+    var seenInNextMoves = {};
+    nextMovesList = nextMovesList.map(function (item) {
+      var sid = normalizeSessionId(item.sessionId) || item.sessionId;
+      seenInNextMoves[sid] = true;
+      var meta = getSessionMeta(sid);
+      return Object.assign({}, meta, item, { sessionId: sid });
+    });
+
+    // Resolve Explore More & Trending (all remaining sessions + Originality tool)
+    var exploreRaw = Array.isArray(recs.exploreMore) && recs.exploreMore.length
+      ? recs.exploreMore.slice()
+      : [];
+    var seenInExplore = {};
+    var exploreList = [];
+    exploreRaw.forEach(function (item) {
+      var sid = normalizeSessionId(item.sessionId) || item.sessionId;
+      if (!seenInNextMoves[sid] && !seenInExplore[sid]) {
+        seenInExplore[sid] = true;
+        var meta = getSessionMeta(sid);
+        exploreList.push(Object.assign({}, meta, item, { sessionId: sid }));
+      }
+    });
+    ALL_SESSION_ORDER.forEach(function (sid) {
+      if (!seenInNextMoves[sid] && !seenInExplore[sid]) {
+        seenInExplore[sid] = true;
+        exploreList.push(getSessionMeta(sid));
+      }
+    });
+
+    var accPill = typeof recFocus.accuracyPct === "number"
+      ? (' · ' + Math.round(recFocus.accuracyPct) + '% clarity' + (recFocus.misses ? (' · ' + recFocus.misses + ' slips') : ""))
+      : "";
+    var exampleTag = Array.isArray(recFocus.exampleWords) && recFocus.exampleWords.length
+      ? ('Focus words: ' + recFocus.exampleWords.slice(0, 3).join(", "))
+      : "";
+    var heroMetaTip = "~" + (getSessionMeta("read-aloud").estimatedMinutes) + " min · +45 XP";
+
+    var heroHtml =
+      '<section class="learn-hero-banner" aria-label="Recommended practice">' +
+        '<div class="learn-hero-copy">' +
+          '<div class="learn-hero-kicker">' + svgIcon("spark") + ' <span>Recommended from your recent recordings' + esc(accPill) + '</span></div>' +
+          '<h2 class="learn-hero-title">' + esc(recFocus.title) + '</h2>' +
+          '<p class="learn-hero-sub">' + esc(recFocus.subtitle) + (exampleTag ? ' <span style="opacity:0.88">(' + esc(exampleTag) + ')</span>' : '') + '</p>' +
+        '</div>' +
+        '<div class="learn-hero-cta-wrap">' +
+          '<div class="hover-tip-wrap">' +
+            '<span class="hover-tip" role="tooltip">&#9201; ' + esc(heroMetaTip) + '</span>' +
+            '<button type="button" class="btn btn-hero-white js-launch-session" data-session="read-aloud" data-rec-lesson="' + esc(recFocus.recommendedLessonId || "") + '">' +
+              'Start Session ' + svgIcon("arrowRight") +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>';
+
+    var nextCardsHtml = nextMovesList.map(function (item) {
+      var mastery = estimateMasteryPct(item);
+      var skillPills = (item.targetSkills || []).map(function (sk) {
+        return '<span class="chip chip-blue">' + esc(sk) + '</span>';
+      }).join("");
+      var badgeCls = item.badge === "Top Score Driver" ? "chip-flame" : item.badge === "Quick Win" ? "chip-emerald" : "chip-violet";
+      return (
+        '<article class="session-card">' +
+          '<div>' +
+            '<div class="session-card-top">' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px">' + skillPills + '</div>' +
+              (item.badge ? '<span class="chip ' + badgeCls + '">' + esc(item.badge) + '</span>' : '') +
+            '</div>' +
+            '<h3 class="session-card-title">' + esc(item.title) + '</h3>' +
+            '<p class="session-card-desc">' + esc(item.reason || item.shortDescription) + '</p>' +
+            '<div class="mastery-bar-track" title="Current mastery ' + mastery + '%"><div class="mastery-bar-fill" style="width:' + mastery + '%"></div></div>' +
+          '</div>' +
+          '<div class="session-card-foot">' +
+            '<div class="session-card-meta">' +
+              '<span>~' + (item.estimatedMinutes || 6) + ' min</span>' +
+              '<span>&middot;</span>' +
+              '<span class="chip chip-gold" style="padding:2px 8px">+' + (item.xp || 35) + ' XP</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-sm js-launch-session" data-session="' + esc(item.sessionId) + '">' +
+              'Start ' + svgIcon("arrowRight") +
+            '</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join("");
+
+    var exploreCardsHtml = exploreList.map(function (item) {
+      var tag = item.badge || (item.sessionId === "originality-check" ? "Tool" : "Focused Drill");
+      var tagCls = tag === "Tool" ? "chip-teal" : tag === "Trending" ? "chip-violet" : tag === "High Impact" ? "chip-blue" : "chip-gold";
+      var skills = (item.targetSkills || []).map(function (s) {
+        return '<span class="chip chip-neutral" style="padding:2px 8px;font-size:11px">' + esc(s) + '</span>';
+      }).join("");
+      return (
+        '<button type="button" class="explore-card js-launch-session" data-session="' + esc(item.sessionId) + '">' +
+          '<div>' +
+            '<div class="session-card-top">' +
+              '<span class="chip ' + tagCls + '">' + esc(tag) + '</span>' +
+              '<span class="chip chip-gold" style="padding:2px 8px;font-size:11px">+' + (item.xp || 35) + ' XP</span>' +
+            '</div>' +
+            '<h3 class="session-card-title" style="font-size:15.5px">' + esc(item.title) + '</h3>' +
+            '<p class="session-card-desc" style="font-size:12.5px">' + esc(item.shortDescription) + '</p>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding-top:10px;border-top:1.5px solid var(--line)">' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap">' + skills + '</div>' +
+            '<span class="muted" style="font-size:12px;font-weight:700;white-space:nowrap">~' + (item.estimatedMinutes || 6) + 'm &rarr;</span>' +
+          '</div>' +
+        '</button>'
+      );
+    }).join("");
+
+    container.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h1 class="page-title">Learn</h1>' +
+          '<p class="page-subtitle">Pick one focused 5-minute skill session. Every attempt updates your live readiness score.</p>' +
+        '</div>' +
+      '</div>' +
+      heroHtml +
+      '<div class="learn-section-head">' +
+        '<div>' +
+          '<h2 class="learn-section-title">Your Next Moves</h2>' +
+          '<p class="learn-section-sub">Highest score gain right now across your weakest clusters and target skills.</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="next-moves-grid" style="' + (nextMovesList.length === 4 ? "grid-template-columns:repeat(auto-fit,minmax(230px,1fr));" : "") + '">' +
+        nextCardsHtml +
+      '</div>' +
+      '<div class="learn-section-head">' +
+        '<div>' +
+          '<h2 class="learn-section-title">Explore More &amp; Trending</h2>' +
+          '<p class="learn-section-sub">Focused standalone workspaces for every speaking, listening, reading, and writing task.</p>' +
+        '</div>' +
+        '<div class="explore-rail-arrows">' +
+          '<button type="button" class="btn btn-secondary btn-icon js-rail-left" aria-label="Scroll explore sessions left">' + svgIcon("chevronLeft") + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-icon js-rail-right" aria-label="Scroll explore sessions right">' + svgIcon("chevronRight") + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="explore-rail-wrap">' +
+        '<div class="explore-rail" id="exploreSessionsRail">' + exploreCardsHtml + '</div>' +
+      '</div>';
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-launch-session"), function (btn) {
+      btn.addEventListener("click", function () {
+        var sid = btn.getAttribute("data-session");
+        var recLesson = btn.getAttribute("data-rec-lesson");
+        navigateToSession(container, ctx, sid, recLesson ? { recommendedLessonId: recLesson } : undefined);
+      });
+    });
+
+    var rail = container.querySelector("#exploreSessionsRail");
+    var leftBtn = container.querySelector(".js-rail-left");
+    var rightBtn = container.querySelector(".js-rail-right");
+    if (rail && leftBtn && rightBtn) {
+      leftBtn.addEventListener("click", function () {
+        rail.scrollBy({ left: -320, behavior: "smooth" });
+      });
+      rightBtn.addEventListener("click", function () {
+        rail.scrollBy({ left: 320, behavior: "smooth" });
+      });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 1: Read Aloud (TOP SHOWCASE)
+   * -------------------------------------------------------------------------- */
+  function getSeenRaIds() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(RA_SEEN_STORAGE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function markSeenRaId(id) {
+    if (!id) return;
+    try {
+      var list = getSeenRaIds().filter(function (x) { return x !== id; });
+      list.push(id);
+      if (list.length > 30) list = list.slice(-30);
+      global.localStorage && global.localStorage.setItem(RA_SEEN_STORAGE_KEY, JSON.stringify(list));
+    } catch (_) {}
+  }
+
+  function orderReadAloudPool(lessons, ctx) {
+    var list = Array.isArray(lessons) ? lessons.slice() : [];
+    var readiness = (ctx.state && ctx.state.dashboard && ctx.state.dashboard.continuousReadiness) || {};
+    var focusCluster = readiness.learnRecommendations && readiness.learnRecommendations.recordingFocus && readiness.learnRecommendations.recordingFocus.cluster;
+    var seen = getSeenRaIds();
+    var ui = ensureLearnUiState(ctx);
+
+    list.sort(function (a, b) {
+      if (ui.raPassageId) {
+        if (a.id === ui.raPassageId) return -1;
+        if (b.id === ui.raPassageId) return 1;
+      }
+      var aSeen = seen.indexOf(a.id) !== -1 ? 1 : 0;
+      var bSeen = seen.indexOf(b.id) !== -1 ? 1 : 0;
+      if (aSeen !== bSeen) return aSeen - bSeen;
+      var aMatch = focusCluster && a.clusterTag === focusCluster ? 0 : 1;
+      var bMatch = focusCluster && b.clusterTag === focusCluster ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    return list;
+  }
+
+  function buildRaTokens(lesson) {
+    if (Array.isArray(lesson.guideTokens) && lesson.guideTokens.length) {
+      return lesson.guideTokens.map(function (t, idx) {
+        return {
+          index: idx,
+          word: String(t.word || ""),
+          syllableGuide: t.syllableGuide ? String(t.syllableGuide) : "",
+          endingHighlight: t.endingHighlight ? String(t.endingHighlight) : "",
+          pauseAfter: Boolean(t.pauseAfter),
+          linkToNext: Boolean(t.linkToNext),
+          tip: t.tip ? String(t.tip) : "",
+        };
+      });
+    }
+    var src = String(lesson.chunkedText || lesson.plainText || "").trim();
+    var parts = src.split(/\s+/).filter(Boolean);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var raw = parts[i];
+      if (raw === "/" || raw === "|" || raw === "│") {
+        if (out.length) out[out.length - 1].pauseAfter = true;
+        continue;
+      }
+      var cleanWord = raw.replace(/[·‿│/]/g, "");
+      out.push({
+        index: out.length,
+        word: cleanWord,
+        syllableGuide: raw.indexOf("·") !== -1 ? raw : "",
+        endingHighlight: "",
+        pauseAfter: /[,.;:]$/.test(cleanWord),
+        linkToNext: false,
+        tip: "",
+      });
+    }
+    return out;
+  }
+
+  function formatWordWithGuides(tok, guidesOn) {
+    if (!guidesOn) return esc(tok.word);
+    var text = tok.syllableGuide || tok.word;
+    var ending = tok.endingHighlight;
+    var coreHtml = "";
+
+    // Split ending safely while preserving trailing punctuation
+    var punctMatch = text.match(/^(.+?)([.,!?;:]*)$/);
+    var body = punctMatch ? punctMatch[1] : text;
+    var punct = punctMatch ? punctMatch[2] : "";
+
+    if (ending && body.toLowerCase().endsWith(ending.toLowerCase())) {
+      var splitAt = body.length - ending.length;
+      var stem = body.slice(0, splitAt);
+      var endPart = body.slice(splitAt);
+      coreHtml = renderSyllableMarkup(stem) + '<span class="ra-end-hl">' + esc(endPart) + '</span>' + esc(punct);
+    } else {
+      coreHtml = renderSyllableMarkup(body) + esc(punct);
+    }
+    return coreHtml;
+  }
+
+  function renderSyllableMarkup(str) {
+    var segs = String(str || "").split("·");
+    if (segs.length <= 1) return esc(str);
+    return segs.map(function (s) { return esc(s); }).join('<span class="ra-syllable-dot">&middot;</span>');
+  }
+
+  function renderReadAloudWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var eng = getAudioEngine();
+    var rawPool = Array.isArray(catalog.pronunciation) ? catalog.pronunciation : [];
+    var pool = orderReadAloudPool(rawPool, ctx);
+    if (!pool.length) {
+      container.innerHTML = '<div class="card"><p>No Read Aloud passages loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.raIndex % pool.length) + pool.length) % pool.length;
+    var lesson = pool[idx];
+    var nextLesson = pool[(idx + 1) % pool.length];
+    ui.raPassageId = lesson.id;
+    markSeenRaId(lesson.id);
+
+    preloadAndPrefetch(lesson.id, nextLesson && nextLesson.id, ui.accent);
+
+    var tokens = buildRaTokens(lesson);
+    var prog = getSessionProgress(ui, "read-aloud");
+    var result = ui.raResult && ui.raResult.lessonId === lesson.id ? ui.raResult : null;
+    var scoredWords = (result && result.result && result.result.reading && Array.isArray(result.result.reading.words))
+      ? result.result.reading.words
+      : [];
+
+    // Preload timings asynchronously for instant <10ms word slicing
+    var resolved = resolveClip(lesson.id, ui.accent);
+    var cachedTimings = null;
+    if (eng && typeof eng.loadTimings === "function") {
+      eng.loadTimings(resolved.timingsUrl, null, lesson.plainText).then(function (t) {
+        cachedTimings = t;
+      }).catch(function () {});
+    }
+
+    function getWordTiming(wordIndex) {
+      var list = (eng && eng.getState && eng.getState().timings && eng.getState().timings.words) || (cachedTimings && cachedTimings.words);
+      if (Array.isArray(list) && list[wordIndex]) {
+        return list[wordIndex];
+      }
+      var approxDurMs = Math.max(8000, tokens.length * 420);
+      var slot = approxDurMs / Math.max(1, tokens.length);
+      return {
+        i: wordIndex,
+        w: tokens[wordIndex] ? tokens[wordIndex].word : "",
+        s: Math.round(wordIndex * slot),
+        e: Math.round((wordIndex + 1) * slot),
+      };
+    }
+
+    function buildWordSpanScoreClass(wIdx) {
+      var sw = scoredWords[wIdx];
+      if (!sw) return "";
+      var flag = String(sw.flag || sw.status || "").toLowerCase();
+      if (flag === "ok" || flag === "good" || flag === "matched") return " score-good";
+      if (flag === "near" || flag === "mid" || flag === "slipped" || flag === "ending_dropped") return " score-mid";
+      if (flag === "missed" || flag === "weak" || flag === "wrong" || flag === "omitted") return " score-weak";
+      return "";
+    }
+
+    var wordsHtml = tokens.map(function (tok, wIdx) {
+      var cls = "ra-word" + buildWordSpanScoreClass(wIdx);
+      var out = '<span class="' + cls + '" role="button" tabindex="0" data-word-idx="' + wIdx + '">' + formatWordWithGuides(tok, ui.guidesOn) + '</span>';
+      if (ui.guidesOn && tok.linkToNext && wIdx < tokens.length - 1) {
+        out += ' <span class="ra-link-arc" aria-hidden="true">&#8255;</span> ';
+      } else {
+        out += " ";
+      }
+      if (ui.guidesOn && tok.pauseAfter && wIdx < tokens.length - 1) {
+        out += '<span class="ra-pause-bar" aria-hidden="true">|</span> ';
+      }
+      return out;
+    }).join("");
+
+    // Feedback strip ONLY after user records this passage
+    var feedbackHtml = "";
+    if (result && result.result) {
+      var r = result.result;
+      var dropped = Array.isArray(r.droppedConsonants) ? r.droppedConsonants : [];
+      var wpm = r.wpm || (r.reading && r.reading.wcpm) || 0;
+      var acc = r.reading && typeof r.reading.accuracy === "number" ? Math.round(r.reading.accuracy * (r.reading.accuracy <= 1 ? 100 : 1)) : null;
+      var pteScore = r.pteScore || (r.graded && r.graded.overall) || null;
+      feedbackHtml =
+        '<div class="card" style="padding:18px 20px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              (pteScore ? '<span class="chip chip-blue">Estimated Read Aloud ~' + Math.round(pteScore) + '/90</span>' : '') +
+              (acc !== null ? '<span class="chip chip-ok">' + acc + '% word accuracy</span>' : '') +
+              (wpm ? '<span class="chip chip-neutral">' + Math.round(wpm) + ' WPM &middot; ' + esc(r.pacing || "Steady") + '</span>' : '') +
+            '</div>' +
+            '<span class="muted" style="font-size:13px">Tap any highlighted word above to compare your audio with the example.</span>' +
+          '</div>' +
+          (dropped.length
+            ? '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:7px;align-items:center">' +
+                '<strong style="font-size:13px;color:var(--ink)">Endings to sharpen:</strong> ' +
+                dropped.map(function (d) {
+                  return '<span class="chip chip-flame">' + esc(d.expected) + (d.heard ? (' &rarr; heard "' + esc(d.heard) + '"') : '') + '</span>';
+                }).join("") +
+              '</div>'
+            : '<div class="coach-callout callout-ok" style="margin-top:12px">Clean final consonants across the passage.</div>') +
+          ((result.nepaliCoachTip || (r.tips && r.tips.length))
+            ? '<div class="nepali-coach-callout"><div class="nepali-coach-label">Pronunciation Tip</div><div>' + esc(result.nepaliCoachTip || r.tips[0]) + '</div></div>'
+            : '') +
+        '</div>';
+    }
+
+    var topbarHtml = renderSessionTopbar(container, ctx, "read-aloud", {
+      stepIndex: idx % 5,
+      totalSteps: 5,
+      subtitle: "Passage " + (idx + 1) + " of " + pool.length + " · " + (lesson.focusTag || "Clarity & Pacing"),
+    });
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        topbarHtml +
+        '<div class="ra-stage-card' + (ui.guidesOn ? "" : " guides-off") + '" id="raStageCard">' +
+          '<div class="ra-stage-header">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">' + esc(lesson.focusTag || "Clear Speech") + '</span>' +
+              '<span class="chip chip-neutral">Target ' + esc((lesson.targetWpmRange && lesson.targetWpmRange.join("–")) || "130–160") + ' WPM</span>' +
+            '</div>' +
+            '<span class="muted" style="font-size:12.5px">' + (result ? "Click any word to play & compare" : "Click any word to hear pronunciation") + '</span>' +
+          '</div>' +
+          '<div class="ra-stage-text" id="raPassageText">' + wordsHtml + '</div>' +
+          '<div id="raWordPopoverHost"></div>' +
+        '</div>' +
+        '<div class="ra-main-dock">' +
+          '<div class="ra-dock-audio" id="raDockPlayer"></div>' +
+          '<div class="ra-dock-record">' +
+            '<div class="level-bars" id="raLiveBars" aria-hidden="true" style="display:none"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
+            '<span class="rec-timer" id="raRecTimer" style="display:none">00:00 / 00:40</span>' +
+            '<button type="button" class="btn-dock-record" id="btnRaRecord">' + svgIcon("mic") + ' <span>Record passage</span></button>' +
+            (ui.raRec && ui.raRec.audioUrl ? '<button type="button" class="btn btn-secondary" id="btnRaYourTake">' + svgIcon("play") + ' <span>Your take</span></button>' : '') +
+            (result ? '<button type="button" class="btn btn-primary" id="btnRaNext">Next passage ' + svgIcon("arrowRight") + '</button>' : '') +
+          '</div>' +
+        '</div>' +
+        feedbackHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "read-aloud", 45, "Next passage") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "read-aloud", {
+      onSpeedChange: function (sp) { if (eng && typeof eng.setRate === "function") eng.setRate(sp); },
+      onAccentChange: function () { renderReadAloudWorkspace(container, ctx, catalog); },
+      onGuidesChange: function () { renderReadAloudWorkspace(container, ctx, catalog); },
+      onHelp: function () { openReadAloudGuideModal(ctx, lesson); },
+    });
+
+    // Live word highlighter (without rebuilding DOM)
+    var wordNodes = Array.prototype.slice.call(container.querySelectorAll(".ra-word"));
+    function highlightWord(wIdx, clsName) {
+      for (var i = 0; i < wordNodes.length; i++) {
+        wordNodes[i].classList.remove("is-speaking", "is-active");
+        if (i === wIdx && clsName) wordNodes[i].classList.add(clsName);
+      }
+    }
+
+    // Mount Listen to example player inside .ra-dock-audio
+    var playerHost = container.querySelector("#raDockPlayer");
+    mountAudioPlayer(playerHost, {
+      clipId: lesson.id,
+      accent: ui.accent,
+      text: lesson.plainText,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to example",
+      playingLabel: "Listening to example",
+      pauseLabel: "Pause example",
+      resumeLabel: "Resume example",
+      onWordChange: function (wIdx) { highlightWord(wIdx, "is-speaking"); },
+      onEnd: function () { highlightWord(-1, ""); },
+      onError: function () {
+        highlightWord(-1, "");
+        callToast(ctx, "Example audio unavailable offline — tap Record to practice anytime.", "info");
+      },
+    });
+
+    async function sliceIdealWord(wIdx, rate) {
+      if (!eng) return;
+      var t = getWordTiming(wIdx);
+      var startMs = Math.max(0, Number(t.s) || 0);
+      var endMs = Math.max(startMs + 260, Number(t.e) || (startMs + 420));
+      try {
+        if (typeof eng.preload === "function") {
+          await eng.preload({ clipId: lesson.id, url: resolved.url, fallbackUrl: resolved.fallbackUrl, accent: ui.accent }).catch(function () { return null; });
+        }
+        if (typeof eng.playWordSlice === "function") {
+          await eng.playWordSlice(resolved.url, startMs, endMs, rate || 1.0, {
+            fallbackUrl: resolved.fallbackUrl,
+            clipId: lesson.id,
+            accent: ui.accent,
+          });
+        }
+      } catch (_) {
+        callToast(ctx, "Word audio slice unavailable right now.", "info");
+      }
+    }
+
+    function openWordPopover(wIdx) {
+      var popHost = container.querySelector("#raWordPopoverHost");
+      if (!popHost) return;
+      var tok = tokens[wIdx];
+      if (!tok) return;
+      var sw = scoredWords[wIdx] || {};
+      var heard = sw.heard || sw.submitted || "";
+      var flag = String(sw.flag || sw.status || "ok").toLowerCase();
+      var pct = typeof sw.accuracy === "number" ? Math.round(sw.accuracy)
+        : flag === "ok" || flag === "good" ? 96
+        : flag === "near" || flag === "mid" || flag === "ending_dropped" ? 64
+        : 42;
+      var badgeCls = pct >= 85 ? "good" : pct >= 60 ? "mid" : "weak";
+
+      var tip = tok.tip || "";
+      if (!tip && r_droppedMatch(result, tok.word)) {
+        tip = r_droppedMatch(result, tok.word).tip || "Hold the ending consonant cleanly before pausing.";
+      }
+      if (!tip) {
+        tip = pct >= 85
+          ? "Clear syllable balance and ending release."
+          : "Pronounce every syllable steadily and finish the final sound clearly.";
+      }
+
+      var retryState = ui.raWordRetried[lesson.id + ":" + wIdx];
+      var canPlayYours = Boolean(ui.raRec && (ui.raRec.audioBuffer || ui.raRec.audioBufferPromise || ui.raRec.recordingId || ui.raRec.audioUrl));
+
+      popHost.innerHTML =
+        '<div class="word-popover-dark" role="region" aria-label="Word pronunciation comparison">' +
+          '<div class="wp-head">' +
+            '<div>' +
+              '<div class="wp-auto-tag">Played automatically</div>' +
+              '<div class="wp-word-wrap">' +
+                '<span class="wp-word">' + esc(tok.word) + '</span>' +
+                '<span class="wp-score-badge ' + badgeCls + '">' + pct + '% match</span>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="wp-close js-wp-close" aria-label="Close word details">&times;</button>' +
+          '</div>' +
+          '<div class="wp-heard-line">' +
+            esc(tok.word.replace(/[.,!?;:]+$/, "")) + ' &middot; ' + pct + '% match' +
+            (heard ? (' &middot; Heard as \'' + esc(heard) + '\'') : (pct >= 85 ? ' &middot; Heard clearly' : ' &middot; Soft ending or slip')) +
+          '</div>' +
+          '<div class="wp-actions">' +
+            '<button type="button" class="wp-btn wp-play-ideal js-wp-ideal">' + svgIcon("play") + ' <span>Ideal (1x)</span></button>' +
+            '<button type="button" class="wp-btn wp-play-slow js-wp-ideal-slow">' + svgIcon("play") + ' <span>Ideal (0.75x)</span></button>' +
+            (canPlayYours ? '<button type="button" class="wp-btn wp-play-yours js-wp-yours">' + svgIcon("volume") + ' <span>How you said it</span></button>' : '') +
+            '<button type="button" class="wp-btn wp-play-slow js-wp-retry">' + svgIcon("mic") + ' <span>' + (retryState ? "Retry again" : "Retry word") + '</span></button>' +
+          '</div>' +
+          (retryState ? '<div class="ra-retry-box"><span>' + esc(retryState.label) + '</span>' + (retryState.rec && retryState.rec.audioUrl ? '<button type="button" class="wp-btn wp-play-yours js-wp-retry-play" style="min-height:30px;padding:3px 10px;font-size:12px">' + svgIcon("play") + ' Play retry</button>' : '') + '</div>' : '') +
+          '<div class="wp-tip">' + esc(tip) + '</div>' +
+        '</div>';
+
+      popHost.querySelector(".js-wp-close").addEventListener("click", function () {
+        ui.raSelectedWordIdx = null;
+        popHost.innerHTML = "";
+      });
+      popHost.querySelector(".js-wp-ideal").addEventListener("click", function () {
+        sliceIdealWord(wIdx, 1.0);
+      });
+      popHost.querySelector(".js-wp-ideal-slow").addEventListener("click", function () {
+        sliceIdealWord(wIdx, 0.75);
+      });
+      var yoursBtn = popHost.querySelector(".js-wp-yours");
+      if (yoursBtn) {
+        yoursBtn.addEventListener("click", async function () {
+          var timing = await resolveUserWordTimingAsync(wIdx, ui.raRec, result, tokens);
+          if (eng && typeof eng.playUserWordSlice === "function" && ui.raRec) {
+            eng.playUserWordSlice(ui.raRec, timing.s, timing.e, 1.0).catch(function () {
+              toggleUserTakePlayback(ui.raRec, null, "How you said it");
+            });
+          } else {
+            toggleUserTakePlayback(ui.raRec, null, "How you said it");
+          }
+        });
+      }
+      var retryPlayBtn = popHost.querySelector(".js-wp-retry-play");
+      if (retryPlayBtn && retryState && retryState.rec) {
+        retryPlayBtn.addEventListener("click", function () {
+          toggleUserTakePlayback(retryState.rec, retryPlayBtn, "Play retry");
+        });
+      }
+      var retryBtn = popHost.querySelector(".js-wp-retry");
+      retryBtn.addEventListener("click", async function () {
+        if (!eng || typeof eng.startRecording !== "function") {
+          callToast(ctx, "Microphone unavailable for word retry.", "info");
+          return;
+        }
+        retryBtn.disabled = true;
+        retryBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Say "' + esc(tok.word.replace(/[.,!?;:]+$/, "")) + '"...</span>';
+        try {
+          await eng.startRecording({
+            maxDurationSec: 3.5,
+            silenceAutoStopMs: 1200,
+            initialSilenceAutoStopMs: 2500,
+            onAutoStop: function (rec) {
+              ui.raWordRetried[lesson.id + ":" + wIdx] = {
+                rec: rec,
+                label: rec && rec.heardSpeech ? "Retry captured — compare with Ideal (0.75x)!" : "Speak slightly louder on retry.",
+              };
+              openWordPopover(wIdx);
+            },
+          });
+        } catch (_) {
+          retryBtn.disabled = false;
+          retryBtn.innerHTML = svgIcon("mic") + " <span>Retry word</span>";
+        }
+      });
+    }
+
+    function r_droppedMatch(resObj, word) {
+      if (!resObj || !resObj.result || !Array.isArray(resObj.result.droppedConsonants)) return null;
+      var clean = String(word || "").toLowerCase().replace(/[^a-z']/g, "");
+      for (var i = 0; i < resObj.result.droppedConsonants.length; i++) {
+        var d = resObj.result.droppedConsonants[i];
+        if (String(d.expected || "").toLowerCase().replace(/[^a-z']/g, "") === clean) return d;
+      }
+      return null;
+    }
+
+    async function resolveUserWordTimingAsync(wIdx, rec, resObj, toks) {
+      if (resObj && Array.isArray(resObj.wordTimestamps) && resObj.wordTimestamps[wIdx]) {
+        return resObj.wordTimestamps[wIdx];
+      }
+      var buf = rec && rec.audioBuffer;
+      if (!buf && rec && rec.audioBufferPromise) {
+        try { buf = await rec.audioBufferPromise; } catch (_) { buf = null; }
+      }
+      if (eng && typeof eng.estimateUserWordTimestamps === "function" && buf) {
+        var est = eng.estimateUserWordTimestamps(buf, toks.map(function (t) { return t.word; }));
+        if (Array.isArray(est) && est[wIdx]) return est[wIdx];
+      }
+      var durMs = Math.max(1500, ((rec && rec.durationSec) || 12) * 1000);
+      var slot = durMs / Math.max(1, toks.length);
+      return { s: Math.round(wIdx * slot), e: Math.round((wIdx + 1) * slot) };
+    }
+
+    wordNodes.forEach(function (wEl) {
+      function onTapWord() {
+        var wIdx = Number(wEl.getAttribute("data-word-idx"));
+        if (isNaN(wIdx)) return;
+        highlightWord(wIdx, "is-active");
+        // Click ANY word immediately plays ideal pronunciation
+        sliceIdealWord(wIdx, 1.0);
+        // Dark floating word compare popover opens automatically after recording
+        if (result) {
+          ui.raSelectedWordIdx = wIdx;
+          openWordPopover(wIdx);
+        }
+      }
+      wEl.addEventListener("click", onTapWord);
+      wEl.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          onTapWord();
+        }
+      });
+    });
+
+    // Main Dock Recording flow
+    var recBtn = container.querySelector("#btnRaRecord");
+    var barsWrap = container.querySelector("#raLiveBars");
+    var recTimer = container.querySelector("#raRecTimer");
+    var raRecording = false;
+    var raBars = barsWrap ? Array.prototype.slice.call(barsWrap.querySelectorAll("span")) : [];
+
+    async function handleRaRecordingResult(rec) {
+      ui.raRec = rec;
+      if (recBtn) {
+        recBtn.classList.remove("is-recording");
+        recBtn.disabled = true;
+        recBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Scoring passage...</span>';
+      }
+      if (barsWrap) barsWrap.style.display = "none";
+      if (recTimer) recTimer.style.display = "none";
+      highlightWord(-1, "");
+
+      try {
+        var res = await apiCall(ctx, "/api/learn/read-aloud-check", {
+          learnerId: getLearnerId(ctx),
+          lessonId: lesson.id,
+          audioBase64: rec.base64,
+          mimeType: rec.mimeType,
+          durationSeconds: rec.durationSec,
+          responseMode: "voice",
+          acousticMetrics: rec.acousticMetrics,
+        });
+        ui.raResult = Object.assign({ lessonId: lesson.id }, res);
+        markSessionStepDone(ui, "read-aloud", idx, res.xpAwarded || 45);
+        emitPracticeScored(ctx, res, "read-aloud", "read_aloud", 45);
+        renderReadAloudWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not score Read Aloud recording.", "error");
+        renderReadAloudWorkspace(container, ctx, catalog);
+      }
+    }
+
+    if (recBtn) {
+      recBtn.addEventListener("click", async function () {
+        if (!eng || typeof eng.startRecording !== "function") {
+          callToast(ctx, "Microphone recording is unavailable in this browser.", "error");
+          return;
+        }
+        if (raRecording) {
+          raRecording = false;
+          var stopped = await eng.stopRecording("manual");
+          await handleRaRecordingResult(stopped);
+          return;
+        }
+        try {
+          try { eng.stop(); } catch (_) {}
+          try { eng.stopWordSlice(); } catch (_) {}
+          stopUserTakePlayback();
+          raRecording = true;
+          recBtn.classList.add("is-recording");
+          recBtn.innerHTML = svgIcon("stop") + " <span>Stop &amp; score</span>";
+          if (barsWrap) barsWrap.style.display = "inline-flex";
+          if (recTimer) recTimer.style.display = "inline";
+
+          await eng.startRecording({
+            maxDurationSec: 40,
+            silenceAutoStopMs: 3500,
+            initialSilenceAutoStopMs: 6500,
+            onLevel: function (lvl) {
+              var b = clamp(lvl || 0, 0, 1);
+              for (var i = 0; i < raBars.length; i++) {
+                raBars[i].style.height = clamp(Math.round(4 + b * 18 * (i % 2 ? 1.15 : 0.78)), 4, 22) + "px";
+              }
+            },
+            onTick: function (elapsedSec, maxD) {
+              if (recTimer) recTimer.textContent = fmtTimer(elapsedSec) + " / " + fmtTimer(maxD || 40);
+              // Gentle synced reading cursor during recording (~2.3 words/sec)
+              var estWordIdx = Math.min(tokens.length - 1, Math.floor(elapsedSec * 2.35));
+              highlightWord(estWordIdx, "is-active");
+            },
+            onAutoStop: async function (rec) {
+              raRecording = false;
+              await handleRaRecordingResult(rec);
+            },
+          });
+        } catch (err) {
+          raRecording = false;
+          recBtn.classList.remove("is-recording");
+          recBtn.innerHTML = svgIcon("mic") + " <span>Record passage</span>";
+          if (barsWrap) barsWrap.style.display = "none";
+          if (recTimer) recTimer.style.display = "none";
+          callToast(ctx, "Allow microphone permission to record Read Aloud.", "error");
+        }
+      });
+    }
+
+    registerCleanup(function () {
+      if (raRecording && eng) {
+        raRecording = false;
+        try { eng.cancelRecording(); } catch (_) {}
+      }
+    });
+
+    var yourTakeBtn = container.querySelector("#btnRaYourTake");
+    if (yourTakeBtn && ui.raRec) {
+      yourTakeBtn.addEventListener("click", function () {
+        toggleUserTakePlayback(ui.raRec, yourTakeBtn, "Your take");
+      });
+    }
+
+    function goNextPassage() {
+      ui.raIndex = (idx + 1) % pool.length;
+      ui.raPassageId = pool[ui.raIndex].id;
+      ui.raResult = null;
+      ui.raRec = null;
+      ui.raSelectedWordIdx = null;
+      renderReadAloudWorkspace(container, ctx, catalog);
+    }
+
+    var nextBtn = container.querySelector("#btnRaNext");
+    if (nextBtn) nextBtn.addEventListener("click", goNextPassage);
+    wireGuestDivergence(ws, container, ctx, goNextPassage);
+
+    // Auto-open interactive Guide modal ONCE on first Read Aloud visit
+    var guideSeen = false;
+    try { guideSeen = Boolean(global.localStorage && global.localStorage.getItem(RA_GUIDE_STORAGE_KEY)); } catch (_) {}
+    if (!guideSeen && !ui.raGuidesForcedClosed) {
+      ui.raGuidesForcedClosed = true;
+      openReadAloudGuideModal(ctx, lesson);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 2: Repeat Sentence (16-sentence 7/10/13/16w Difficulty Ladder)
+   * -------------------------------------------------------------------------- */
+  function renderRepeatSentenceWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var eng = getAudioEngine();
+    var all = Array.isArray(catalog.repeatLadder) ? catalog.repeatLadder : [];
+    var filtered = ui.rsFilterCount === "all"
+      ? all
+      : all.filter(function (s) { return String(s.wordCount) === String(ui.rsFilterCount); });
+    if (!filtered.length) filtered = all;
+    if (!filtered.length) {
+      container.innerHTML = '<div class="card"><p>No Repeat Sentence items found.</p></div>';
+      return;
+    }
+    var idx = ((ui.rsIndex % filtered.length) + filtered.length) % filtered.length;
+    var step = filtered[idx];
+    var nextStep = filtered[(idx + 1) % filtered.length];
+    preloadAndPrefetch(step.id, nextStep && nextStep.id, ui.accent);
+
+    var result = ui.rsResult && ui.rsResult.stepId === step.id ? ui.rsResult : null;
+
+    var filterHtml = ["all", "7", "10", "13", "16"].map(function (val) {
+      var label = val === "all" ? "All (16)" : val + " words";
+      return '<button type="button" class="seg-btn' + (String(ui.rsFilterCount) === val ? " active" : "") + ' js-rs-filter" data-wc="' + val + '">' + label + '</button>';
+    }).join("");
+
+    var chunksHtml = ui.rsRevealChunks
+      ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">' +
+          (step.chunks && step.chunks.length ? step.chunks : [step.sentence]).map(function (c) {
+            return '<span class="chip chip-blue">' + esc(c) + '</span>';
+          }).join("") +
+        '</div>'
+      : '<div class="muted" style="font-size:13.5px">Listen from memory first — reveal phrasing chunks only if you want a visual hint.</div>';
+
+    var resHtml = "";
+    if (result && result.result) {
+      var r = result.result;
+      var seq = Array.isArray(r.sequence) ? r.sequence : [];
+      var diffChips = seq.map(function (item) {
+        var st = String(item.status || "ok");
+        var cls = st === "ok" ? "diff-ok" : st === "near" ? "diff-near" : st === "extra" ? "diff-extra" : "diff-miss";
+        return '<span class="chip ' + cls + '">' + esc(item.word || item.submitted || "") + '</span>';
+      }).join("");
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-blue">' + (result.accuracyPct != null ? Math.round(result.accuracyPct) + '% exact recall' : (r.score + '/' + r.maxScore + ' words')) + '</span>' +
+              (ui.rsRec && ui.rsRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-rs-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-sm js-rs-next">Next sentence ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          '<div style="margin-bottom:10px"><strong>Target:</strong> ' + esc(step.sentence) + '</div>' +
+          '<div class="wfd-diff-row">' + diffChips + '</div>' +
+          (result.bandTip ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.bandTip) + '</div>' : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "repeat-sentence", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: step.wordCount + "-word ladder · " + (step.label || "Academic recall"),
+        }) +
+        '<div class="card">' +
+          '<div class="card-head-row" style="margin-bottom:14px">' +
+            '<div class="segmented" role="group" aria-label="Word count ladder">' + filterHtml + '</div>' +
+            '<span class="chip chip-neutral">' + esc(step.accentHint || "Natural intonation") + '</span>' +
+          '</div>' +
+          '<div id="rsPrepBanner" class="prep-timer-banner" style="display:none;margin-bottom:12px"><span>Get ready — listening in <span id="rsPrepSec">1</span>s...</span></div>' +
+          '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+            '<div id="rsAudioHost" style="flex:1 1 280px"></div>' +
+            '<button type="button" class="btn btn-soft btn-sm js-rs-cue-play">' + svgIcon("play") + ' <span>Play with 1s cue</span></button>' +
+          '</div>' +
+          '<div class="recall-veil" style="margin-top:16px">' +
+            '<div style="flex:1;min-width:200px">' + chunksHtml + '</div>' +
+            '<button type="button" class="btn btn-secondary btn-sm js-rs-toggle-chunks">' + svgIcon("eye") + ' <span>' + (ui.rsRevealChunks ? "Hide meaning chunks" : "Show meaning chunks") + '</span></button>' +
+          '</div>' +
+          '<div id="rsRecorderHost" style="margin-top:16px"></div>' +
+          '<details class="typed-fallback" style="margin-top:12px">' +
+            '<summary>Can\'t speak right now? Type what you heard</summary>' +
+            '<div style="padding:12px 14px;display:flex;gap:8px;flex-wrap:wrap">' +
+              '<input type="text" class="input-area js-rs-typed" style="min-height:42px;flex:1 1 240px" placeholder="Type the exact sentence you heard..." value="' + esc(ui.rsTyped) + '" />' +
+              '<button type="button" class="btn btn-primary btn-sm js-rs-submit-typed">Check</button>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "repeat-sentence", 35, "Next sentence") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "repeat-sentence", {
+      onAccentChange: function () { renderRepeatSentenceWorkspace(container, ctx, catalog); },
+    });
+
+    var player = mountAudioPlayer(container.querySelector("#rsAudioHost"), {
+      clipId: step.id,
+      accent: ui.accent,
+      text: step.sentence,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to sentence",
+      playingLabel: "Playing sentence",
+      pauseLabel: "Pause",
+      resumeLabel: "Resume",
+    });
+
+    var cueBtn = container.querySelector(".js-rs-cue-play");
+    var cueBanner = container.querySelector("#rsPrepBanner");
+    var cueTimer = null;
+    if (cueBtn) {
+      cueBtn.addEventListener("click", function () {
+        if (cueTimer) clearTimeout(cueTimer);
+        if (eng && typeof eng.playBeep === "function") eng.playBeep(880, 120);
+        if (cueBanner) cueBanner.style.display = "flex";
+        cueTimer = setTimeout(function () {
+          if (cueBanner) cueBanner.style.display = "none";
+          if (player) player.play();
+        }, 1000);
+      });
+    }
+    registerCleanup(function () { if (cueTimer) clearTimeout(cueTimer); });
+
+    async function submitRs(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/repeat-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          wordCount: step.wordCount,
+          stepId: step.id,
+        }, payload));
+        ui.rsResult = Object.assign({ stepId: step.id }, res);
+        markSessionStepDone(ui, "repeat-sentence", idx, res.xpAwarded || 35);
+        emitPracticeScored(ctx, res, "repeat-sentence", "repeat_sentence", 35);
+        renderRepeatSentenceWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check sentence.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#rsRecorderHost"), {
+      maxDurationSec: 15,
+      title: "Repeat the sentence aloud",
+      hint: "Speak immediately after listening at a steady pace.",
+      onRecorded: async function (rec) {
+        ui.rsRec = rec;
+        await submitRs({ audioBase64: rec.base64, mimeType: rec.mimeType, responseMode: "voice" });
+      },
+    });
+
+    var typedIn = container.querySelector(".js-rs-typed");
+    if (typedIn) typedIn.addEventListener("input", function () { ui.rsTyped = typedIn.value; });
+    var typedBtn = container.querySelector(".js-rs-submit-typed");
+    if (typedBtn) {
+      typedBtn.addEventListener("click", function () {
+        var val = (typedIn && typedIn.value || "").trim();
+        if (!val) return callToast(ctx, "Type the sentence you heard first.", "info");
+        submitRs({ transcript: val, responseMode: "typed" });
+      });
+    }
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rs-filter"), function (b) {
+      b.addEventListener("click", function () {
+        ui.rsFilterCount = b.getAttribute("data-wc") || "all";
+        ui.rsIndex = 0;
+        ui.rsResult = null;
+        ui.rsRec = null;
+        renderRepeatSentenceWorkspace(container, ctx, catalog);
+      });
+    });
+
+    container.querySelector(".js-rs-toggle-chunks").addEventListener("click", function () {
+      ui.rsRevealChunks = !ui.rsRevealChunks;
+      renderRepeatSentenceWorkspace(container, ctx, catalog);
+    });
+
+    var playYours = container.querySelector(".js-rs-play-yours");
+    if (playYours && ui.rsRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.rsRec, playYours, "Your recording"); });
+    }
+
+    function goNextRs() {
+      ui.rsIndex = (idx + 1) % filtered.length;
+      ui.rsRevealChunks = false;
+      ui.rsTyped = "";
+      ui.rsResult = null;
+      ui.rsRec = null;
+      renderRepeatSentenceWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-rs-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextRs);
+    wireGuestDivergence(ws, container, ctx, goNextRs);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 3: Answer Short Question (24-item Rapid-Fire Audio Deck)
+   * -------------------------------------------------------------------------- */
+  function renderAsqWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var all = Array.isArray(catalog.asqDrills) ? catalog.asqDrills : [];
+    if (!all.length) {
+      container.innerHTML = '<div class="card"><p>No Answer Short Question items found.</p></div>';
+      return;
+    }
+    var idx = ((ui.asqIndex % all.length) + all.length) % all.length;
+    var drill = all[idx];
+    var nextDrill = all[(idx + 1) % all.length];
+    preloadAndPrefetch(drill.id, nextDrill && nextDrill.id, ui.accent);
+
+    var result = ui.asqResult && ui.asqResult.drillId === drill.id ? ui.asqResult : null;
+    var revealQ = ui.asqRevealQuestion || Boolean(result);
+
+    var questionHtml = revealQ
+      ? '<div class="asq-q-text">' + esc(drill.question) + '</div>'
+      : '<div class="muted" style="margin:8px 0 10px;font-size:14px">Question audio-only to mirror real test conditions.</div>';
+
+    var resultHtml = "";
+    if (result) {
+      var ok = Boolean(result.correct);
+      resultHtml =
+        '<div class="coach-callout ' + (ok ? "callout-ok" : "callout-err") + '" style="margin-top:14px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+            '<strong>' + (ok ? "Spot on!" : "Expected: " + esc(result.expectedLabel || (drill.acceptedAnswers && drill.acceptedAnswers[0]) || "")) + '</strong>' +
+            '<div style="display:flex;gap:8px">' +
+              (ui.asqRec && ui.asqRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-asq-play-yours">' + svgIcon("play") + ' <span>Your answer</span></button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm js-asq-next">Next question ' + svgIcon("arrowRight") + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-top:6px">Heard: <b>' + esc(result.submitted || result.response || "—") + '</b> &middot; Accepted: ' + esc((result.acceptedAnswers || drill.acceptedAnswers || []).join(" / ")) + '</div>' +
+          (result.tip ? '<div class="muted" style="margin-top:4px;font-size:13px">' + esc(result.tip) + '</div>' : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "answer-short-question", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Question " + (idx + 1) + " of " + all.length + " · " + esc(drill.category || "General"),
+        }) +
+        '<div class="card">' +
+          '<div class="card-head-row" style="margin-bottom:14px">' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">' + esc(drill.category || "Quick Recall") + '</span>' +
+              '<span class="chip ' + (ui.asqStreak > 0 ? "chip-flame" : "chip-neutral") + '">&#128293; Streak: ' + ui.asqStreak + '</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-secondary btn-sm js-asq-toggle-q">' + svgIcon("eye") + ' <span>' + (revealQ ? "Hide question" : "Show question") + '</span></button>' +
+          '</div>' +
+          '<div class="asq-rapid-box">' +
+            '<div id="asqAudioHost"></div>' +
+            questionHtml +
+          '</div>' +
+          '<div id="asqRecorderHost" style="margin-top:16px"></div>' +
+          '<form class="drill-form js-asq-form" style="margin-top:12px">' +
+            '<input type="text" class="input-area js-asq-input" style="min-height:44px;flex:1 1 200px" placeholder="Or type 1–3 words quickly and press Enter..." value="' + esc(ui.asqTyped) + '" />' +
+            '<button type="submit" class="btn btn-primary btn-sm">Check answer</button>' +
+          '</form>' +
+          resultHtml +
+        '</div>' +
+        (result ? buildGuestDivergenceHtml(ctx, "answer-short-question", 20, "Next question") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "answer-short-question", {
+      onAccentChange: function () { renderAsqWorkspace(container, ctx, catalog); },
+    });
+
+    mountAudioPlayer(container.querySelector("#asqAudioHost"), {
+      clipId: drill.id,
+      accent: ui.accent,
+      text: drill.question,
+      rate: ui.speed,
+      playLabel: "Play question",
+      playingLabel: "Playing question",
+      pauseLabel: "Pause",
+      resumeLabel: "Resume",
+    });
+
+    async function submitAsq(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/asq-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          drillId: drill.id,
+        }, payload));
+        ui.asqStreak = res.correct ? (ui.asqStreak + 1) : 0;
+        ui.asqResult = Object.assign({ drillId: drill.id }, res);
+        markSessionStepDone(ui, "answer-short-question", idx, res.xpAwarded || 20);
+        emitPracticeScored(ctx, res, "answer-short-question", "answer_short_question", 20);
+        renderAsqWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check answer.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#asqRecorderHost"), {
+      compact: true,
+      maxDurationSec: 8,
+      silenceAutoStopMs: 1800,
+      title: "Answer in 1–3 words",
+      hint: "Tap mic, say your answer crisply, tap again to check.",
+      onRecorded: async function (rec) {
+        ui.asqRec = rec;
+        await submitAsq({ audioBase64: rec.base64, mimeType: rec.mimeType });
+      },
+    });
+
+    var inp = container.querySelector(".js-asq-input");
+    if (inp) inp.addEventListener("input", function () { ui.asqTyped = inp.value; });
+    container.querySelector(".js-asq-form").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var v = (inp && inp.value || "").trim();
+      if (!v) return callToast(ctx, "Say or type a short 1–3 word answer.", "info");
+      submitAsq({ response: v });
+    });
+
+    container.querySelector(".js-asq-toggle-q").addEventListener("click", function () {
+      ui.asqRevealQuestion = !ui.asqRevealQuestion;
+      renderAsqWorkspace(container, ctx, catalog);
+    });
+
+    var playYours = container.querySelector(".js-asq-play-yours");
+    if (playYours && ui.asqRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.asqRec, playYours, "Your answer"); });
+    }
+
+    function goNextAsq() {
+      ui.asqIndex = (idx + 1) % all.length;
+      ui.asqRevealQuestion = false;
+      ui.asqTyped = "";
+      ui.asqResult = null;
+      ui.asqRec = null;
+      renderAsqWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-asq-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextAsq);
+    wireGuestDivergence(ws, container, ctx, goNextAsq);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 4: Describe Image (8 Crisp SVG Charts, Zero Dev Fillers)
+   * -------------------------------------------------------------------------- */
+  function renderDescribeImageWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var labs = Array.isArray(catalog.describeImage) ? catalog.describeImage : [];
+    if (!labs.length) {
+      container.innerHTML = '<div class="card"><p>No Describe Image charts loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.diIndex % labs.length) + labs.length) % labs.length;
+    var lab = labs[idx];
+    var result = ui.diResult && ui.diResult.labId === lab.id ? ui.diResult : null;
+
+    var chartSwitcher = labs.map(function (item, cIdx) {
+      return '<button type="button" class="seg-btn' + (cIdx === idx ? " active" : "") + ' js-di-tab" data-idx="' + cIdx + '">' + (cIdx + 1) + '. ' + esc(item.chartLabel || item.chartType || "Chart") + '</button>';
+    }).join("");
+
+    var factChecksHtml = "";
+    if (result) {
+      var checks = Array.isArray(result.factChecks) && result.factChecks.length
+        ? result.factChecks
+        : (lab.factItems || []).map(function (f) { return { label: f.label, hit: false }; });
+      var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      factChecksHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-ok">' + (result.coveredCount || 0) + '/' + (result.totalFacts || checks.length) + ' key facts covered</span>' +
+              '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
+              (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              (ui.diRec && ui.diRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-di-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm js-di-next">Next chart ' + svgIcon("arrowRight") + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="fact-checklist">' +
+            checks.map(function (fc) {
+              return '<div class="fact-item' + (fc.hit ? " hit" : "") + '"><span>' + (fc.hit ? "&#10003;" : "&#9675;") + '</span><span>' + esc(fc.label) + '</span></div>';
+            }).join("") +
+          '</div>' +
+          (result.feedback ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.feedback) + '</div>' : '') +
+          (lab.modelResponse
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(lab.modelResponse) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "describe-image", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Chart " + (idx + 1) + " of " + labs.length + " · " + esc(lab.title),
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + chartSwitcher + '</div></div>' +
+          '<h2 style="margin:0 0 12px;font-family:var(--font-display);font-size:19px">' + esc(lab.title) + '</h2>' +
+          '<div class="di-svg-stage">' + (lab.svgChart || "") + '</div>' +
+          (lab.structurePrompts
+            ? '<details class="compare-panel" style="margin-bottom:14px"><summary class="compare-summary">Optional 3-step outline cues</summary>' +
+                '<div class="compare-body">' +
+                  '<p style="margin:0 0 6px"><b>Overview:</b> ' + esc(lab.structurePrompts.overview || "") + '</p>' +
+                  '<p style="margin:0 0 6px"><b>Main contrast:</b> ' + esc(lab.structurePrompts.peakContrast || "") + '</p>' +
+                  '<p style="margin:0"><b>Takeaway:</b> ' + esc(lab.structurePrompts.conclusion || "") + '</p>' +
+                '</div></details>'
+            : '') +
+          '<div id="diRecorderHost"></div>' +
+          '<details class="typed-fallback" style="margin-top:12px">' +
+            '<summary>Can\'t speak? Type your description instead</summary>' +
+            '<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">' +
+              '<textarea class="input-area js-di-typed" rows="3" placeholder="Summarize the chart overview, peak figures, and takeaway in plain natural English...">' + esc(ui.diTyped) + '</textarea>' +
+              '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-di-submit-typed">Check description</button></div>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+        factChecksHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "describe-image", 40, "Next chart") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "describe-image", { itemData: lab });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-di-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.diIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.diResult = null;
+        ui.diRec = null;
+        ui.diTyped = "";
+        renderDescribeImageWorkspace(container, ctx, catalog);
+      });
+    });
+
+    async function submitDi(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/describe-image-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          labId: lab.id,
+        }, payload));
+        ui.diResult = Object.assign({ labId: lab.id }, res);
+        markSessionStepDone(ui, "describe-image", idx, res.xpAwarded || 40);
+        emitPracticeScored(ctx, res, "describe-image", "describe_image", 40);
+        renderDescribeImageWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not evaluate Describe Image response.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#diRecorderHost"), {
+      maxDurationSec: 40,
+      prepSeconds: 25,
+      prepLabel: "25s prep timer",
+      title: "Speak your chart summary (40s)",
+      hint: "Use optional 25s prep or tap mic right away.",
+      onRecorded: async function (rec) {
+        ui.diRec = rec;
+        await submitDi({
+          audioBase64: rec.base64,
+          mimeType: rec.mimeType,
+          responseMode: "voice",
+          acousticMetrics: rec.acousticMetrics,
+        });
+      },
+    });
+
+    var typedArea = container.querySelector(".js-di-typed");
+    if (typedArea) typedArea.addEventListener("input", function () { ui.diTyped = typedArea.value; });
+    var typedBtn = container.querySelector(".js-di-submit-typed");
+    if (typedBtn) {
+      typedBtn.addEventListener("click", function () {
+        var val = (typedArea && typedArea.value || "").trim();
+        if (!val) return callToast(ctx, "Type your chart description first.", "info");
+        submitDi({ transcript: val, responseMode: "typed" });
+      });
+    }
+
+    var playYours = container.querySelector(".js-di-play-yours");
+    if (playYours && ui.diRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.diRec, playYours, "Your recording"); });
+    }
+
+    function goNextDi() {
+      ui.diIndex = (idx + 1) % labs.length;
+      ui.diTyped = "";
+      ui.diResult = null;
+      ui.diRec = null;
+      renderDescribeImageWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-di-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextDi);
+    wireGuestDivergence(ws, container, ctx, goNextDi);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 5: Retell Lecture (6 Lectures, Persistent 3-Col Notes)
+   * -------------------------------------------------------------------------- */
+  function renderRetellLectureWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var labs = Array.isArray(catalog.retellLecture) ? catalog.retellLecture : [];
+    if (!labs.length) {
+      container.innerHTML = '<div class="card"><p>No Retell Lecture items loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.rlIndex % labs.length) + labs.length) % labs.length;
+    var lab = labs[idx];
+    var nextLab = labs[(idx + 1) % labs.length];
+    preloadAndPrefetch(lab.id, nextLab && nextLab.id, ui.accent);
+
+    if (!ui.rlNotes[lab.id]) ui.rlNotes[lab.id] = { topic: "", findings: "", implication: "" };
+    var notes = ui.rlNotes[lab.id];
+    var result = ui.rlResult && ui.rlResult.labId === lab.id ? ui.rlResult : null;
+
+    var switchHtml = labs.map(function (item, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-rl-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(item.discipline || "Lecture") + '</button>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var ptList = Array.isArray(result.pointChecks) ? result.pointChecks : (result.keyPointResults || []);
+      var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-ok">' + (result.coveredCount || 0) + '/' + (result.totalPoints || result.totalKeyPoints || ptList.length) + ' key points</span>' +
+              '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
+              (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px">' +
+              (ui.rlRec && ui.rlRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-rl-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm js-rl-next">Next lecture ' + svgIcon("arrowRight") + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="fact-checklist">' +
+            ptList.map(function (pt) {
+              return '<div class="fact-item' + (pt.hit ? " hit" : "") + '"><span>' + (pt.hit ? "&#10003;" : "&#9675;") + '</span><span>' + esc(pt.label) + '</span></div>';
+            }).join("") +
+          '</div>' +
+          (result.feedback ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.feedback) + '</div>' : '') +
+          (lab.modelRetell
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(lab.modelRetell) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "retell-lecture", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Lecture " + (idx + 1) + " of " + labs.length + " · " + esc(lab.discipline || "Academic"),
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + switchHtml + '</div></div>' +
+          '<h2 style="margin:0 0 12px;font-family:var(--font-display);font-size:19px">' + esc(lab.title) + '</h2>' +
+          '<div id="rlAudioHost" style="margin-bottom:14px"></div>' +
+          '<div class="noteboard-grid">' +
+            '<div class="noteboard-col"><div class="noteboard-head">Core Topic</div><textarea class="js-rl-note" data-col="topic" placeholder="Speaker focus, context...">' + esc(notes.topic) + '</textarea></div>' +
+            '<div class="noteboard-col"><div class="noteboard-head">Key Findings</div><textarea class="js-rl-note" data-col="findings" placeholder="Data, examples, contrast...">' + esc(notes.findings) + '</textarea></div>' +
+            '<div class="noteboard-col"><div class="noteboard-head">Takeaway</div><textarea class="js-rl-note" data-col="implication" placeholder="Conclusion, recommendation...">' + esc(notes.implication) + '</textarea></div>' +
+          '</div>' +
+          '<div id="rlRecorderHost" style="margin-top:16px"></div>' +
+          '<details class="typed-fallback" style="margin-top:12px">' +
+            '<summary>Can\'t speak? Type your retell instead</summary>' +
+            '<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">' +
+              '<textarea class="input-area js-rl-typed" rows="3" placeholder="Type how you would summarize this lecture in your own words...">' + esc(ui.rlTyped) + '</textarea>' +
+              '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-rl-submit-typed">Check retell</button></div>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "retell-lecture", 40, "Next lecture") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "retell-lecture", {
+      itemData: lab,
+      onAccentChange: function () { renderRetellLectureWorkspace(container, ctx, catalog); },
+    });
+
+    mountAudioPlayer(container.querySelector("#rlAudioHost"), {
+      clipId: lab.id,
+      accent: ui.accent,
+      text: lab.audioScript,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to lecture",
+      playingLabel: "Playing lecture",
+      pauseLabel: "Pause lecture",
+      resumeLabel: "Resume lecture",
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rl-note"), function (ta) {
+      ta.addEventListener("input", function () {
+        notes[ta.getAttribute("data-col")] = ta.value;
+      });
+    });
+
+    async function submitRl(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/retell-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          labId: lab.id,
+        }, payload));
+        ui.rlResult = Object.assign({ labId: lab.id }, res);
+        markSessionStepDone(ui, "retell-lecture", idx, res.xpAwarded || 40);
+        emitPracticeScored(ctx, res, "retell-lecture", "retell_lecture", 40);
+        renderRetellLectureWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not evaluate lecture retell.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#rlRecorderHost"), {
+      maxDurationSec: 40,
+      title: "Retell the lecture from your notes (40s)",
+      hint: "Connect the main topic, 2 findings, and the takeaway naturally.",
+      onRecorded: async function (rec) {
+        ui.rlRec = rec;
+        await submitRl({
+          audioBase64: rec.base64,
+          mimeType: rec.mimeType,
+          responseMode: "voice",
+          acousticMetrics: rec.acousticMetrics,
+        });
+      },
+    });
+
+    var typedEl = container.querySelector(".js-rl-typed");
+    if (typedEl) typedEl.addEventListener("input", function () { ui.rlTyped = typedEl.value; });
+    var typedBtn = container.querySelector(".js-rl-submit-typed");
+    if (typedBtn) {
+      typedBtn.addEventListener("click", function () {
+        var v = (typedEl && typedEl.value || "").trim();
+        if (!v) return callToast(ctx, "Write your lecture summary first.", "info");
+        submitRl({ transcript: v, responseMode: "typed" });
+      });
+    }
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rl-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.rlIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.rlTyped = "";
+        ui.rlResult = null;
+        ui.rlRec = null;
+        renderRetellLectureWorkspace(container, ctx, catalog);
+      });
+    });
+
+    var playYours = container.querySelector(".js-rl-play-yours");
+    if (playYours && ui.rlRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.rlRec, playYours, "Your recording"); });
+    }
+
+    function goNextRl() {
+      ui.rlIndex = (idx + 1) % labs.length;
+      ui.rlTyped = "";
+      ui.rlResult = null;
+      ui.rlRec = null;
+      renderRetellLectureWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-rl-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextRl);
+    wireGuestDivergence(ws, container, ctx, goNextRl);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 6: Summarize Group Discussion (6 Discussions, 2-min Mic, Preserved Notes)
+   * -------------------------------------------------------------------------- */
+  function renderSgdWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var grids = Array.isArray(catalog.sgdGrids) ? catalog.sgdGrids : [];
+    if (!grids.length) {
+      container.innerHTML = '<div class="card"><p>No Group Discussion drills loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.sgdIndex % grids.length) + grids.length) % grids.length;
+    var ex = grids[idx];
+    var nextEx = grids[(idx + 1) % grids.length];
+    preloadAndPrefetch(ex.id, nextEx && nextEx.id, ui.accent);
+
+    var speakers = Array.isArray(ex.speakers) ? ex.speakers : [];
+    if (!ui.sgdNotes[ex.id]) ui.sgdNotes[ex.id] = speakers.map(function () { return ""; });
+    var noteArr = ui.sgdNotes[ex.id];
+    var result = ui.sgdResult && ui.sgdResult.sgdLessonId === ex.id ? ui.sgdResult : null;
+
+    var combinedScript = speakers.map(function (sp) { return sp.name + ": " + sp.line; }).join(" ");
+    var tabsHtml = grids.map(function (g, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-sgd-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(g.title) + '</button>';
+    }).join("");
+
+    var speakerPillsHtml = speakers.map(function (sp, sIdx) {
+      return '<div class="speaker-pill" data-sp-idx="' + sIdx + '"><strong>' + esc(sp.name) + '</strong><span>(' + esc(sp.role) + ')</span></div>';
+    }).join("");
+
+    var noteColsHtml = speakers.map(function (sp, sIdx) {
+      return '<div class="noteboard-col"><div class="noteboard-head">' + esc(sp.name) + ' &middot; ' + esc(sp.role) + '</div>' +
+        '<textarea class="js-sgd-note" data-sp-idx="' + sIdx + '" placeholder="Key claim or concern from ' + esc(sp.name) + '...">' + esc(noteArr[sIdx] || "") + '</textarea></div>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var spChecks = Array.isArray(result.speakerChecks) ? result.speakerChecks : [];
+      var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
+              (result.wordCount ? '<span class="chip chip-neutral">' + result.wordCount + ' words</span>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px">' +
+              (ui.sgdRec && ui.sgdRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-sgd-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm js-sgd-next">Next discussion ' + svgIcon("arrowRight") + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="fact-checklist">' +
+            spChecks.map(function (sc) {
+              return '<div class="fact-item' + (sc.mentioned ? " hit" : "") + '"><span>' + (sc.mentioned ? "&#10003;" : "&#9675;") + '</span><span>' + esc(sc.name) + ' (' + esc(sc.role) + ')</span></div>';
+            }).join("") +
+          '</div>' +
+          (ex.modelSummary
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(ex.modelSummary) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "summarize-group-discussion", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Discussion " + (idx + 1) + " of " + grids.length + " · 3-speaker noteboard",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<h2 style="margin:0 0 10px;font-family:var(--font-display);font-size:19px">' + esc(ex.title) + '</h2>' +
+          '<div class="speaker-pills">' + speakerPillsHtml + '</div>' +
+          '<div id="sgdAudioHost" style="margin-bottom:14px"></div>' +
+          '<div class="noteboard-grid">' + noteColsHtml + '</div>' +
+          '<div id="sgdRecorderHost" style="margin-top:16px"></div>' +
+          '<details class="typed-fallback" style="margin-top:12px">' +
+            '<summary>Can\'t speak? Type your synthesis instead</summary>' +
+            '<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">' +
+              '<textarea class="input-area js-sgd-typed" rows="3" placeholder="Credit each speaker by name or role and summarize what the group agreed or debated...">' + esc(ui.sgdTyped) + '</textarea>' +
+              '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-sgd-submit-typed">Check summary</button></div>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "summarize-group-discussion", 45, "Next discussion") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "summarize-group-discussion", {
+      itemData: { audioScript: speakers.map(function (sp) { return sp.name + " (" + sp.role + "): " + sp.line; }).join("\n") },
+      onAccentChange: function () { renderSgdWorkspace(container, ctx, catalog); },
+    });
+
+    var pillNodes = Array.prototype.slice.call(container.querySelectorAll(".speaker-pill"));
+    function setActiveSpeaker(spIdx) {
+      for (var i = 0; i < pillNodes.length; i++) {
+        pillNodes[i].classList.toggle("active", i === spIdx);
+      }
+    }
+
+    mountAudioPlayer(container.querySelector("#sgdAudioHost"), {
+      clipId: ex.id,
+      accent: ui.accent,
+      text: combinedScript,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to discussion",
+      playingLabel: "Playing discussion",
+      pauseLabel: "Pause",
+      resumeLabel: "Resume",
+      onProgress: function (frac) {
+        if (!speakers.length) return;
+        var active = Math.min(speakers.length - 1, Math.floor(frac * speakers.length));
+        setActiveSpeaker(active);
+      },
+      onEnd: function () { setActiveSpeaker(-1); },
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-sgd-note"), function (ta) {
+      ta.addEventListener("input", function () {
+        var sIdx = Number(ta.getAttribute("data-sp-idx"));
+        noteArr[sIdx] = ta.value;
+      });
+    });
+
+    async function submitSgd(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/framework-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          kind: "sgd",
+          sgdLessonId: ex.id,
+        }, payload));
+        ui.sgdResult = Object.assign({ sgdLessonId: ex.id }, res);
+        markSessionStepDone(ui, "summarize-group-discussion", idx, res.xpAwarded || 45);
+        emitPracticeScored(ctx, res, "summarize-group-discussion", "summarize_group_discussion", 45);
+        renderSgdWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not evaluate discussion summary.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#sgdRecorderHost"), {
+      maxDurationSec: 120,
+      title: "Speak your group summary (up to 2 min)",
+      hint: "Attribute points to each speaker naturally — your notes stay visible.",
+      onRecorded: async function (rec) {
+        ui.sgdRec = rec;
+        await submitSgd({
+          audioBase64: rec.base64,
+          mimeType: rec.mimeType,
+          responseMode: "voice",
+          acousticMetrics: rec.acousticMetrics,
+        });
+      },
+    });
+
+    var typedArea = container.querySelector(".js-sgd-typed");
+    if (typedArea) typedArea.addEventListener("input", function () { ui.sgdTyped = typedArea.value; });
+    var typedBtn = container.querySelector(".js-sgd-submit-typed");
+    if (typedBtn) {
+      typedBtn.addEventListener("click", function () {
+        var v = (typedArea && typedArea.value || "").trim();
+        if (!v) return callToast(ctx, "Type your group summary first.", "info");
+        submitSgd({ transcript: v, responseMode: "typed" });
+      });
+    }
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-sgd-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.sgdIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.sgdTyped = "";
+        ui.sgdResult = null;
+        ui.sgdRec = null;
+        renderSgdWorkspace(container, ctx, catalog);
+      });
+    });
+
+    var playYours = container.querySelector(".js-sgd-play-yours");
+    if (playYours && ui.sgdRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.sgdRec, playYours, "Your recording"); });
+    }
+
+    function goNextSgd() {
+      ui.sgdIndex = (idx + 1) % grids.length;
+      ui.sgdTyped = "";
+      ui.sgdResult = null;
+      ui.sgdRec = null;
+      renderSgdWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-sgd-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextSgd);
+    wireGuestDivergence(ws, container, ctx, goNextSgd);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 7: Respond to a Situation (8 Scenarios, Full Listener Pill)
+   * -------------------------------------------------------------------------- */
+  function renderRtsWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var scenarios = Array.isArray(catalog.rtsRegisters) ? catalog.rtsRegisters : [];
+    if (!scenarios.length) {
+      container.innerHTML = '<div class="card"><p>No Respond to a Situation scenarios loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.rtsIndex % scenarios.length) + scenarios.length) % scenarios.length;
+    var sc = scenarios[idx];
+    var result = ui.rtsResult && ui.rtsResult.idx === idx ? ui.rtsResult : null;
+
+    var tabsHtml = scenarios.map(function (s, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-rts-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(s.audience || s.label) + '</button>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip ' + (result.naturalGreetingHit ? "chip-ok" : "chip-warn") + '">' + (result.naturalGreetingHit ? "Natural opening & register &#10003;" : "Address " + esc(sc.audience) + " directly at the start") + '</span>' +
+              '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px">' +
+              (ui.rtsRec && ui.rtsRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-rts-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm js-rts-next">Next situation ' + svgIcon("arrowRight") + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="coach-callout" style="margin-top:12px">' + esc(sc.coachingRule || "Keep your opening natural and move directly to the solution.") + '</div>' +
+          (sc.naturalOpener
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with natural opener example</summary><div class="compare-body">' + esc(sc.naturalOpener) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "respond-to-situation", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Scenario " + (idx + 1) + " of " + scenarios.length + " · Speaking to " + esc(sc.audience),
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+            '<span class="audience-badge">Listener: ' + esc(sc.audience) + '</span>' +
+            '<span class="chip chip-blue">' + esc(sc.label || sc.register) + '</span>' +
+          '</div>' +
+          '<p style="font-size:16px;line-height:1.65;color:var(--ink);margin:0 0 16px">' + esc(sc.situation) + '</p>' +
+          '<div id="rtsRecorderHost"></div>' +
+          '<details class="typed-fallback" style="margin-top:12px">' +
+            '<summary>Can\'t speak? Type your response instead</summary>' +
+            '<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">' +
+              '<textarea class="input-area js-rts-typed" rows="3" placeholder="Address ' + esc(sc.audience) + ' naturally and explain your request or next step...">' + esc(ui.rtsTyped) + '</textarea>' +
+              '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm js-rts-submit-typed">Check response</button></div>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "respond-to-situation", 35, "Next situation") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "respond-to-situation", { itemData: sc });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rts-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.rtsIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.rtsTyped = "";
+        ui.rtsResult = null;
+        ui.rtsRec = null;
+        renderRtsWorkspace(container, ctx, catalog);
+      });
+    });
+
+    async function submitRts(payload) {
+      try {
+        var res = await apiCall(ctx, "/api/learn/framework-check", Object.assign({
+          learnerId: getLearnerId(ctx),
+          kind: "rts",
+          rtsRegIdx: idx,
+        }, payload));
+        ui.rtsResult = Object.assign({ idx: idx }, res);
+        markSessionStepDone(ui, "respond-to-situation", idx, res.xpAwarded || 35);
+        emitPracticeScored(ctx, res, "respond-to-situation", "respond_to_situation", 35);
+        renderRtsWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check response.", "error");
+      }
+    }
+
+    mountRecorder(container.querySelector("#rtsRecorderHost"), {
+      maxDurationSec: 40,
+      prepSeconds: 10,
+      prepLabel: "10s prep timer",
+      title: "Speak directly to " + sc.audience + " (40s)",
+      hint: "Open warmly for this listener and give a practical solution.",
+      onRecorded: async function (rec) {
+        ui.rtsRec = rec;
+        await submitRts({
+          audioBase64: rec.base64,
+          mimeType: rec.mimeType,
+          responseMode: "voice",
+          acousticMetrics: rec.acousticMetrics,
+        });
+      },
+    });
+
+    var typedArea = container.querySelector(".js-rts-typed");
+    if (typedArea) typedArea.addEventListener("input", function () { ui.rtsTyped = typedArea.value; });
+    var typedBtn = container.querySelector(".js-rts-submit-typed");
+    if (typedBtn) {
+      typedBtn.addEventListener("click", function () {
+        var v = (typedArea && typedArea.value || "").trim();
+        if (!v) return callToast(ctx, "Type your spoken response first.", "info");
+        submitRts({ transcript: v, responseMode: "typed" });
+      });
+    }
+
+    var playYours = container.querySelector(".js-rts-play-yours");
+    if (playYours && ui.rtsRec) {
+      playYours.addEventListener("click", function () { toggleUserTakePlayback(ui.rtsRec, playYours, "Your recording"); });
+    }
+
+    function goNextRts() {
+      ui.rtsIndex = (idx + 1) % scenarios.length;
+      ui.rtsTyped = "";
+      ui.rtsResult = null;
+      ui.rtsRec = null;
+      renderRtsWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-rts-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextRts);
+    wireGuestDivergence(ws, container, ctx, goNextRts);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 8: Write from Dictation (16 Fresh Sentences, Zero Answer Spoil)
+   * -------------------------------------------------------------------------- */
+  function renderWfdWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var drills = Array.isArray(catalog.wfdDrills) ? catalog.wfdDrills : [];
+    if (!drills.length) {
+      container.innerHTML = '<div class="card"><p>No Write from Dictation drills loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.wfdIndex % drills.length) + drills.length) % drills.length;
+    var drill = drills[idx];
+    var nextDrill = drills[(idx + 1) % drills.length];
+    preloadAndPrefetch(drill.id, nextDrill && nextDrill.id, ui.accent);
+
+    var result = ui.wfdResult && ui.wfdResult.drillId === drill.id ? ui.wfdResult : null;
+
+    var resHtml = "";
+    if (result && result.result) {
+      var r = result.result;
+      var seq = Array.isArray(r.sequence) ? r.sequence : [];
+      var diffChips = seq.map(function (item) {
+        var st = String(item.status || "ok");
+        var cls = st === "ok" ? "diff-ok" : st === "near" ? "diff-near" : st === "extra" ? "diff-extra" : "diff-miss";
+        var label = item.word || item.submitted || "";
+        if (st === "near" && item.submitted) label = item.submitted + " -> " + item.word;
+        return '<span class="chip ' + cls + '">' + esc(label) + '</span>';
+      }).join("");
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">' + (r.score || 0) + ' / ' + (r.maxScore || seq.length) + ' exact words</span>' +
+              (r.spellingNearMisses ? '<span class="chip chip-warn">' + r.spellingNearMisses + ' near spelling</span>' : '') +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-sm js-wfd-next">Next sentence ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          '<div style="margin-bottom:10px"><strong>Target sentence:</strong> ' + esc(drill.sentence) + '</div>' +
+          '<div class="wfd-diff-row">' + diffChips + '</div>' +
+          (drill.trickyWords && drill.trickyWords.length
+            ? '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><strong style="font-size:13px">Watch these spellings:</strong> ' +
+                drill.trickyWords.map(function (w) { return '<span class="chip chip-neutral">' + esc(w) + '</span>'; }).join("") +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "write-from-dictation", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Sentence " + (idx + 1) + " of " + drills.length + " · " + esc(drill.title || "Dictation"),
+        }) +
+        '<div class="card">' +
+          '<div id="wfdAudioHost" style="margin-bottom:14px"></div>' +
+          '<label for="wfdInputBox" style="display:block;font-family:var(--font-display);font-weight:800;font-size:14px;margin-bottom:6px">Type the exact sentence you hear</label>' +
+          '<textarea id="wfdInputBox" class="input-area js-wfd-input" rows="3" placeholder="Check plural -s, -ed endings, and exact spelling before checking...">' + esc(ui.wfdTyped) + '</textarea>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">' +
+            '<span class="muted" style="font-size:13px">Word count: <strong>' + countWords(ui.wfdTyped) + '</strong></span>' +
+            '<button type="button" class="btn btn-primary js-wfd-check">Check sentence</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "write-from-dictation", 35, "Next sentence") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "write-from-dictation", {
+      onAccentChange: function () { renderWfdWorkspace(container, ctx, catalog); },
+    });
+
+    mountAudioPlayer(container.querySelector("#wfdAudioHost"), {
+      clipId: drill.id,
+      accent: ui.accent,
+      text: drill.sentence,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to sentence (" + (ACCENT_LABELS[ui.accent] || "AU") + ")",
+      playingLabel: "Playing sentence",
+      pauseLabel: "Pause",
+      resumeLabel: "Resume",
+    });
+
+    var inp = container.querySelector(".js-wfd-input");
+    if (inp) {
+      inp.addEventListener("input", function () {
+        ui.wfdTyped = inp.value;
+      });
+    }
+
+    container.querySelector(".js-wfd-check").addEventListener("click", async function () {
+      var val = (ui.wfdTyped || "").trim();
+      if (!val) return callToast(ctx, "Type the sentence you heard first.", "info");
+      try {
+        var res = await apiCall(ctx, "/api/learn/wfd-check", {
+          learnerId: getLearnerId(ctx),
+          drillId: drill.id,
+          responseText: val,
+        });
+        ui.wfdResult = Object.assign({ drillId: drill.id }, res);
+        markSessionStepDone(ui, "write-from-dictation", idx, res.xpAwarded || 35);
+        emitPracticeScored(ctx, res, "write-from-dictation", "write_from_dictation", 35);
+        renderWfdWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check dictation.", "error");
+      }
+    });
+
+    function goNextWfd() {
+      ui.wfdIndex = (idx + 1) % drills.length;
+      ui.wfdTyped = "";
+      ui.wfdResult = null;
+      renderWfdWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-wfd-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextWfd);
+    wireGuestDivergence(ws, container, ctx, goNextWfd);
+  }
+
+  /* --------------------------------------------------------------------------
+   * Shared Word/Sentence Meter Helpers for SST, SWT, Essay
+   * -------------------------------------------------------------------------- */
+  function wireEditorToolbar(root, textareaEl, onChange) {
+    if (!root || !textareaEl) return;
+    var cutBtn = root.querySelector(".js-ed-cut");
+    var copyBtn = root.querySelector(".js-ed-copy");
+    var pasteBtn = root.querySelector(".js-ed-paste");
+    var clearBtn = root.querySelector(".js-ed-clear");
+
+    if (cutBtn) {
+      cutBtn.addEventListener("click", function () {
+        var s = textareaEl.selectionStart || 0;
+        var e = textareaEl.selectionEnd || 0;
+        if (s === e) { s = 0; e = textareaEl.value.length; }
+        var piece = textareaEl.value.slice(s, e);
+        if (global.navigator && global.navigator.clipboard && piece) {
+          global.navigator.clipboard.writeText(piece).catch(function () {});
+        }
+        textareaEl.value = textareaEl.value.slice(0, s) + textareaEl.value.slice(e);
+        onChange(textareaEl.value);
+      });
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var s = textareaEl.selectionStart || 0;
+        var e = textareaEl.selectionEnd || 0;
+        var piece = s === e ? textareaEl.value : textareaEl.value.slice(s, e);
+        if (global.navigator && global.navigator.clipboard && piece) {
+          global.navigator.clipboard.writeText(piece).catch(function () {});
+        }
+      });
+    }
+    if (pasteBtn) {
+      pasteBtn.addEventListener("click", async function () {
+        if (!global.navigator || !global.navigator.clipboard || !global.navigator.clipboard.readText) return;
+        try {
+          var txt = await global.navigator.clipboard.readText();
+          var pos = textareaEl.selectionStart || textareaEl.value.length;
+          textareaEl.value = textareaEl.value.slice(0, pos) + txt + textareaEl.value.slice(textareaEl.selectionEnd || pos);
+          onChange(textareaEl.value);
+        } catch (_) {}
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        textareaEl.value = "";
+        onChange("");
+      });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 9: Summarize Spoken Text (Blank start + 50–70w sweet spot)
+   * -------------------------------------------------------------------------- */
+  function sstMeterInfo(wc) {
+    if (wc === 0) return { cls: "wc-zone-warn", text: "0 words · Target: 50–70 words sweet spot" };
+    if (wc < 40) return { cls: "wc-zone-err", text: wc + " words · Too short — aim for 50–70 words" };
+    if (wc < 50) return { cls: "wc-zone-warn", text: wc + " words · Almost in the 50–70 word sweet spot" };
+    if (wc <= 70) return { cls: "wc-zone-ok", text: wc + " words · Sweet spot (50–70 words) ✓" };
+    if (wc <= 100) return { cls: "wc-zone-warn", text: wc + " words · Slightly long — trim toward 70 words" };
+    return { cls: "wc-zone-err", text: wc + " words · Over limit — trim under 70 words" };
+  }
+
+  function renderSstWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var lessons = Array.isArray(catalog.sstCompression) ? catalog.sstCompression : [];
+    if (!lessons.length) {
+      container.innerHTML = '<div class="card"><p>No Summarize Spoken Text lessons loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.sstIndex % lessons.length) + lessons.length) % lessons.length;
+    var lesson = lessons[idx];
+    var nextLesson = lessons[(idx + 1) % lessons.length];
+    preloadAndPrefetch(lesson.id, nextLesson && nextLesson.id, ui.accent);
+
+    var result = ui.sstResult && ui.sstResult.lessonId === lesson.id ? ui.sstResult : null;
+    var wc = countWords(ui.sstText);
+    var mInfo = sstMeterInfo(wc);
+    var pct = clamp((wc / 100) * 100, 0, 100);
+
+    var tabsHtml = lessons.map(function (l, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-sst-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var fg = result.formGate || {};
+      var kps = Array.isArray(result.keyPoints) ? result.keyPoints : [];
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip ' + (fg.passed ? "chip-ok" : "chip-warn") + '">' + (fg.wordCount || wc) + ' words · ' + (fg.passed ? "In sweet spot ✓" : "Adjust length toward 50–70 words") + '</span>' +
+              '<span class="chip chip-blue">' + (result.coveredCount || 0) + '/' + (result.totalKeyPoints || kps.length || 5) + ' key ideas</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-sm js-sst-next">Next lecture ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          (kps.length
+            ? '<div class="fact-checklist">' +
+                kps.map(function (k) {
+                  return '<div class="fact-item' + (k.hit ? " hit" : "") + '"><span>' + (k.hit ? "&#10003;" : "&#9675;") + '</span><span>' + esc(k.label) + '</span></div>';
+                }).join("") +
+              '</div>'
+            : '') +
+          (fg.reasons && fg.reasons.length ? '<div class="coach-callout" style="margin-top:12px">' + esc(fg.reasons.join(" ")) + '</div>' : '') +
+          (lesson.step3SafeSummary
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(lesson.step3SafeSummary) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "summarize-spoken-text", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Lecture " + (idx + 1) + " of " + lessons.length + " · Target 50–70 words",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<h2 style="margin:0 0 12px;font-family:var(--font-display);font-size:19px">' + esc(lesson.title) + '</h2>' +
+          '<div id="sstAudioHost" style="margin-bottom:14px"></div>' +
+          '<div class="editor-toolbar">' +
+            '<span class="muted" style="font-size:12.5px;font-weight:700">Write your summary from scratch (use ? for worked notes example)</span>' +
+            '<div class="editor-actions">' +
+              '<button type="button" class="editor-btn js-ed-cut">Cut</button>' +
+              '<button type="button" class="editor-btn js-ed-copy">Copy</button>' +
+              '<button type="button" class="editor-btn js-ed-paste">Paste</button>' +
+              '<button type="button" class="editor-btn js-ed-clear">Clear</button>' +
+            '</div>' +
+          '</div>' +
+          '<textarea id="sstInputBox" class="input-area js-sst-input" rows="5" placeholder="Summarize the main argument, supporting points, and conclusion in 50–70 words...">' + esc(ui.sstText) + '</textarea>' +
+          '<div class="safe-zone-track" style="--safe-start:50%;--safe-width:20%">' +
+            '<div class="safe-zone-band"></div>' +
+            '<div class="safe-zone-marker" id="sstMeterMarker" style="left:' + pct.toFixed(1) + '%"></div>' +
+          '</div>' +
+          '<div class="safe-zone-labels"><span>0</span><span>40</span><span style="color:var(--emerald-ink);font-weight:800">50–70 words (sweet spot)</span><span>100+</span></div>' +
+          '<div class="wc-row">' +
+            '<span class="wc-zone-pill ' + mInfo.cls + '" id="sstMeterPill">' + esc(mInfo.text) + '</span>' +
+            '<button type="button" class="btn btn-primary js-sst-check">Check summary</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "summarize-spoken-text", 40, "Next lecture") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "summarize-spoken-text", {
+      itemData: lesson,
+      onAccentChange: function () { renderSstWorkspace(container, ctx, catalog); },
+    });
+
+    mountAudioPlayer(container.querySelector("#sstAudioHost"), {
+      clipId: lesson.id,
+      accent: ui.accent,
+      text: lesson.audioScript,
+      rate: ui.speed,
+      loop: ui.loop,
+      playLabel: "Listen to lecture",
+      playingLabel: "Playing lecture",
+      pauseLabel: "Pause",
+      resumeLabel: "Resume",
+    });
+
+    var ta = container.querySelector(".js-sst-input");
+    var marker = container.querySelector("#sstMeterMarker");
+    var pill = container.querySelector("#sstMeterPill");
+
+    function updateSstMeter(val) {
+      ui.sstText = val;
+      var c = countWords(val);
+      var info = sstMeterInfo(c);
+      if (marker) marker.style.left = clamp((c / 100) * 100, 0, 100).toFixed(1) + "%";
+      if (pill) {
+        pill.className = "wc-zone-pill " + info.cls;
+        pill.textContent = info.text;
+      }
+    }
+    ta.addEventListener("input", function () { updateSstMeter(ta.value); });
+    wireEditorToolbar(container, ta, updateSstMeter);
+
+    container.querySelector(".js-sst-check").addEventListener("click", async function () {
+      var val = (ui.sstText || "").trim();
+      if (!val) return callToast(ctx, "Write your summary first.", "info");
+      try {
+        var res = await apiCall(ctx, "/api/learn/sst-check", {
+          learnerId: getLearnerId(ctx),
+          lessonId: lesson.id,
+          text: val,
+        });
+        ui.sstResult = Object.assign({ lessonId: lesson.id }, res);
+        markSessionStepDone(ui, "summarize-spoken-text", idx, res.xpAwarded || 40);
+        emitPracticeScored(ctx, res, "summarize-spoken-text", "summarize_spoken_text", 40);
+        renderSstWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check spoken summary.", "error");
+      }
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-sst-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.sstIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.sstText = "";
+        ui.sstResult = null;
+        renderSstWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function goNextSst() {
+      ui.sstIndex = (idx + 1) % lessons.length;
+      ui.sstText = "";
+      ui.sstResult = null;
+      renderSstWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-sst-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextSst);
+    wireGuestDivergence(ws, container, ctx, goNextSst);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 10: Reading: Fill in the Blanks (True Inline Choice Popover + Retry)
+   * -------------------------------------------------------------------------- */
+  function renderReadingFibWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var lessons = Array.isArray(catalog.fibCollocations) ? catalog.fibCollocations : [];
+    if (!lessons.length) {
+      container.innerHTML = '<div class="card"><p>No Reading FIB passages loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.fibIndex % lessons.length) + lessons.length) % lessons.length;
+    var lesson = lessons[idx];
+    var blanks = Array.isArray(lesson.blanks) ? lesson.blanks : [];
+
+    if (!ui.fibAnswers[lesson.id]) ui.fibAnswers[lesson.id] = {};
+    if (!ui.fibStates[lesson.id]) ui.fibStates[lesson.id] = {};
+    var ansMap = ui.fibAnswers[lesson.id];
+    var stMap = ui.fibStates[lesson.id];
+
+    var blankByIdx = {};
+    blanks.forEach(function (b) { blankByIdx[b.index] = b; });
+
+    var solvedCount = blanks.filter(function (b) {
+      return stMap[b.index] && stMap[b.index].status === "correct";
+    }).length;
+    var allSolved = blanks.length > 0 && solvedCount === blanks.length;
+
+    // Replace {{0}}, {{1}} tokens cleanly with inline anchored .fib-inline-wrap buttons + popover
+    var templateParts = String(lesson.template || "").split(/(\{\{\d+\}\})/g);
+    var passageHtml = templateParts.map(function (part) {
+      var m = part.match(/^\{\{(\d+)\}\}$/);
+      if (!m) return esc(part);
+      var bIdx = Number(m[1]);
+      var b = blankByIdx[bIdx];
+      if (!b) return "____";
+      var chosen = ansMap[bIdx] || "";
+      var st = stMap[bIdx] || { status: "idle" };
+      var isOpen = ui.fibOpenBlank === bIdx;
+
+      var cls = "rfib-blank";
+      if (st.status === "correct") cls += " correct";
+      else if (st.status === "retry") cls += " retry";
+      else if (chosen) cls += " filled";
+      if (isOpen) cls += " selected";
+
+      var popHtml = "";
+      if (isOpen) {
+        popHtml =
+          '<div class="fib-inline-popover" role="listbox" aria-label="Options for blank ' + (bIdx + 1) + '">' +
+            (b.options || []).map(function (opt) {
+              var isWrongTried = st.wrongList && st.wrongList.indexOf(opt) !== -1;
+              return '<button type="button" class="fib-popover-opt js-fib-opt" data-blank="' + bIdx + '" data-opt="' + esc(opt) + '" style="' + (isWrongTried ? "opacity:0.5;text-decoration:line-through;" : "") + '">' + esc(opt) + '</button>';
+            }).join("") +
+          '</div>';
+      }
+
+      return (
+        '<span class="fib-inline-wrap">' +
+          '<button type="button" class="' + cls + ' js-fib-blank" data-blank="' + bIdx + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+            esc(chosen || ("Gap " + (bIdx + 1))) +
+          '</button>' +
+          popHtml +
+        '</span>'
+      );
+    }).join("");
+
+    // Feedback cards for attempted blanks (never spoils unanswered blanks on first wrong try!)
+    var explanationsHtml = blanks.map(function (b) {
+      var st = stMap[b.index];
+      if (!st) return "";
+      if (st.status === "retry") {
+        return (
+          '<div class="coach-callout callout-err" style="margin-top:10px">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+              '<span><strong>Gap ' + (b.index + 1) + ':</strong> "' + esc(st.lastWrong) + '" does not fit the surrounding phrasing. Tap the gap to try another option.</span>' +
+              '<button type="button" class="btn btn-secondary btn-sm js-fib-reveal-one" data-blank="' + b.index + '">Reveal answer</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+      if (st.status === "correct") {
+        return (
+          '<div class="coach-callout callout-ok" style="margin-top:10px">' +
+            '<strong>Gap ' + (b.index + 1) + ' &mdash; "' + esc(b.correct) + '" &#10003;</strong><br/>' +
+            esc(b.whyRight || "") +
+            (b.whyDistractorsFail ? '<div class="muted" style="margin-top:4px;font-size:12.5px">' + esc(b.whyDistractorsFail) + '</div>' : '') +
+          '</div>'
+        );
+      }
+      return "";
+    }).join("");
+
+    var tabsHtml = lessons.map(function (l, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-fib-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
+    }).join("");
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "fill-in-blanks", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Passage " + (idx + 1) + " of " + lessons.length + " · " + solvedCount + "/" + blanks.length + " blanks solved",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px">' +
+            '<h2 style="margin:0;font-family:var(--font-display);font-size:19px">' + esc(lesson.title) + '</h2>' +
+            '<span class="chip ' + (allSolved ? "chip-ok" : "chip-blue") + '">' + solvedCount + ' / ' + blanks.length + ' solved</span>' +
+          '</div>' +
+          '<div style="font-family:var(--font-serif);font-size:19px;line-height:2.05;color:var(--ink)">' + passageHtml + '</div>' +
+          '<div style="display:flex;justify-content:flex-end;margin-top:16px">' +
+            (allSolved ? '<button type="button" class="btn btn-primary js-fib-next">Next passage ' + svgIcon("arrowRight") + '</button>' : '<span class="muted" style="font-size:13px">Click any gap above to choose the best academic collocation.</span>') +
+          '</div>' +
+          explanationsHtml +
+        '</div>' +
+        (allSolved ? buildGuestDivergenceHtml(ctx, "fill-in-blanks", 35, "Next passage") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "fill-in-blanks");
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-fib-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.fibIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.fibOpenBlank = null;
+        renderReadingFibWorkspace(container, ctx, catalog);
+      });
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-fib-blank"), function (btn) {
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var bIdx = Number(btn.getAttribute("data-blank"));
+        ui.fibOpenBlank = ui.fibOpenBlank === bIdx ? null : bIdx;
+        renderReadingFibWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function onDocClickClosePopover(ev) {
+      if (ui.fibOpenBlank !== null && !ev.target.closest(".fib-inline-wrap")) {
+        ui.fibOpenBlank = null;
+        renderReadingFibWorkspace(container, ctx, catalog);
+      }
+    }
+    document.addEventListener("click", onDocClickClosePopover);
+    registerCleanup(function () { document.removeEventListener("click", onDocClickClosePopover); });
+
+    async function handleFibPick(bIdx, opt) {
+      var b = blankByIdx[bIdx];
+      if (!b) return;
+      ansMap[bIdx] = opt;
+      ui.fibOpenBlank = null;
+
+      var serverRes = null;
+      try {
+        serverRes = await apiCall(ctx, "/api/learn/fib-check", {
+          learnerId: getLearnerId(ctx),
+          lessonId: lesson.id,
+          blankIndex: bIdx,
+          selected: opt,
+          answers: ansMap,
+        });
+      } catch (_) {
+        // Fallback deterministic evaluation when fib-check endpoint is unavailable
+        serverRes = null;
+      }
+
+      var isCorrect = serverRes && typeof serverRes.correct === "boolean"
+        ? serverRes.correct
+        : String(opt).trim().toLowerCase() === String(b.correct).trim().toLowerCase();
+
+      var prev = stMap[bIdx] || { wrongList: [], attempts: 0 };
+      if (isCorrect) {
+        stMap[bIdx] = { status: "correct", attempts: prev.attempts + 1, wrongList: prev.wrongList || [] };
+      } else {
+        var wrongList = (prev.wrongList || []).slice();
+        if (wrongList.indexOf(opt) === -1) wrongList.push(opt);
+        stMap[bIdx] = { status: "retry", attempts: prev.attempts + 1, lastWrong: opt, wrongList: wrongList };
+      }
+
+      var nowSolved = blanks.filter(function (bl) {
+        return stMap[bl.index] && stMap[bl.index].status === "correct";
+      }).length;
+      if (nowSolved === blanks.length && !ui.fibCompletedLessons[lesson.id]) {
+        ui.fibCompletedLessons[lesson.id] = true;
+        var xp = (serverRes && serverRes.xpAwarded) || 35;
+        markSessionStepDone(ui, "fill-in-blanks", idx, xp);
+        emitPracticeScored(ctx, serverRes || { lessonId: lesson.id, score: blanks.length, maxScore: blanks.length, xpAwarded: xp }, "fill-in-blanks", "reading_writing_fib", xp);
+      } else if (isCorrect && serverRes && serverRes.xpAwarded) {
+        emitPracticeScored(ctx, serverRes, "fill-in-blanks", "reading_writing_fib", serverRes.xpAwarded);
+      }
+
+      renderReadingFibWorkspace(container, ctx, catalog);
+    }
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-fib-opt"), function (optBtn) {
+      optBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var bIdx = Number(optBtn.getAttribute("data-blank"));
+        var optVal = optBtn.getAttribute("data-opt");
+        handleFibPick(bIdx, optVal);
+      });
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-fib-reveal-one"), function (revBtn) {
+      revBtn.addEventListener("click", function () {
+        var bIdx = Number(revBtn.getAttribute("data-blank"));
+        var b = blankByIdx[bIdx];
+        if (!b) return;
+        ansMap[bIdx] = b.correct;
+        stMap[bIdx] = { status: "correct", attempts: (stMap[bIdx] && stMap[bIdx].attempts || 1) };
+        var nowSolved = blanks.filter(function (bl) { return stMap[bl.index] && stMap[bl.index].status === "correct"; }).length;
+        if (nowSolved === blanks.length && !ui.fibCompletedLessons[lesson.id]) {
+          ui.fibCompletedLessons[lesson.id] = true;
+          markSessionStepDone(ui, "fill-in-blanks", idx, 25);
+          emitPracticeScored(ctx, { lessonId: lesson.id, score: blanks.length, maxScore: blanks.length, xpAwarded: 25 }, "fill-in-blanks", "reading_writing_fib", 25);
+        }
+        renderReadingFibWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function goNextFib() {
+      ui.fibIndex = (idx + 1) % lessons.length;
+      ui.fibOpenBlank = null;
+      renderReadingFibWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-fib-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextFib);
+    wireGuestDivergence(ws, container, ctx, goNextFib);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 11: Reorder Paragraphs (8 Cohesion Chains, Unclipped 1..4 Badges)
+   * -------------------------------------------------------------------------- */
+  function shuffleBoxesDeterministic(boxes, seedOffset) {
+    var arr = boxes.map(function (b) { return b.id; });
+    if (arr.length <= 1) return arr;
+    // Rotate + swap cleanly so it never starts in exact target order
+    var copy = arr.slice();
+    copy.reverse();
+    if (copy.length >= 3) {
+      var tmp = copy[0];
+      copy[0] = copy[1 + (seedOffset % (copy.length - 1))];
+      copy[1 + (seedOffset % (copy.length - 1))] = tmp;
+    }
+    if (copy.join(",") === arr.join(",")) {
+      var first = copy.shift();
+      copy.push(first);
+    }
+    return copy;
+  }
+
+  function renderReorderWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var lessons = Array.isArray(catalog.reorderCohesion) ? catalog.reorderCohesion : [];
+    if (!lessons.length) {
+      container.innerHTML = '<div class="card"><p>No Reorder Paragraphs chains loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.ropIndex % lessons.length) + lessons.length) % lessons.length;
+    var lesson = lessons[idx];
+    var boxes = Array.isArray(lesson.orderedBoxes) ? lesson.orderedBoxes : [];
+    var boxById = {};
+    boxes.forEach(function (b) { boxById[b.id] = b; });
+
+    if (!ui.ropOrders[lesson.id] || ui.ropOrders[lesson.id].length !== boxes.length) {
+      ui.ropOrders[lesson.id] = shuffleBoxesDeterministic(boxes, idx);
+    }
+    var order = ui.ropOrders[lesson.id];
+    var result = ui.ropResult && ui.ropResult.lessonId === lesson.id ? ui.ropResult : null;
+
+    var tabsHtml = lessons.map(function (l, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-rop-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
+    }).join("");
+
+    var cardsHtml = order.map(function (boxId, posIdx) {
+      var b = boxById[boxId] || { id: boxId, text: "" };
+      return (
+        '<li class="reorder-card" draggable="true" data-pos="' + posIdx + '" data-box-id="' + esc(b.id) + '">' +
+          '<span class="reorder-pos" aria-hidden="true">' + (posIdx + 1) + '</span>' +
+          '<span class="reorder-grip" aria-hidden="true">&#8942;&#8942;</span>' +
+          '<div class="reorder-text">' + esc(b.text) + '</div>' +
+          '<div class="reorder-btns">' +
+            '<button type="button" class="btn btn-secondary btn-icon js-rop-up" data-pos="' + posIdx + '" aria-label="Move paragraph ' + (posIdx + 1) + ' up"' + (posIdx === 0 ? " disabled" : "") + '>' + svgIcon("up") + '</button>' +
+            '<button type="button" class="btn btn-secondary btn-icon js-rop-down" data-pos="' + posIdx + '" aria-label="Move paragraph ' + (posIdx + 1) + ' down"' + (posIdx === order.length - 1 ? " disabled" : "") + '>' + svgIcon("down") + '</button>' +
+          '</div>' +
+        '</li>'
+      );
+    }).join("");
+
+    var resHtml = "";
+    if (result && result.result) {
+      var r = result.result;
+      var checks = Array.isArray(result.pairChecks) ? result.pairChecks : [];
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
+            '<span class="chip ' + (r.score === r.maxScore ? "chip-ok" : "chip-blue") + '">' + (r.score || 0) + ' / ' + (r.maxScore || Math.max(1, order.length - 1)) + ' adjacent pairs connected</span>' +
+            '<button type="button" class="btn btn-primary btn-sm js-rop-next">Next chain ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">' +
+            checks.map(function (pc, pIdx) {
+              var fromP = pc.fromPosition || (pIdx + 1);
+              var toP = pc.toPosition || (pIdx + 2);
+              return '<span class="pair-connector ' + (pc.correct ? "ok" : "bad") + '">Position ' + fromP + ' &rarr; ' + toP + (pc.correct ? " &#10003;" : " &times;") + '</span>';
+            }).join("") +
+          '</div>' +
+          '<div class="stack-sm">' +
+            checks.map(function (pc, pIdx) {
+              var fromP = pc.fromPosition || (pIdx + 1);
+              var toP = pc.toPosition || (pIdx + 2);
+              return '<div class="coach-callout ' + (pc.correct ? "callout-ok" : "") + '"><strong>Position ' + fromP + ' &rarr; ' + toP + ':</strong> ' + esc(pc.explanation || "") + '</div>';
+            }).join("") +
+          '</div>' +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "reorder-paragraphs", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Chain " + (idx + 1) + " of " + lessons.length + " · Drag or tap arrows to order 1–" + order.length,
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<h2 style="margin:0 0 12px;font-family:var(--font-display);font-size:19px">' + esc(lesson.title) + '</h2>' +
+          '<ol class="reorder-list" id="ropList">' + cardsHtml + '</ol>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px">' +
+            '<button type="button" class="btn btn-secondary btn-sm js-rop-reset">Shuffle again</button>' +
+            '<button type="button" class="btn btn-primary js-rop-check">Check order</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "reorder-paragraphs", 35, "Next chain") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "reorder-paragraphs", { itemData: lesson });
+
+    function movePos(fromIdx, toIdx) {
+      if (toIdx < 0 || toIdx >= order.length || fromIdx === toIdx) return;
+      var item = order.splice(fromIdx, 1)[0];
+      order.splice(toIdx, 0, item);
+      ui.ropResult = null;
+      renderReorderWorkspace(container, ctx, catalog);
+    }
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rop-up"), function (b) {
+      b.addEventListener("click", function () {
+        var pos = Number(b.getAttribute("data-pos"));
+        movePos(pos, pos - 1);
+      });
+    });
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rop-down"), function (b) {
+      b.addEventListener("click", function () {
+        var pos = Number(b.getAttribute("data-pos"));
+        movePos(pos, pos + 1);
+      });
+    });
+
+    // Drag and drop on desktop/touch
+    var dragFromIdx = null;
+    Array.prototype.forEach.call(container.querySelectorAll(".reorder-card"), function (card) {
+      card.addEventListener("dragstart", function (ev) {
+        dragFromIdx = Number(card.getAttribute("data-pos"));
+        card.classList.add("dragging");
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", String(dragFromIdx));
+        }
+      });
+      card.addEventListener("dragend", function () {
+        card.classList.remove("dragging");
+        Array.prototype.forEach.call(container.querySelectorAll(".reorder-card"), function (c) { c.classList.remove("drag-over"); });
+      });
+      card.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        card.classList.add("drag-over");
+      });
+      card.addEventListener("dragleave", function () {
+        card.classList.remove("drag-over");
+      });
+      card.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        card.classList.remove("drag-over");
+        var targetIdx = Number(card.getAttribute("data-pos"));
+        if (dragFromIdx !== null && !isNaN(targetIdx)) {
+          movePos(dragFromIdx, targetIdx);
+        }
+        dragFromIdx = null;
+      });
+    });
+
+    container.querySelector(".js-rop-reset").addEventListener("click", function () {
+      ui.ropOrders[lesson.id] = shuffleBoxesDeterministic(boxes, idx + 1);
+      ui.ropResult = null;
+      renderReorderWorkspace(container, ctx, catalog);
+    });
+
+    container.querySelector(".js-rop-check").addEventListener("click", async function () {
+      try {
+        var res = await apiCall(ctx, "/api/learn/reorder-check", {
+          learnerId: getLearnerId(ctx),
+          lessonId: lesson.id,
+          order: order.slice(),
+        });
+        ui.ropResult = Object.assign({ lessonId: lesson.id }, res);
+        markSessionStepDone(ui, "reorder-paragraphs", idx, res.xpAwarded || 35);
+        emitPracticeScored(ctx, res, "reorder-paragraphs", "reorder_paragraphs", 35);
+        renderReorderWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check paragraph order.", "error");
+      }
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-rop-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.ropIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.ropResult = null;
+        renderReorderWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function goNextRop() {
+      ui.ropIndex = (idx + 1) % lessons.length;
+      ui.ropResult = null;
+      renderReorderWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-rop-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextRop);
+    wireGuestDivergence(ws, container, ctx, goNextRop);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 12A: Summarize Written Text (Blank start + Unified Plain Meter)
+   * -------------------------------------------------------------------------- */
+  function swtMeterInfo(text) {
+    var trimmed = String(text || "").trim();
+    var wc = countWords(trimmed);
+    var sc = countSentences(trimmed);
+    var endsPeriod = /[.!?]\s*$/.test(trimmed);
+
+    if (!wc) return { cls: "wc-zone-warn", text: "0 words · Target: 1 sentence, 5–75 words" };
+    if (sc > 1) return { cls: "wc-zone-err", text: wc + " words · " + sc + " sentences — join into 1 sentence (5–75 words)" };
+    if (wc < 5) return { cls: "wc-zone-warn", text: wc + " words · 1 sentence — write at least 5–75 words" };
+    if (wc > 75) return { cls: "wc-zone-err", text: wc + " words · Over 75 words — trim to 5–75 words" };
+    if (!endsPeriod) return { cls: "wc-zone-warn", text: wc + " words · 1 sentence — finish with one period" };
+    return { cls: "wc-zone-ok", text: wc + " words · 1 sentence · Sweet spot (5–75 words) ✓" };
+  }
+
+  function renderSwtWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var lessons = Array.isArray(catalog.swtBuilders) ? catalog.swtBuilders : [];
+    if (!lessons.length) {
+      container.innerHTML = '<div class="card"><p>No Summarize Written Text passages loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.swtIndex % lessons.length) + lessons.length) % lessons.length;
+    var lesson = lessons[idx];
+    var result = ui.swtResult && ui.swtResult.lessonId === lesson.id ? ui.swtResult : null;
+    var mInfo = swtMeterInfo(ui.swtText);
+
+    var tabsHtml = lessons.map(function (l, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-swt-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var fg = result.formGate || {};
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
+            '<span class="chip ' + (fg.passed ? "chip-ok" : "chip-warn") + '">' + (fg.wordCount || countWords(ui.swtText)) + ' words · ' + (fg.sentenceCount || 1) + ' sentence · ' + (fg.passed ? "Meets single-sentence target ✓" : "Needs single-sentence adjustment") + '</span>' +
+            '<button type="button" class="btn btn-primary btn-sm js-swt-next">Next passage ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          (fg.reasons && fg.reasons.length ? '<div class="coach-callout ' + (fg.passed ? "callout-ok" : "callout-err") + '">' + esc(fg.reasons.join(" ")) + '</div>' : '') +
+          (lesson.modelSentence
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(lesson.modelSentence) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "summarize-written-text", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Passage " + (idx + 1) + " of " + lessons.length + " · Target: 1 sentence, 5–75 words",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<h2 style="margin:0 0 10px;font-family:var(--font-display);font-size:19px">' + esc(lesson.title) + '</h2>' +
+          '<div style="background:var(--surface-tint);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;font-size:14.5px;line-height:1.68;color:var(--ink);margin-bottom:14px">' + esc(lesson.passage) + '</div>' +
+          '<div class="editor-toolbar">' +
+            '<span class="muted" style="font-size:12.5px;font-weight:700">Combine the main points into one clear sentence</span>' +
+            '<div class="editor-actions">' +
+              '<button type="button" class="editor-btn js-ed-cut">Cut</button>' +
+              '<button type="button" class="editor-btn js-ed-copy">Copy</button>' +
+              '<button type="button" class="editor-btn js-ed-paste">Paste</button>' +
+              '<button type="button" class="editor-btn js-ed-clear">Clear</button>' +
+            '</div>' +
+          '</div>' +
+          '<textarea id="swtInputBox" class="input-area js-swt-input" rows="4" placeholder="Write one balanced sentence summarizing the passage (5–75 words)...">' + esc(ui.swtText) + '</textarea>' +
+          '<div class="wc-row">' +
+            '<span class="wc-zone-pill ' + mInfo.cls + '" id="swtMeterPill">' + esc(mInfo.text) + '</span>' +
+            '<button type="button" class="btn btn-primary js-swt-check">Check sentence</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "summarize-written-text", 35, "Next passage") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "summarize-written-text");
+
+    var ta = container.querySelector(".js-swt-input");
+    var pill = container.querySelector("#swtMeterPill");
+    function updateSwt(val) {
+      ui.swtText = val;
+      var info = swtMeterInfo(val);
+      if (pill) {
+        pill.className = "wc-zone-pill " + info.cls;
+        pill.textContent = info.text;
+      }
+    }
+    ta.addEventListener("input", function () { updateSwt(ta.value); });
+    wireEditorToolbar(container, ta, updateSwt);
+
+    container.querySelector(".js-swt-check").addEventListener("click", async function () {
+      var val = (ui.swtText || "").trim();
+      if (!val) return callToast(ctx, "Write your one-sentence summary first.", "info");
+      try {
+        var res = await apiCall(ctx, "/api/learn/swt-check", {
+          learnerId: getLearnerId(ctx),
+          lessonId: lesson.id,
+          text: val,
+        });
+        ui.swtResult = Object.assign({ lessonId: lesson.id }, res);
+        markSessionStepDone(ui, "summarize-written-text", idx, res.xpAwarded || 35);
+        emitPracticeScored(ctx, res, "summarize-written-text", "summarize_written_text", 35);
+        renderSwtWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not check written summary.", "error");
+      }
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-swt-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.swtIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.swtText = "";
+        ui.swtResult = null;
+        renderSwtWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function goNextSwt() {
+      ui.swtIndex = (idx + 1) % lessons.length;
+      ui.swtText = "";
+      ui.swtResult = null;
+      renderSwtWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-swt-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextSwt);
+    wireGuestDivergence(ws, container, ctx, goNextSwt);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 12B: Write Essay (6 Prompts, Collapsible Outline, 200–300w Meter)
+   * -------------------------------------------------------------------------- */
+  function essayMeterInfo(wc) {
+    if (wc === 0) return { cls: "wc-zone-warn", text: "0 words · Target: 200–300 words" };
+    if (wc < 120) return { cls: "wc-zone-err", text: wc + " words · Too short — develop toward 200–300 words" };
+    if (wc < 200) return { cls: "wc-zone-warn", text: wc + " words · Almost there — aim for 200–300 words" };
+    if (wc <= 300) return { cls: "wc-zone-ok", text: wc + " words · Sweet spot (200–300 words) ✓" };
+    if (wc <= 380) return { cls: "wc-zone-warn", text: wc + " words · Slightly long — trim toward 300 words" };
+    return { cls: "wc-zone-err", text: wc + " words · Over 300-word sweet spot" };
+  }
+
+  function renderEssayWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var labs = Array.isArray(catalog.essayBuilders) ? catalog.essayBuilders : [];
+    if (!labs.length) {
+      container.innerHTML = '<div class="card"><p>No Write Essay prompts loaded.</p></div>';
+      return;
+    }
+    var idx = ((ui.essayIndex % labs.length) + labs.length) % labs.length;
+    var lab = labs[idx];
+    var result = ui.essayResult && ui.essayResult.labId === lab.id ? ui.essayResult : null;
+
+    var wc = countWords(ui.essayText);
+    var mInfo = essayMeterInfo(wc);
+    var markerPct = clamp((wc / 400) * 100, 0, 100);
+
+    var tabsHtml = labs.map(function (l, i) {
+      return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-essay-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
+    }).join("");
+
+    var outline = lab.outline || {};
+    var resHtml = "";
+    if (result) {
+      var concepts = Array.isArray(result.conceptChecks) ? result.conceptChecks : [];
+      var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">' + (result.wordCount || wc) + ' words · ' + (result.paragraphCount || 1) + ' paragraphs</span>' +
+              '<span class="chip chip-ok">Natural phrasing ' + natPct + '%</span>' +
+              (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-sm js-essay-next">Next prompt ' + svgIcon("arrowRight") + '</button>' +
+          '</div>' +
+          (concepts.length
+            ? '<div class="fact-checklist">' +
+                concepts.map(function (c) {
+                  return '<div class="fact-item' + (c.hit ? " hit" : "") + '"><span>' + (c.hit ? "&#10003;" : "&#9675;") + '</span><span>' + esc(c.label) + '</span></div>';
+                }).join("") +
+              '</div>'
+            : '') +
+          (result.feedback ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.feedback) + '</div>' : '') +
+          (lab.sampleBand79
+            ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body" style="white-space:pre-line">' + esc(lab.sampleBand79) + '</div></details>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "write-essay", {
+          stepIndex: idx % 5,
+          totalSteps: 5,
+          subtitle: "Prompt " + (idx + 1) + " of " + labs.length + " · Target 200–300 words",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
+          '<h2 style="margin:0 0 8px;font-family:var(--font-display);font-size:19px">' + esc(lab.title) + '</h2>' +
+          '<p style="font-size:15.5px;line-height:1.62;color:var(--ink);margin:0 0 12px">' + esc(lab.prompt) + '</p>' +
+          '<details class="compare-panel" style="margin-bottom:14px">' +
+            '<summary class="compare-summary">4-paragraph planning outline (optional)</summary>' +
+            '<div class="compare-body">' +
+              '<div class="essay-outline-grid">' +
+                '<div class="essay-outline-card"><strong>1. Introduction</strong>' + esc(outline.intro || "") + '</div>' +
+                '<div class="essay-outline-card"><strong>2. Body Paragraph 1</strong>' + esc(outline.body1 || "") + '</div>' +
+                '<div class="essay-outline-card"><strong>3. Body Paragraph 2</strong>' + esc(outline.body2 || "") + '</div>' +
+                '<div class="essay-outline-card"><strong>4. Conclusion</strong>' + esc(outline.conclusion || "") + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+          '<div class="editor-toolbar">' +
+            '<span class="muted" style="font-size:12.5px;font-weight:700">Draft your response in plain, direct academic English</span>' +
+            '<div class="editor-actions">' +
+              '<button type="button" class="editor-btn js-ed-cut">Cut</button>' +
+              '<button type="button" class="editor-btn js-ed-copy">Copy</button>' +
+              '<button type="button" class="editor-btn js-ed-paste">Paste</button>' +
+              '<button type="button" class="editor-btn js-ed-clear">Clear</button>' +
+            '</div>' +
+          '</div>' +
+          '<textarea id="essayInputBox" class="input-area js-essay-input" rows="9" placeholder="Write a 4-paragraph essay (200–300 words) directly addressing the prompt...">' + esc(ui.essayText) + '</textarea>' +
+          '<div class="safe-zone-track" style="--safe-start:50%;--safe-width:25%">' +
+            '<div class="safe-zone-band"></div>' +
+            '<div class="safe-zone-marker" id="essayMeterMarker" style="left:' + markerPct.toFixed(1) + '%"></div>' +
+          '</div>' +
+          '<div class="safe-zone-labels"><span>0</span><span>120</span><span style="color:var(--emerald-ink);font-weight:800">200–300 words (sweet spot)</span><span>400+</span></div>' +
+          '<div class="wc-row">' +
+            '<span class="wc-zone-pill ' + mInfo.cls + '" id="essayMeterPill">' + esc(mInfo.text) + '</span>' +
+            '<button type="button" class="btn btn-primary js-essay-check">Check essay</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "write-essay", 50, "Next prompt") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "write-essay");
+
+    var ta = container.querySelector(".js-essay-input");
+    var marker = container.querySelector("#essayMeterMarker");
+    var pill = container.querySelector("#essayMeterPill");
+    function updateEssay(val) {
+      ui.essayText = val;
+      var c = countWords(val);
+      var info = essayMeterInfo(c);
+      if (marker) marker.style.left = clamp((c / 400) * 100, 0, 100).toFixed(1) + "%";
+      if (pill) {
+        pill.className = "wc-zone-pill " + info.cls;
+        pill.textContent = info.text;
+      }
+    }
+    ta.addEventListener("input", function () { updateEssay(ta.value); });
+    wireEditorToolbar(container, ta, updateEssay);
+
+    container.querySelector(".js-essay-check").addEventListener("click", async function () {
+      var val = (ui.essayText || "").trim();
+      if (!val) return callToast(ctx, "Write your essay draft first.", "info");
+      try {
+        var res = await apiCall(ctx, "/api/learn/essay-check", {
+          learnerId: getLearnerId(ctx),
+          labId: lab.id,
+          text: val,
+        });
+        ui.essayResult = Object.assign({ labId: lab.id }, res);
+        markSessionStepDone(ui, "write-essay", idx, res.xpAwarded || 50);
+        emitPracticeScored(ctx, res, "write-essay", "write_essay", 50);
+        renderEssayWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not evaluate essay.", "error");
+      }
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-essay-tab"), function (b) {
+      b.addEventListener("click", function () {
+        ui.essayIndex = Number(b.getAttribute("data-idx")) || 0;
+        ui.essayText = "";
+        ui.essayResult = null;
+        renderEssayWorkspace(container, ctx, catalog);
+      });
+    });
+
+    function goNextEssay() {
+      ui.essayIndex = (idx + 1) % labs.length;
+      ui.essayText = "";
+      ui.essayResult = null;
+      renderEssayWorkspace(container, ctx, catalog);
+    }
+    var nextBtn = container.querySelector(".js-essay-next");
+    if (nextBtn) nextBtn.addEventListener("click", goNextEssay);
+    wireGuestDivergence(ws, container, ctx, goNextEssay);
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORKSPACE 13: Originality & Phrasing Check (All 7 Open-Response Tasks)
+   * -------------------------------------------------------------------------- */
+  function highlightFlaggedSpans(text, spans, selectedIdx, appliedMap) {
+    if (!Array.isArray(spans) || !spans.length) return esc(text);
+    var src = String(text || "");
+    var ranges = [];
+    spans.forEach(function (sp, idx) {
+      var phrase = typeof sp === "string" ? sp : (sp.phrase || sp.text || sp.span || "");
+      if (!phrase) return;
+      var pos = src.toLowerCase().indexOf(phrase.toLowerCase());
+      if (pos !== -1) {
+        ranges.push({
+          idx: idx,
+          start: pos,
+          end: pos + phrase.length,
+          phrase: src.slice(pos, pos + phrase.length),
+          suggestion: (typeof sp === "object" && (sp.suggestion || sp.rewrite || sp.naturalAlternative)) || "",
+          reason: (typeof sp === "object" && (sp.reason || sp.tip)) || "Sounds like a memorized template opener.",
+        });
+      }
+    });
+    if (!ranges.length) return esc(src);
+    ranges.sort(function (a, b) { return a.start - b.start; });
+
+    var html = "";
+    var cursor = 0;
+    ranges.forEach(function (r) {
+      if (r.start < cursor) return;
+      html += esc(src.slice(cursor, r.start));
+      var cls = "flagged-span" + (r.idx === selectedIdx ? " active" : "") + (appliedMap[r.idx] ? " applied" : "");
+      html += '<span class="' + cls + '" role="button" tabindex="0" data-span-idx="' + r.idx + '">' + esc(r.phrase) + '</span>';
+      cursor = r.end;
+    });
+    html += esc(src.slice(cursor));
+    return html;
+  }
+
+  function renderOriginalityCheckWorkspace(container, ctx, catalog) {
+    var ui = ensureLearnUiState(ctx);
+    var tasks = Array.isArray(catalog.templateAuditTasks) && catalog.templateAuditTasks.length
+      ? catalog.templateAuditTasks
+      : [
+          { id: "describe_image", shortLabel: "Describe Image", label: "Describe Image" },
+          { id: "retell_lecture", shortLabel: "Retell Lecture", label: "Retell Lecture" },
+          { id: "summarize_group_discussion", shortLabel: "Group Discussion", label: "Summarize Group Discussion" },
+          { id: "respond_to_situation", shortLabel: "Situation Response", label: "Respond to a Situation" },
+          { id: "summarize_spoken_text", shortLabel: "Spoken Summary", label: "Summarize Spoken Text" },
+          { id: "summarize_written_text", shortLabel: "Written Summary", label: "Summarize Written Text" },
+          { id: "write_essay", shortLabel: "Write Essay", label: "Write Essay" },
+        ];
+
+    var currentMeta = tasks.filter(function (t) { return t.id === ui.origTaskType; })[0] || tasks[0];
+    ui.origTaskType = currentMeta.id;
+    var result = ui.origResult;
+
+    var taskPills = tasks.map(function (t) {
+      return '<button type="button" class="seg-btn' + (t.id === ui.origTaskType ? " active" : "") + ' js-orig-task" data-task="' + esc(t.id) + '">' + esc(t.shortLabel || t.label) + '</button>';
+    }).join("");
+
+    var resHtml = "";
+    if (result) {
+      var origPct = result.originalPct != null ? Math.round(result.originalPct) : Math.max(0, 100 - Math.round(result.templatePct || 0));
+      var tplPct = Math.max(0, 100 - origPct);
+      var spans = Array.isArray(result.flaggedSpans) ? result.flaggedSpans : [];
+      var selIdx = clamp(ui.origSelectedSpanIdx || 0, 0, Math.max(0, spans.length - 1));
+      var activeSpan = spans[selIdx];
+      var activeSpanObj = typeof activeSpan === "string"
+        ? { phrase: activeSpan, reason: "Sounds overly scripted — phrase this using real details from the prompt.", suggestion: "" }
+        : (activeSpan || null);
+
+      var analyzedHtml = highlightFlaggedSpans(ui.origText, spans, selIdx, ui.origAppliedSpans);
+
+      resHtml =
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip ' + (origPct >= 75 ? "chip-ok" : "chip-warn") + '">Original phrasing ' + origPct + '%</span>' +
+              '<span class="chip ' + (tplPct <= 25 ? "chip-neutral" : "chip-err") + '">Scripted phrasing ' + tplPct + '%</span>' +
+            '</div>' +
+            '<span class="muted" style="font-size:12.5px">' + (spans.length ? "Tap any highlighted phrase below to see a natural fix" : "Clean, natural phrasing detected") + '</span>' +
+          '</div>' +
+          '<div class="tpl-split-bar"><div class="tpl-split-orig" style="width:' + origPct + '%"></div><div class="tpl-split-tpl" style="width:' + tplPct + '%"></div></div>' +
+          '<div style="margin-top:14px;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface-tint);line-height:1.75;font-size:14.5px">' +
+            analyzedHtml +
+          '</div>' +
+          (activeSpanObj
+            ? '<div class="coach-callout callout-err" style="margin-top:12px">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+                  '<strong>Flagged phrase: "' + esc(activeSpanObj.phrase || activeSpanObj.text || "") + '"</strong>' +
+                  (activeSpanObj.suggestion || activeSpanObj.rewrite
+                    ? '<button type="button" class="btn btn-primary btn-sm js-orig-apply-span" data-span-idx="' + selIdx + '">Apply natural fix</button>'
+                    : '') +
+                '</div>' +
+                '<div style="margin-top:4px">' + esc(activeSpanObj.reason || activeSpanObj.tip || "Replace generic memorized transitions with concrete details from your prompt.") + '</div>' +
+                (activeSpanObj.suggestion || activeSpanObj.rewrite
+                  ? '<div style="margin-top:6px;color:var(--emerald-ink)"><b>Try instead:</b> "' + esc(activeSpanObj.suggestion || activeSpanObj.rewrite) + '"</div>'
+                  : '') +
+              '</div>'
+            : '') +
+          (result.naturalRewrite
+            ? '<div style="margin-top:14px"><strong style="display:block;font-size:13.5px;margin-bottom:6px">Full natural rewrite suggestion</strong>' +
+                '<div class="tpl-rewrite-box">' + esc(result.naturalRewrite) + '</div>' +
+                '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-soft btn-sm js-orig-use-full">Use full rewrite in editor</button></div>' +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        renderSessionTopbar(container, ctx, "originality-check", {
+          stepIndex: tasks.indexOf(currentMeta) % 5,
+          totalSteps: 5,
+          subtitle: "7 open-response tasks · Real-time phrasing & originality check",
+        }) +
+        '<div class="card">' +
+          '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + taskPills + '</div></div>' +
+          (currentMeta.humanRule ? '<div class="coach-callout" style="margin-bottom:12px">' + esc(currentMeta.humanRule) + '</div>' : '') +
+          '<input type="text" class="input-area js-orig-topic" style="min-height:42px;margin-bottom:10px" placeholder="Optional topic hint (e.g. renewable energy, campus library hours)..." value="' + esc(ui.origTopic) + '" />' +
+          '<textarea class="input-area js-orig-text" rows="6" placeholder="Paste any speaking transcript or written draft for ' + esc(currentMeta.label) + '...">' + esc(ui.origText) + '</textarea>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">' +
+            '<span class="muted" style="font-size:13px">Word count: <strong>' + countWords(ui.origText) + '</strong></span>' +
+            '<button type="button" class="btn btn-primary js-orig-check">Check phrasing &amp; originality</button>' +
+          '</div>' +
+        '</div>' +
+        resHtml +
+        (result ? buildGuestDivergenceHtml(ctx, "originality-check", 25, "Try Write Essay") : "") +
+      '</div>';
+
+    var ws = container.querySelector(".session-workspace");
+    wireSessionTopbar(ws, container, ctx, "originality-check");
+
+    Array.prototype.forEach.call(container.querySelectorAll(".js-orig-task"), function (b) {
+      b.addEventListener("click", function () {
+        ui.origTaskType = b.getAttribute("data-task");
+        ui.origResult = null;
+        ui.origSelectedSpanIdx = 0;
+        ui.origAppliedSpans = {};
+        renderOriginalityCheckWorkspace(container, ctx, catalog);
+      });
+    });
+
+    var topicEl = container.querySelector(".js-orig-topic");
+    var textEl = container.querySelector(".js-orig-text");
+    if (topicEl) topicEl.addEventListener("input", function () { ui.origTopic = topicEl.value; });
+    if (textEl) textEl.addEventListener("input", function () { ui.origText = textEl.value; });
+
+    container.querySelector(".js-orig-check").addEventListener("click", async function () {
+      var val = (ui.origText || "").trim();
+      if (!val) return callToast(ctx, "Paste a transcript or written response first.", "info");
+      try {
+        var res = await apiCall(ctx, "/api/learn/template-audit", {
+          learnerId: getLearnerId(ctx),
+          taskType: ui.origTaskType,
+          text: val,
+          topicHint: (ui.origTopic || "").trim(),
+          rewrite: true,
+        });
+        ui.origResult = res;
+        ui.origSelectedSpanIdx = 0;
+        ui.origAppliedSpans = {};
+        markSessionStepDone(ui, "originality-check", 0, 25);
+        emitPracticeScored(ctx, res, "originality-check", ui.origTaskType, 25);
+        renderOriginalityCheckWorkspace(container, ctx, catalog);
+      } catch (err) {
+        callToast(ctx, (err && err.message) || "Could not run phrasing check.", "error");
+      }
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll(".flagged-span"), function (sp) {
+      sp.addEventListener("click", function () {
+        ui.origSelectedSpanIdx = Number(sp.getAttribute("data-span-idx")) || 0;
+        renderOriginalityCheckWorkspace(container, ctx, catalog);
+      });
+    });
+
+    var applySpanBtn = container.querySelector(".js-orig-apply-span");
+    if (applySpanBtn && result && Array.isArray(result.flaggedSpans)) {
+      applySpanBtn.addEventListener("click", function () {
+        var sIdx = Number(applySpanBtn.getAttribute("data-span-idx")) || 0;
+        var sp = result.flaggedSpans[sIdx];
+        var oldPhrase = typeof sp === "string" ? sp : (sp && (sp.phrase || sp.text || sp.span)) || "";
+        var newPhrase = sp && (sp.suggestion || sp.rewrite || sp.naturalAlternative);
+        if (oldPhrase && newPhrase) {
+          ui.origText = ui.origText.replace(oldPhrase, newPhrase);
+          ui.origAppliedSpans[sIdx] = true;
+          renderOriginalityCheckWorkspace(container, ctx, catalog);
+        }
+      });
+    }
+
+    var useFullBtn = container.querySelector(".js-orig-use-full");
+    if (useFullBtn && result && result.naturalRewrite) {
+      useFullBtn.addEventListener("click", function () {
+        ui.origText = result.naturalRewrite;
+        renderOriginalityCheckWorkspace(container, ctx, catalog);
+      });
+    }
+
+    wireGuestDivergence(ws, container, ctx, function () {
+      navigateToSession(container, ctx, "write-essay");
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * Main Router Entry: renderLearn(container, ctx)
+   * -------------------------------------------------------------------------- */
+  async function renderSession(container, ctx, rawSessionId) {
+    runCleanups();
+    ensureLearnFallbackStyles();
+    ensureManifestLoaded();
+    var sessionId = normalizeSessionId(rawSessionId) || "read-aloud";
+    if (!container) return;
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        '<div class="card" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="spinner spinner-lg" aria-hidden="true"></span>' +
+          '<div><strong>Loading focused workspace...</strong><div class="muted" style="font-size:13px">Preparing audio clips and scoring engine.</div></div>' +
+        '</div>' +
+      '</div>';
+
+    var catalog;
+    try {
+      catalog = await ensureCatalog(ctx);
+    } catch (err) {
+      container.innerHTML =
+        '<div class="session-workspace">' +
+          '<div class="card">' +
+            '<h2 style="margin:0 0 8px">Could not load practice catalog</h2>' +
+            '<p class="muted">' + esc((err && err.message) || "Please check your connection and retry.") + '</p>' +
+            '<div style="display:flex;gap:8px;margin-top:12px">' +
+              '<button type="button" class="btn btn-primary js-retry-cat">Retry</button>' +
+              '<button type="button" class="btn btn-secondary js-back-cat">Back to Learn</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      container.querySelector(".js-retry-cat").addEventListener("click", function () { renderSession(container, ctx, sessionId); });
+      container.querySelector(".js-back-cat").addEventListener("click", function () { navigateToLearnHub(container, ctx); });
+      return;
+    }
+
+    switch (sessionId) {
+      case "read-aloud":
+        renderReadAloudWorkspace(container, ctx, catalog);
+        break;
+      case "repeat-sentence":
+        renderRepeatSentenceWorkspace(container, ctx, catalog);
+        break;
+      case "answer-short-question":
+        renderAsqWorkspace(container, ctx, catalog);
+        break;
+      case "describe-image":
+        renderDescribeImageWorkspace(container, ctx, catalog);
+        break;
+      case "retell-lecture":
+        renderRetellLectureWorkspace(container, ctx, catalog);
+        break;
+      case "summarize-group-discussion":
+        renderSgdWorkspace(container, ctx, catalog);
+        break;
+      case "respond-to-situation":
+        renderRtsWorkspace(container, ctx, catalog);
+        break;
+      case "write-from-dictation":
+        renderWfdWorkspace(container, ctx, catalog);
+        break;
+      case "summarize-spoken-text":
+        renderSstWorkspace(container, ctx, catalog);
+        break;
+      case "fill-in-blanks":
+        renderReadingFibWorkspace(container, ctx, catalog);
+        break;
+      case "reorder-paragraphs":
+        renderReorderWorkspace(container, ctx, catalog);
+        break;
+      case "summarize-written-text":
+        renderSwtWorkspace(container, ctx, catalog);
+        break;
+      case "write-essay":
+        renderEssayWorkspace(container, ctx, catalog);
+        break;
+      case "originality-check":
+        renderOriginalityCheckWorkspace(container, ctx, catalog);
+        break;
+      default:
+        renderReadAloudWorkspace(container, ctx, catalog);
+    }
+  }
+
+  function renderLearn(container, ctx) {
+    if (!container) return;
+    var state = (ctx && ctx.state) || {};
+    var active = state.activeLearnSession;
+    if (!active) {
+      renderLearnHub(container, ctx);
+      return;
+    }
+    return renderSession(container, ctx, active);
+  }
+
+  // Close portals on Escape key cleanly
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        var portal = document.getElementById("syfourLearnPortal");
+        if (portal && portal.innerHTML) closePortal();
+      }
+    });
+  }
+
+  global.SyfourViewsLearn = {
+    renderLearn: renderLearn,
+    renderLearnHub: renderLearnHub,
+    renderSession: renderSession,
+    normalizeSessionId: normalizeSessionId,
+    stopActiveAudioAndRecording: stopActiveAudioAndRecording,
+    SESSION_META: SESSION_META,
+    SUPPORTED_SESSION_IDS: ALL_SESSION_ORDER.slice(),
+  };
+})(typeof window !== "undefined" ? window : globalThis);
