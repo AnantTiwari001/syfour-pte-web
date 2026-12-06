@@ -118,11 +118,28 @@
     return typeof u === "string" && u.indexOf("/api/telemetry") !== -1;
   }
 
+  var recentCrumbs = [];
+  function addCrumb(kind, payload) {
+    try {
+      var sum = kind;
+      if (payload) {
+        if (payload.to) sum += ":" + payload.to;
+        else if (payload.itemType) sum += ":" + payload.itemType + "#" + (payload.q || "");
+        else if (payload.target && (payload.target.id || payload.target.text)) sum += ":" + (payload.target.id || payload.target.text);
+        else if (payload.path) sum += ":" + payload.path + "(" + (payload.status || "") + ")";
+        else if (payload.tone) sum += ":" + payload.tone + ":" + trunc(payload.message, 40);
+      }
+      recentCrumbs.push(trunc(sum, 72));
+      if (recentCrumbs.length > 12) recentCrumbs.shift();
+    } catch (_e) {}
+  }
+
   function push(kind, payload) {
     try {
       var ev = { k: kind, t: nowIso(), v: currentView, p: payload || {} };
       queue.push(ev);
       if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
+      if (kind !== "web_vitals" && kind !== "visibility") addCrumb(kind, payload);
       return ev;
     } catch (_e) {
       return null;
@@ -147,6 +164,7 @@
       payload = payload || {};
       payload.count = 1;
       payload.seenBefore = seen;
+      payload.crumbs = recentCrumbs.slice(-8);
       pendingErrors[key] = push(kind, payload);
     } catch (_e) {}
   }
@@ -488,7 +506,16 @@
     }
   } catch (_e) {}
 
-  // ---------- MediaRecorder ----------
+  // ---------- MediaRecorder + Audio-Mic Collision Detector ----------
+
+  var activeMediaEls = [];
+  function trackMediaPlaying(el, playing) {
+    try {
+      var idx = activeMediaEls.indexOf(el);
+      if (playing && idx === -1) activeMediaEls.push(el);
+      if (!playing && idx !== -1) activeMediaEls.splice(idx, 1);
+    } catch (_e) {}
+  }
 
   try {
     var MR = W.MediaRecorder;
@@ -505,6 +532,26 @@
             });
             rec.addEventListener("start", function () {
               t0 = performance.now();
+              try {
+                var playingSrcs = [];
+                for (var i = 0; i < activeMediaEls.length; i++) {
+                  var m = activeMediaEls[i];
+                  if (m && !m.paused && !m.ended) playingSrcs.push(mediaSrc(m) || "audio");
+                }
+                var ttsSpeaking = !!(W.speechSynthesis && W.speechSynthesis.speaking);
+                if (playingSrcs.length > 0 || ttsSpeaking) {
+                  pushError(
+                    "audio_mic_collision",
+                    {
+                      activeMedia: playingSrcs.slice(0, 4),
+                      ttsSpeaking: ttsSpeaking,
+                      studio: currentStudio,
+                      exam: examSnapshot()
+                    },
+                    (playingSrcs[0] || "tts") + "|" + currentView
+                  );
+                }
+              } catch (_e) {}
             });
             rec.addEventListener("stop", function () {
               try {
@@ -524,7 +571,7 @@
     }
   } catch (_e) {}
 
-  // ---------- Media playback ----------
+  // ---------- Media playback + Stall Watchdog ----------
 
   function mediaSrc(el) {
     try {
@@ -541,6 +588,7 @@
 
   function onMediaError(el) {
     try {
+      trackMediaPlaying(el, false);
       var me = el.error;
       var src = mediaSrc(el);
       pushError(
@@ -557,19 +605,74 @@
       var origPlay = HME.prototype.play;
       HME.prototype.play = function () {
         var el = this;
+        var playCallMs = performance.now();
         var r = origPlay.apply(this, arguments);
         try {
           if (!el.__sfTel) {
             el.__sfTel = true;
+            var meta = { startedAt: 0, ttfpMs: null, stalled: 0, reported: false, timer: null };
+            el.__sfTelMeta = meta;
             if (!el.isConnected) {
               el.addEventListener("error", function () {
+                if (meta.timer) clearTimeout(meta.timer);
                 onMediaError(el);
               });
             }
+            el.addEventListener("playing", function () {
+              trackMediaPlaying(el, true);
+              if (meta.timer) { clearTimeout(meta.timer); meta.timer = null; }
+              if (meta.ttfpMs === null && el.__sfPlayCallMs) {
+                meta.ttfpMs = Math.round(performance.now() - el.__sfPlayCallMs);
+                if (meta.ttfpMs > 2500) {
+                  push("audio_stalled", { src: mediaSrc(el), reason: "slow_start", ttfpMs: meta.ttfpMs });
+                }
+              }
+            });
+            el.addEventListener("stalled", function () {
+              meta.stalled++;
+            });
+            el.addEventListener("pause", function () {
+              trackMediaPlaying(el, false);
+              if (meta.timer) { clearTimeout(meta.timer); meta.timer = null; }
+            });
+            el.addEventListener("ended", function () {
+              trackMediaPlaying(el, false);
+              if (meta.timer) { clearTimeout(meta.timer); meta.timer = null; }
+              try {
+                var dur = Number.isFinite(el.duration) ? Math.round(el.duration * 10) / 10 : null;
+                var cur = Number.isFinite(el.currentTime) ? Math.round(el.currentTime * 10) / 10 : null;
+                var src = mediaSrc(el);
+                push("audio_playback_summary", {
+                  src: src,
+                  ttfpMs: meta.ttfpMs,
+                  durationSec: dur,
+                  playedSec: cur,
+                  stalled: meta.stalled
+                });
+                if ((dur !== null && dur > 1 && cur !== null && cur < 0.25) || meta.stalled >= 2) {
+                  push("audio_stalled", { src: src, reason: "short_or_stalled", durationSec: dur, playedSec: cur, stalled: meta.stalled });
+                }
+              } catch (_e) {}
+            });
+          }
+          el.__sfPlayCallMs = playCallMs;
+          var m0 = el.__sfTelMeta;
+          if (m0) {
+            m0.ttfpMs = null;
+            if (m0.timer) clearTimeout(m0.timer);
+            m0.timer = setTimeout(function () {
+              try {
+                if (m0.ttfpMs === null && !el.paused && !el.ended && el.readyState < 3) {
+                  push("audio_stalled", { src: mediaSrc(el), reason: "timeout_3s", readyState: el.readyState, networkState: el.networkState });
+                }
+              } catch (_e) {}
+            }, 3000);
           }
           if (r && typeof r.then === "function") {
             r.then(null, function (err) {
               try {
+                trackMediaPlaying(el, false);
+                if (m0 && m0.timer) { clearTimeout(m0.timer); m0.timer = null; }
                 pushError(
                   "media_play_error",
                   { name: trunc(err && err.name, 40), message: trunc(err && err.message, 200), src: mediaSrc(el) },
@@ -890,10 +993,172 @@
     },
     { durationThreshold: 40 }
   );
+  var longTaskSpikes = 0;
   observe("longtask", function (en) {
     vitals.longTasks++;
     vitals.longTaskMs += Math.round(en.duration);
+    if (en.duration >= 250 && longTaskSpikes < 10) {
+      longTaskSpikes++;
+      push("long_task", { ms: Math.round(en.duration), studio: currentStudio });
+    }
   });
+
+  // ---------- Deep Bug-Hunter Scanners (Overflow, Text Leaks, Empty SVGs, Stuck Spinners) ----------
+
+  var reportedAnomalies = {};
+  function reportAnomalyOnce(kind, sig, payload) {
+    try {
+      var full = kind + "|" + sig;
+      if (reportedAnomalies[full]) return;
+      reportedAnomalies[full] = true;
+      payload = payload || {};
+      payload.vw = W.innerWidth;
+      payload.vh = W.innerHeight;
+      payload.studio = currentStudio;
+      payload.crumbs = recentCrumbs.slice(-8);
+      push(kind, payload);
+    } catch (_e) {}
+  }
+
+  function runDomBugScan() {
+    try {
+      var docEl = D.documentElement;
+      if (docEl && W.innerWidth > 0 && docEl.scrollWidth > W.innerWidth + 2) {
+        var overflowPx = Math.round(docEl.scrollWidth - W.innerWidth);
+        var worst = null;
+        var worstRight = W.innerWidth;
+        var nodes = D.querySelectorAll("main *, #examOverlay *, #profileModal *");
+        for (var i = 0; i < nodes.length && i < 600; i++) {
+          var el = nodes[i];
+          if (!el || !el.getBoundingClientRect) continue;
+          var r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          if (r.right > worstRight + 2) {
+            worstRight = r.right;
+            worst = el;
+          }
+        }
+        var target = worst ? elDesc(worst) : null;
+        reportAnomalyOnce("layout_anomaly", "overflow|" + currentView + "|" + (currentStudio || "") + "|" + (target && (target.id || target.cls || target.tag)), {
+          reason: "horizontal_overflow",
+          overflowPx: overflowPx,
+          target: target,
+          exam: currentView === "exam" ? examSnapshot() : null
+        });
+      }
+
+      // Check visible SVGs inside charts/diagrams for 0x0 collapsed boxes
+      var svgs = D.querySelectorAll(".di-svg-stage svg, .chart-box svg");
+      for (var s = 0; s < svgs.length; s++) {
+        var sr = svgs[s].getBoundingClientRect();
+        if (svgs[s].offsetParent !== null && (sr.width < 20 || sr.height < 20)) {
+          reportAnomalyOnce("layout_anomaly", "svg_zero|" + currentView + "|" + (currentStudio || ""), {
+            reason: "collapsed_svg",
+            w: Math.round(sr.width),
+            h: Math.round(sr.height),
+            exam: currentView === "exam" ? examSnapshot() : null
+          });
+        }
+      }
+
+      // Scan visible text nodes (including SVG <text>) for accidental null / undefined / NaN / [object Object] leaks
+      var roots = [D.getElementById("main"), D.getElementById("examOverlay"), D.getElementById("profileModal")];
+      var leakRe = /\b(undefined|NaN)\b|\[object Object\]|^\s*null\s*$/;
+      for (var ri = 0; ri < roots.length; ri++) {
+        var root = roots[ri];
+        if (!root || root.classList.contains("hidden")) continue;
+        var tw = D.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+        var tn;
+        var checked = 0;
+        while ((tn = tw.nextNode()) && checked < 800) {
+          checked++;
+          var txt = (tn.nodeValue || "").trim();
+          if (!txt || txt.length > 240) continue;
+          if (!leakRe.test(txt)) continue;
+          var pe = tn.parentElement;
+          if (!pe) continue;
+          var tag = (pe.tagName || "").toLowerCase();
+          if (tag === "script" || tag === "style" || tag === "textarea" || tag === "input") continue;
+          if (pe.closest && pe.closest(".hidden, .sr-only")) continue;
+          var dsc = elDesc(pe);
+          reportAnomalyOnce("text_leak_anomaly", currentView + "|" + txt.slice(0, 40), {
+            text: trunc(txt, 120),
+            target: dsc,
+            exam: currentView === "exam" ? examSnapshot() : null
+          });
+        }
+      }
+    } catch (_e) {}
+  }
+
+  // Trigger DOM bug scan shortly after view/studio/exam-step updates
+  try {
+    var scanTimer = null;
+    var origSchedule = scheduleCheck;
+    scheduleCheck = function () {
+      origSchedule();
+      if (scanTimer) clearTimeout(scanTimer);
+      scanTimer = setTimeout(runDomBugScan, 650);
+    };
+  } catch (_e) {}
+
+  // Stuck busy button / scoring overlay watchdog (>14s continuously busy)
+  var busySince = {};
+  try {
+    setInterval(function () {
+      try {
+        var now = Date.now();
+        var activeKeys = {};
+        var busyEls = D.querySelectorAll(".is-busy, #scoringOverlay");
+        for (var i = 0; i < busyEls.length; i++) {
+          var el = busyEls[i];
+          var k = el.id || (el.textContent || "").trim().slice(0, 40) || ("busy_" + i);
+          activeKeys[k] = true;
+          if (!busySince[k]) busySince[k] = now;
+          else if (now - busySince[k] > 14000) {
+            reportAnomalyOnce("stuck_busy", k + "|" + currentView, {
+              target: elDesc(el),
+              stuckMs: now - busySince[k],
+              exam: currentView === "exam" ? examSnapshot() : null
+            });
+          }
+        }
+        for (var bk in busySince) if (!activeKeys[bk]) delete busySince[bk];
+      } catch (_e) {}
+    }, 4000);
+  } catch (_e) {}
+
+  // Public internal telemetry API for app.js domain events & tester bug reports
+  try {
+    W.__syfourTel = {
+      emit: function (kind, payload, immediateFlush) {
+        try {
+          if (!kind) return;
+          var p = payload && typeof payload === "object" ? payload : {};
+          if (kind === "tester_feedback") {
+            p.crumbs = recentCrumbs.slice(-12);
+            p.vw = W.innerWidth;
+            p.vh = W.innerHeight;
+            p.overflowPx = D.documentElement ? Math.max(0, Math.round(D.documentElement.scrollWidth - W.innerWidth)) : 0;
+            p.studio = currentStudio;
+            p.exam = currentView === "exam" ? examSnapshot() : null;
+          }
+          push(String(kind), p);
+          if (immediateFlush) flush();
+        } catch (_e) {}
+      },
+      snapshot: function () {
+        return {
+          sid: sessionId,
+          view: currentView,
+          studio: currentStudio,
+          crumbs: recentCrumbs.slice(-12),
+          exam: currentView === "exam" ? examSnapshot() : null
+        };
+      },
+      flush: flush
+    };
+  } catch (_e) {}
 
   function navTiming() {
     try {

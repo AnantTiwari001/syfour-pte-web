@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave4" />
+  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave4-tel2" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -453,8 +453,50 @@
     </div>
   </div>
 
+  <!-- Lightweight Internal-Tester 1-Click Issue Flagger (captures full page/exam/breadcrumb context) -->
+  <button type="button" class="bug-fab no-print" id="btnOpenBugModal" title="Flag a UI, audio, or scoring issue on this screen">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+    <span>Flag issue</span>
+  </button>
+
+  <div id="bugReportModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="bugModalTitle">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-head">
+        <div>
+          <h2 class="card-title" id="bugModalTitle" style="margin:0;">Flag an Issue (Internal Beta)</h2>
+          <p class="card-sub">Automatically attaches current screen, question ID, viewport, and recent actions.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseBugModal" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="stack-sm">
+        <div>
+          <label for="bugCategorySel" class="field-label">Category</label>
+          <select id="bugCategorySel" class="input-area input-compact">
+            <option value="audio_mic">Audio / Microphone</option>
+            <option value="scoring_ai">Scoring / AI Feedback</option>
+            <option value="ui_layout">UI / Layout / Visual</option>
+            <option value="broken_flow">Broken Button / Stuck Flow</option>
+            <option value="ux_confusing">Confusing Wording / UX</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label for="bugNoteInput" class="field-label">What happened?</label>
+          <textarea id="bugNoteInput" class="input-area" rows="3" placeholder="e.g., Audio clipped on last word, or submit felt slow…"></textarea>
+        </div>
+        <div id="bugContextPreview" class="field-hint" style="font-family:monospace;font-size:11.5px;"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="btnCancelBugModal">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btnSubmitBugReport">Send Issue Report</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=m8-wave4"></script>
-  <script src="/assets/app.js?v=m8-wave4"></script>
+  <script src="/assets/telemetry.js?v=m8-wave4-tel2"></script>
+  <script src="/assets/app.js?v=m8-wave4-tel2"></script>
 </body>
 </html>

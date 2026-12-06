@@ -714,8 +714,19 @@
     return "";
   }
 
+  function telEmit(kind, payload, immediate) {
+    try {
+      if (window.__syfourTel && typeof window.__syfourTel.emit === "function") {
+        window.__syfourTel.emit(kind, payload, Boolean(immediate));
+      }
+    } catch {}
+  }
+
   let toastTimer = null;
+  let lastToastMsg = "";
   function toast(message, tone = "ok") {
+    lastToastMsg = `${tone}: ${String(message || "")}`.slice(0, 140);
+    telEmit("ui_toast", { tone, message: String(message || "").slice(0, 180) });
     let el = document.getElementById("appToast");
     if (!el) {
       el = document.createElement("div");
@@ -1835,7 +1846,15 @@
       if (studioRec === r) studioRec = null;
       const blob = new Blob(chunks, { type: actualMime || recorder.mimeType || "audio/webm" });
       const dur = Math.max(1, Math.round((Date.now() - r.startMs) / 1000));
-      if (blob.size < 800 || dur < 1) {
+      const tooShort = blob.size < 800 || dur < 1;
+      telEmit("recording_diagnostic", {
+        context: `studio:${id}`,
+        mime: blob.type || actualMime,
+        bytes: blob.size,
+        durationSec: dur,
+        tooShort
+      });
+      if (tooShort) {
         setRecorder(id, "idle", { label: "We didn't catch that — tap to try again", hint: "Speak a little closer to the mic." });
         return;
       }
@@ -3801,6 +3820,7 @@
     state.recordedBase64 = null;
     state.recordedAcoustic = null;
     state.recordedDuration = 0;
+    state.examItemEnteredAt = Date.now();
     state.recordingDone = null;
     state.speakingStage = "idle";
     state.examTimeLocked = false;
@@ -4552,6 +4572,19 @@
           state.recordedBase64 = b64;
           state.recordedAcoustic = acoustic;
           state.recordedDuration = Math.max(2, Math.round((Date.now() - state.recStartMs) / 1000));
+          telEmit("recording_diagnostic", {
+            context: `exam:${entry?.item?.type || "speaking"}`,
+            itemId: entry?.item?.id || null,
+            mime: blob.type || state.recordedMime,
+            bytes: blob.size,
+            durationSec: state.recordedDuration,
+            tooShort: blob.size < 800,
+            silenceRatio: acoustic?.silenceRatio ?? null,
+            longPauses: acoustic?.longPauseCount ?? null,
+            cutoffGaps: acoustic?.criticalPauseCount ?? null,
+            maxPauseSec: acoustic?.maxPauseSec ?? null,
+            energyVar: acoustic?.energyVariation ?? null
+          });
         }
       } finally {
         try { stream.getTracks().forEach((t) => t.stop()); } catch {}
@@ -4631,7 +4664,7 @@
     const response = state.examAnswers[item.id] ?? "";
 
     try {
-      await api(`/api/exam/${encodeURIComponent(state.exam.id)}/submit`, {
+      const subOut = await api(`/api/exam/${encodeURIComponent(state.exam.id)}/submit`, {
         itemId: item.id,
         response,
         ...(spec.modality === "speaking" || item.type === "answer_short_question"
@@ -4643,6 +4676,23 @@
         nextIndex: isLast ? state.examIdx : state.examIdx + 1,
         readingRemainingSec: state.readingLeft,
         listeningRemainingSec: state.listeningLeft
+      });
+      const ev = subOut?.evaluation;
+      telEmit("exam_item_outcome", {
+        examId: state.exam.id,
+        itemId: item.id,
+        itemType: item.type,
+        part: spec.part,
+        responseMode: state.recordedBase64 ? "audio" : (spec.modality === "speaking" ? "typed" : spec.modality),
+        hasAudio: Boolean(state.recordedBase64),
+        hasAcoustic: Boolean(state.recordedAcoustic),
+        score: ev?.score ?? null,
+        maxScore: ev?.maxScore ?? null,
+        ratio: typeof ev?.ratio === "number" ? Math.round(ev.ratio * 100) / 100 : null,
+        templateRisk: ev?.speakingDetail?.templateRisk ?? ev?.writingDetail?.templateRisk ?? "low",
+        mode: subOut?.mode ?? null,
+        latencyMs: subOut?.latencyMs ?? null,
+        timeOnItemMs: state.examItemEnteredAt ? Date.now() - state.examItemEnteredAt : null
       });
       state.examSubmitted.add(item.id);
     } catch (err) {
@@ -5679,8 +5729,59 @@
           <div class="admin-kpi-card"><div class="admin-kpi-val">${s.authenticatedAccounts ?? 0}</div><div class="admin-kpi-label">Signed-In Accounts</div></div>
           <div class="admin-kpi-card"><div class="admin-kpi-val">${s.examsStarted ?? 0}</div><div class="admin-kpi-label">Exams Started</div></div>
           <div class="admin-kpi-card"><div class="admin-kpi-val">${s.examsCompleted ?? 0}</div><div class="admin-kpi-label">Exams Completed</div></div>
-          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.trackedRoutes ?? 0}</div><div class="admin-kpi-label">Tracked API Routes</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.testerNotesCount || 0) > 0 ? "var(--blue)" : "var(--ink)"};">${s.testerNotesCount ?? 0}</div><div class="admin-kpi-label">Tester Bug Notes</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.bugSignalsCount || 0) > 0 ? "var(--amber)" : "var(--emerald)"};">${s.bugSignalsCount ?? 0}</div><div class="admin-kpi-label">Auto Bug Signals</div></div>
           <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.activeErrorSignatures || 0) > 0 ? "var(--red)" : "var(--emerald)"};">${s.activeErrorSignatures ?? 0}</div><div class="admin-kpi-label">Error Signatures</div></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Tester Issue Reports (Flag Issue Button)</h2>
+          ${renderAdminTable(d.testerFeedback, [
+            { key: "created_at", label: "Time", format: (v) => (v ? String(v).slice(5, 16).replace("T", " ") : "—") },
+            { key: "learner_id", label: "Tester" },
+            { key: "view", label: "View" },
+            { key: "payload", label: "Category", format: (p) => p?.category || "—" },
+            { key: "payload", label: "Note", format: (p) => String(p?.note || "—").slice(0, 110) },
+            { key: "payload", label: "Context", format: (p) => [p?.exam?.itemType, p?.studio, p?.vw ? `${p.vw}x${p.vh}` : "", p?.overflowPx ? `ovf:${p.overflowPx}px` : ""].filter(Boolean).join(" · ") || "—" },
+            { key: "ua_class", label: "Device" }
+          ], "No tester issue notes submitted yet — click 'Flag issue' at bottom-right anytime to log one.")}
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Automated Bug-Hunter Signals (Collisions, Overflows, Text Leaks, Stalls, Rage Clicks)</h2>
+          ${renderAdminTable(d.bugSignals, [
+            { key: "created_at", label: "Time", format: (v) => (v ? String(v).slice(5, 16).replace("T", " ") : "—") },
+            { key: "kind", label: "Signal" },
+            { key: "view", label: "View" },
+            { key: "learner_id", label: "Learner" },
+            { key: "payload", label: "Detail", format: (p) => String(p?.reason || p?.text || p?.message || p?.src || p?.target?.id || p?.target?.text || JSON.stringify(p || {})).slice(0, 95) },
+            { key: "ua_class", label: "Device" }
+          ], "Zero automated bug signals detected! 🎉")}
+        </div>
+
+        <div class="grid-equal-2">
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Recording &amp; Acoustic Diagnostics</h2>
+            ${renderAdminTable(d.recordingDiagnostics, [
+              { key: "created_at", label: "Time", format: (v) => (v ? String(v).slice(5, 16).replace("T", " ") : "—") },
+              { key: "payload", label: "Context", format: (p) => p?.context || "—" },
+              { key: "payload", label: "Mime", format: (p) => String(p?.mime || "—").split(";")[0] },
+              { key: "payload", label: "Size / Dur", format: (p) => `${p?.bytes ? Math.round(p.bytes / 1024) + "KB" : "—"} · ${p?.durationSec ?? "—"}s${p?.tooShort ? " (SHORT)" : ""}` },
+              { key: "payload", label: "Silence / Gaps", format: (p) => p?.silenceRatio != null ? `${Math.round(p.silenceRatio * 100)}% · 3s:${p.cutoffGaps ?? 0} · max:${p.maxPauseSec ?? 0}s` : "—" },
+              { key: "ua_class", label: "Device" }
+            ], "No microphone recordings logged yet.")}
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Per-Item Exam Outcomes</h2>
+            ${renderAdminTable(d.examOutcomes, [
+              { key: "created_at", label: "Time", format: (v) => (v ? String(v).slice(5, 16).replace("T", " ") : "—") },
+              { key: "payload", label: "Type", format: (p) => p?.itemType || "—" },
+              { key: "payload", label: "Mode", format: (p) => `${p?.responseMode || "—"} (${p?.mode || "—"})` },
+              { key: "payload", label: "Score", format: (p) => p?.score != null ? `${p.score}/${p.maxScore}` : "—" },
+              { key: "payload", label: "Time / Lat", format: (p) => `${p?.timeOnItemMs ? Math.round(p.timeOnItemMs / 1000) + "s" : "—"} · ${p?.latencyMs ?? "—"}ms` }
+            ], "No per-item exam outcomes logged yet.")}
+          </div>
         </div>
 
         <div class="grid-equal-2">
@@ -6380,6 +6481,66 @@
     clearTimeout(a11yTimer);
     a11yTimer = setTimeout(enhanceA11y, 120);
   }).observe(document.body, { childList: true, subtree: true });
+
+  // ---------- Internal-Tester 1-Click Flag Issue Modal ----------
+  const bugModal = document.getElementById("bugReportModal");
+  const openBugBtn = document.getElementById("btnOpenBugModal");
+  const closeBugBtn = document.getElementById("btnCloseBugModal");
+  const cancelBugBtn = document.getElementById("btnCancelBugModal");
+  const submitBugBtn = document.getElementById("btnSubmitBugReport");
+  const closeBugModal = () => { if (bugModal) bugModal.classList.add("hidden"); };
+  if (openBugBtn && bugModal) {
+    openBugBtn.addEventListener("click", () => {
+      const noteInp = document.getElementById("bugNoteInput");
+      const preview = document.getElementById("bugContextPreview");
+      const curExamEntry = isExamOpen() && state.exam?.blueprint?.items?.[state.examIdx];
+      const ctxParts = [
+        `view=${isExamOpen() ? "exam" : state.view}`,
+        state.view === "learn" ? `studio=${state.studio}` : "",
+        curExamEntry ? `item=${curExamEntry.item.id} (${curExamEntry.item.type})` : "",
+        `vp=${window.innerWidth}x${window.innerHeight}`,
+        `id=${LEARNER_ID}`
+      ].filter(Boolean);
+      if (preview) preview.textContent = `Auto-attached: ${ctxParts.join(" · ")}`;
+      if (noteInp) noteInp.value = "";
+      bugModal.classList.remove("hidden");
+      if (noteInp) setTimeout(() => noteInp.focus(), 30);
+    });
+  }
+  if (closeBugBtn) closeBugBtn.addEventListener("click", closeBugModal);
+  if (cancelBugBtn) cancelBugBtn.addEventListener("click", closeBugModal);
+  if (bugModal) {
+    bugModal.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "bugReportModal") closeBugModal();
+    });
+  }
+  if (submitBugBtn) {
+    submitBugBtn.addEventListener("click", () => {
+      const category = document.getElementById("bugCategorySel")?.value || "other";
+      const note = (document.getElementById("bugNoteInput")?.value || "").trim();
+      if (!note) {
+        toast("Enter a brief note about what happened first", "info");
+        document.getElementById("bugNoteInput")?.focus();
+        return;
+      }
+      const curExamEntry = isExamOpen() && state.exam?.blueprint?.items?.[state.examIdx];
+      telEmit(
+        "tester_feedback",
+        {
+          category,
+          note: note.slice(0, 600),
+          examId: state.exam?.id || null,
+          itemId: curExamEntry?.item?.id || null,
+          itemType: curExamEntry?.item?.type || null,
+          lastToast: lastToastMsg || null,
+          hash: location.hash || ""
+        },
+        true
+      );
+      closeBugModal();
+      toast("Issue logged to Telemetry Dashboard — thank you!", "ok");
+    });
+  }
 
   bindGoViewButtons();
   syncStudioTabs(false);
