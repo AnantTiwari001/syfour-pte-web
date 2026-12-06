@@ -5801,7 +5801,7 @@
     saveAuthSession({
       accessToken,
       refreshToken: refreshToken || null,
-      email: linked?.authEmail || email || ""
+      email: linked?.authEmail || linked?.email || email || ""
     });
     state.lastExamReport = null;
     state.mistakeDrill = null;
@@ -6024,7 +6024,7 @@
           if (state.authTab === "magic") {
             await supabaseAuthRequest("otp", {
               email,
-              create_user: true,
+              create_user: false,
               options: { emailRedirectTo: `${location.origin}${location.pathname}` }
             });
             if (statusEl) {
@@ -6035,7 +6035,7 @@
             return;
           }
           if (state.authTab === "signup") {
-            const data = await supabaseAuthRequest("signup", { email, password });
+            const data = await api("/api/auth/signup", { email, password });
             if (data.access_token) {
               const linked = await completeAuthSession(data.access_token, data.refresh_token, data.user?.email || email);
               if (statusEl) {
@@ -6048,9 +6048,9 @@
             } else {
               if (statusEl) {
                 statusEl.dataset.keep = "1";
-                statusEl.textContent = `Check ${email} to confirm your account, then sign in.`;
+                statusEl.textContent = data.message || `Check ${email} to confirm your account, then sign in.`;
               }
-              toast("Confirmation email sent — check your inbox", "info");
+              toast("Account created — sign in to continue", "info");
             }
             return;
           }
