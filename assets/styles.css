@@ -4367,15 +4367,52 @@ a { color: var(--blue); }
 
 .guide-drawer-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 10px 22px;
   border-bottom: 1.5px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
   background: var(--surface-tint);
 }
-.guide-drawer-tabs::-webkit-scrollbar { display: none; }
 .guide-drawer-tabs:empty { display: none; }
+
+.toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid #cbd5e1;
+  border-radius: 999px;
+  background: #e2e8f0;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.toggle-switch::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transform: translateX(2px);
+  transition: transform 140ms ease;
+}
+.toggle-switch.on {
+  background: var(--blue);
+  border-color: var(--blue-hover);
+}
+.toggle-switch.on::after {
+  transform: translateX(22px);
+}
 
 .guide-tab-pill {
   padding: 6px 12px;

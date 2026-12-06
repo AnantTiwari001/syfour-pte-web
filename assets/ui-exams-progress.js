@@ -3780,11 +3780,21 @@
   }
 
   function cleanMistakeTitle(m) {
-    var raw = String(m.item || '');
+    var raw = String(m.summary || (m.drillPrompt && m.drillPrompt.target) || m.badge || m.item || m.displayText || '').trim();
     if (/^item-[a-z0-9-]+$/i.test(raw)) {
-      return m.note ? String(m.note).slice(0, 72) : 'Cohesion & Paragraph Order';
+      return (m.detail || m.note) ? String(m.detail || m.note).slice(0, 72) : 'Cohesion & Paragraph Order';
     }
-    return raw || 'Practice Item';
+    return raw || 'Targeted Review';
+  }
+
+  function inferMistakeSkill(m) {
+    if (m.skill) return String(m.skill);
+    var src = String(m.sourceTask || m.drillType || m.studio || '').toLowerCase();
+    if (/read_aloud|repeat|describe|retell|situation|discussion|short_question|pronunciation/.test(src)) return 'speaking';
+    if (/essay|written_text/.test(src)) return 'writing';
+    if (/fib|reorder|reading/.test(src)) return 'reading';
+    if (/dictation|spoken_text|listening|incorrect_words|missing_word|correct_summary/.test(src)) return 'listening';
+    return '';
   }
 
   function masteryStageLabel(box) {
@@ -3802,7 +3812,7 @@
 
     var activePool = allMistakes.filter(function (m) { return showResolved ? true : !m.resolved; });
     var filtered = activePool.filter(function (m) {
-      if (skillFilter !== 'all' && String(m.skill || '').toLowerCase() !== skillFilter) return false;
+      if (skillFilter !== 'all' && inferMistakeSkill(m).toLowerCase() !== skillFilter) return false;
       if (catFilter !== 'all' && String(m.category || '').toLowerCase() !== catFilter) return false;
       return true;
     });
@@ -3877,6 +3887,9 @@
 
     var rowsHtml = filtered.map(function (m) {
       var box = Math.max(1, Math.min(4, Number(m.box || 1)));
+      var skillTag = inferMistakeSkill(m);
+      var subText = m.detail || m.note || (m.drillPrompt && m.drillPrompt.hint) || '';
+      var hearTarget = (m.drillPrompt && m.drillPrompt.target) || cleanMistakeTitle(m);
       var dots = [1, 2, 3, 4].map(function (n) {
         return '<span class="mastery-dot ' + (n <= box ? (m.resolved ? 'filled' : (n === 1 ? 'due' : 'filled')) : '') + '"></span>';
       }).join('');
@@ -3885,10 +3898,10 @@
           '<div class="stack-xs" style="gap:4px;">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               '<strong>' + esc(cleanMistakeTitle(m)) + '</strong>' +
-              (m.skill ? '<span class="chip chip-neutral" style="text-transform:capitalize;">' + esc(m.skill) + '</span>' : '') +
-              (m.category ? '<span class="chip chip-blue" style="text-transform:capitalize;">' + esc(m.category) + '</span>' : '') +
+              (skillTag ? '<span class="chip chip-neutral" style="text-transform:capitalize;">' + esc(skillTag) + '</span>' : '') +
+              (m.badge ? '<span class="chip chip-blue">' + esc(m.badge) + '</span>' : (m.category ? '<span class="chip chip-blue" style="text-transform:capitalize;">' + esc(m.category) + '</span>' : '')) +
             '</div>' +
-            (m.note ? '<span class="card-sub" style="margin:0;">' + esc(m.note) + '</span>' : '') +
+            (subText ? '<span class="card-sub" style="margin:0;">' + esc(subText) + '</span>' : '') +
           '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
@@ -3897,7 +3910,7 @@
             '<span class="mastery-label">' + esc(m.resolved ? 'Mastered' : masteryStageLabel(box)) + '</span>' +
           '</div>' +
           '<div class="mistake-actions">' +
-            '<button type="button" class="btn btn-ghost btn-sm" data-hear-word="' + esc(cleanMistakeTitle(m)) + '" aria-label="Hear pronunciation">' + icon('volume2') + '</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-hear-word="' + esc(hearTarget) + '" aria-label="Hear pronunciation">' + icon('volume2') + '</button>' +
             (!m.resolved ? '<button type="button" class="btn btn-soft btn-sm" data-drill-one="' + esc(m.id) + '">Practice</button>' : '') +
             '<button type="button" class="btn btn-ghost btn-sm" data-resolve-one="' + esc(m.id) + '" data-next-resolved="' + (!m.resolved ? '1' : '0') + '">' + (m.resolved ? 'Restore' : 'Mark mastered') + '</button>' +
           '</div>' +

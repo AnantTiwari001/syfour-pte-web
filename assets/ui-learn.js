@@ -2127,6 +2127,7 @@
       if (!popHost) return;
       var tok = tokens[wIdx];
       if (!tok) return;
+      var hasScore = Boolean(result);
       var sw = scoredWords[wIdx] || {};
       var heard = sw.heard || sw.submitted || "";
       var flag = String(sw.flag || sw.status || "ok").toLowerCase();
@@ -2134,42 +2135,47 @@
         : flag === "ok" || flag === "good" ? 96
         : flag === "near" || flag === "mid" || flag === "ending_dropped" ? 64
         : 42;
-      var badgeCls = pct >= 85 ? "good" : pct >= 60 ? "mid" : "weak";
+      var badgeCls = !hasScore ? "mid" : pct >= 85 ? "good" : pct >= 60 ? "mid" : "weak";
+      var cleanWord = tok.word.replace(/[.,!?;:]+$/, "");
 
       var tip = tok.tip || "";
       if (!tip && r_droppedMatch(result, tok.word)) {
         tip = r_droppedMatch(result, tok.word).tip || "Hold the ending consonant cleanly before pausing.";
       }
       if (!tip) {
-        tip = pct >= 85
-          ? "Clear syllable balance and ending release."
+        tip = !hasScore || pct >= 85
+          ? "Notice the stressed syllable and release the final consonant cleanly."
           : "Pronounce every syllable steadily and finish the final sound clearly.";
       }
 
       var retryState = ui.raWordRetried[lesson.id + ":" + wIdx];
-      var canPlayYours = Boolean(ui.raRec && (ui.raRec.audioBuffer || ui.raRec.audioBufferPromise || ui.raRec.recordingId || ui.raRec.audioUrl));
+      var canPlayYours = Boolean(hasScore && ui.raRec && (ui.raRec.audioBuffer || ui.raRec.audioBufferPromise || ui.raRec.recordingId || ui.raRec.audioUrl));
+      var autoTag = hasScore ? "Played automatically · Compare take" : "Word Study · Played automatically";
+      var badgeHtml = hasScore
+        ? '<span class="wp-score-badge ' + badgeCls + '">' + pct + '% match</span>'
+        : '<span class="wp-score-badge good" style="background:rgba(37,99,235,0.22);color:#93c5fd">Study mode</span>';
+      var heardLine = hasScore
+        ? (esc(cleanWord) + ' &middot; ' + pct + '% match' + (heard ? (' &middot; Heard as \'' + esc(heard) + '\'') : (pct >= 85 ? ' &middot; Heard clearly' : ' &middot; Soft ending or slip')))
+        : (esc(cleanWord) + ' &middot; Listen at 1x or 0.75x, then record the passage below to check your match.');
 
       popHost.innerHTML =
-        '<div class="word-popover-dark" role="region" aria-label="Word pronunciation comparison">' +
+        '<div class="word-popover-dark" role="region" aria-label="Word pronunciation details">' +
           '<div class="wp-head">' +
             '<div>' +
-              '<div class="wp-auto-tag">Played automatically</div>' +
+              '<div class="wp-auto-tag">' + autoTag + '</div>' +
               '<div class="wp-word-wrap">' +
                 '<span class="wp-word">' + esc(tok.word) + '</span>' +
-                '<span class="wp-score-badge ' + badgeCls + '">' + pct + '% match</span>' +
+                badgeHtml +
               '</div>' +
             '</div>' +
             '<button type="button" class="wp-close js-wp-close" aria-label="Close word details">&times;</button>' +
           '</div>' +
-          '<div class="wp-heard-line">' +
-            esc(tok.word.replace(/[.,!?;:]+$/, "")) + ' &middot; ' + pct + '% match' +
-            (heard ? (' &middot; Heard as \'' + esc(heard) + '\'') : (pct >= 85 ? ' &middot; Heard clearly' : ' &middot; Soft ending or slip')) +
-          '</div>' +
+          '<div class="wp-heard-line">' + heardLine + '</div>' +
           '<div class="wp-actions">' +
             '<button type="button" class="wp-btn wp-play-ideal js-wp-ideal">' + svgIcon("play") + ' <span>Ideal (1x)</span></button>' +
             '<button type="button" class="wp-btn wp-play-slow js-wp-ideal-slow">' + svgIcon("play") + ' <span>Ideal (0.75x)</span></button>' +
             (canPlayYours ? '<button type="button" class="wp-btn wp-play-yours js-wp-yours">' + svgIcon("volume") + ' <span>How you said it</span></button>' : '') +
-            '<button type="button" class="wp-btn wp-play-slow js-wp-retry">' + svgIcon("mic") + ' <span>' + (retryState ? "Retry again" : "Retry word") + '</span></button>' +
+            '<button type="button" class="wp-btn wp-play-slow js-wp-retry">' + svgIcon("mic") + ' <span>' + (retryState ? "Retry again" : "Try this word") + '</span></button>' +
           '</div>' +
           (retryState ? '<div class="ra-retry-box"><span>' + esc(retryState.label) + '</span>' + (retryState.rec && retryState.rec.audioUrl ? '<button type="button" class="wp-btn wp-play-yours js-wp-retry-play" style="min-height:30px;padding:3px 10px;font-size:12px">' + svgIcon("play") + ' Play retry</button>' : '') + '</div>' : '') +
           '<div class="wp-tip">' + esc(tip) + '</div>' +
@@ -2177,6 +2183,7 @@
 
       popHost.querySelector(".js-wp-close").addEventListener("click", function () {
         ui.raSelectedWordIdx = null;
+        highlightWord(-1, "");
         popHost.innerHTML = "";
       });
       popHost.querySelector(".js-wp-ideal").addEventListener("click", function () {
@@ -2211,7 +2218,7 @@
           return;
         }
         retryBtn.disabled = true;
-        retryBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Say "' + esc(tok.word.replace(/[.,!?;:]+$/, "")) + '"...</span>';
+        retryBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Say "' + esc(cleanWord) + '"...</span>';
         try {
           await eng.startRecording({
             maxDurationSec: 3.5,
@@ -2227,7 +2234,7 @@
           });
         } catch (_) {
           retryBtn.disabled = false;
-          retryBtn.innerHTML = svgIcon("mic") + " <span>Retry word</span>";
+          retryBtn.innerHTML = svgIcon("mic") + " <span>Try this word</span>";
         }
       });
     }
@@ -2264,13 +2271,10 @@
         var wIdx = Number(wEl.getAttribute("data-word-idx"));
         if (isNaN(wIdx)) return;
         highlightWord(wIdx, "is-active");
-        // Click ANY word immediately plays ideal pronunciation
+        // Click ANY word immediately plays ideal pronunciation and opens dark floating Word Popover
         sliceIdealWord(wIdx, 1.0);
-        // Dark floating word compare popover opens automatically after recording
-        if (result) {
-          ui.raSelectedWordIdx = wIdx;
-          openWordPopover(wIdx);
-        }
+        ui.raSelectedWordIdx = wIdx;
+        openWordPopover(wIdx);
       }
       wEl.addEventListener("click", onTapWord);
       wEl.addEventListener("keydown", function (ev) {
@@ -3778,12 +3782,12 @@
     }).length;
     var allSolved = blanks.length > 0 && solvedCount === blanks.length;
 
-    // Replace {{0}}, {{1}} tokens cleanly with inline anchored .fib-inline-wrap buttons + popover
-    var templateParts = String(lesson.template || "").split(/(\{\{\d+\}\})/g);
+    // Replace {{0}} and ___0___ tokens cleanly with inline anchored .fib-inline-wrap buttons + popover
+    var templateParts = String(lesson.template || "").split(/(\{\{\d+\}\}|___\d+___)/g);
     var passageHtml = templateParts.map(function (part) {
-      var m = part.match(/^\{\{(\d+)\}\}$/);
+      var m = part.match(/^(?:\{\{(\d+)\}\}|___(\d+)___)$/);
       if (!m) return esc(part);
-      var bIdx = Number(m[1]);
+      var bIdx = Number(m[1] != null ? m[1] : m[2]);
       var b = blankByIdx[bIdx];
       if (!b) return "____";
       var chosen = ansMap[bIdx] || "";

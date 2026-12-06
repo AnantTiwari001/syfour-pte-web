@@ -2930,7 +2930,8 @@
     return (
       '<div class="skill-cards-grid">' +
       skills.map(function (sk) {
-        var score = cr.communicativeSkills && typeof cr.communicativeSkills[sk.key] === "number" ? cr.communicativeSkills[sk.key] : null;
+        var commMap = cr.communicativeSkills || cr.communicative || (d && d.communicativeSkills) || {};
+        var score = commMap && typeof commMap[sk.key] === "number" ? commMap[sk.key] : null;
         var floor = target.skillFloors[sk.key] || 65;
         var floorPct = Math.max(6, Math.min(96, Math.round(((floor - 10) / 80) * 100)));
         if (score == null) {
