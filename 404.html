@@ -3,14 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Syfour Prep — PTE Academic (Post-Aug-2025)</title>
+  <title>Syfour Prep — PTE Academic (Post-Aug-2025) Free AI Practice &amp; Mock Exams</title>
   <meta name="theme-color" content="#F1F2F4" />
-  <meta name="description" content="New Post-2025 PTE? Test If Your Template Will Get Flagged — Syfour Prep PTE Academic study studios, realistic full mocks, quick timed exams, and mistake bank." />
+  <meta name="description" content="New Post-2025 PTE? Test If Your Template Will Get Flagged — Syfour Prep PTE Academic AI practice studio for Australia DHA visa targets, real acoustic pause analysis, 131+ original exam items, and strict full mock simulator." />
+  <link rel="canonical" href="https://pte.syfour.online/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Syfour Prep" />
+  <meta property="og:title" content="Syfour Prep — PTE Academic (Post-Aug-2025) AI Studio &amp; Full Mock" />
+  <meta property="og:description" content="Check if your PTE templates get flagged under Post-Aug-2025 human double-marking. Practice all 22 question types with real acoustic pause analysis and Australia DHA component floors." />
+  <meta property="og:url" content="https://pte.syfour.online/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Syfour Prep — PTE Academic (Post-Aug-2025)" />
+  <meta name="twitter:description" content="Post-Aug-2025 PTE Academic AI practice studios, 131+ original items, all-7 template safety auditor, and full timed mocks." />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Syfour Prep — PTE Academic","url":"https://pte.syfour.online/","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"en","description":"Independent AI self-study studio and full mock simulator for Post-Aug-2025 PTE Academic."}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave3" />
+  <link rel="stylesheet" href="/assets/styles.css?v=m8-wave4" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -259,6 +269,18 @@
           <div id="progressContent"></div>
         </section>
 
+        <!-- ==================== VIEW 5: PRIVATE TELEMETRY DASHBOARD (#/admin) ==================== -->
+        <section id="view-admin" class="view-section hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Telemetry &amp; Platform Insights</h1>
+              <p class="page-sub">Private operator dashboard — live sessions, conversion funnel, API latency, errors &amp; mic diagnostics</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-go-view="home">← Back to Student App</button>
+          </div>
+          <div id="adminContent"></div>
+        </section>
+
         <footer class="mobile-legal-footer no-print">
           Syfour Prep is an independent AI self-study software tool. Not affiliated with or endorsed by Pearson PLC. All prompts are 100% original.
         </footer>
@@ -348,6 +370,45 @@
 
         <hr class="modal-divider" />
 
+        <div class="auth-panel" id="profAuthPanel">
+          <div class="pin-panel-head">
+            <label class="field-label" style="margin:0;">Syfour Account (Real Sync &amp; Cloud Backup)</label>
+            <span class="chip chip-neutral" id="profAuthBadge">Guest Mode</span>
+          </div>
+          <p class="card-sub" style="margin:4px 0 8px;">Optional: sign in with email to keep your scores, mistake bank, and study streak permanently tied to your account. Current guest progress migrates automatically.</p>
+
+          <div id="profAuthSignedIn" class="hidden">
+            <div class="auth-signed-box">
+              <div>
+                <div class="auth-signed-email" id="profAuthEmailText"></div>
+                <div class="auth-signed-sub">Signed in · Cloud-synced across devices</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnAuthSignOut">Sign Out</button>
+            </div>
+          </div>
+
+          <div id="profAuthFormWrap">
+            <div class="segmented segmented-compact auth-mode-tabs" role="tablist" aria-label="Account sign-in mode">
+              <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-auth-tab="signin" id="authTabSignIn">Sign In</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-auth-tab="signup" id="authTabSignUp">Create Account</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-auth-tab="magic" id="authTabMagic">Magic Link</button>
+            </div>
+            <div class="stack-xs" style="margin-top:8px;">
+              <input type="email" id="authEmailInput" class="input-area input-compact" placeholder="you@example.com" autocomplete="email" />
+              <div id="authPasswordWrap">
+                <input type="password" id="authPasswordInput" class="input-area input-compact" placeholder="Password (min 6 characters)" autocomplete="current-password" />
+              </div>
+              <div class="sync-input-row">
+                <button type="button" class="btn btn-primary" id="btnAuthSubmit">Sign In</button>
+                <span class="auth-hint-inline" id="authModeHint">Guest progress transfers automatically.</span>
+              </div>
+            </div>
+          </div>
+          <div id="authStatusLine" class="modal-status" role="status" aria-live="polite"></div>
+        </div>
+
+        <hr class="modal-divider" />
+
         <div class="pin-panel">
           <div class="pin-panel-head">
             <label for="profNewPinInput" class="field-label" style="margin:0;">Profile PIN Lock (optional, 4–6 digits)</label>
@@ -393,7 +454,7 @@
   </div>
 
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=m8-wave3"></script>
-  <script src="/assets/app.js?v=m8-wave3"></script>
+  <script src="/assets/telemetry.js?v=m8-wave4"></script>
+  <script src="/assets/app.js?v=m8-wave4"></script>
 </body>
 </html>

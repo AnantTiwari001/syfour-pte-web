@@ -4502,6 +4502,163 @@ body.exam-open { overflow: hidden; }
   font-weight: 700;
 }
 
+/* ==========================================================================
+   Wave 4 — Real Auth, Acoustic Delivery Meter, Playback & Telemetry Dashboard
+   ========================================================================== */
+.auth-panel {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  border: 1px solid var(--line);
+}
+.auth-signed-box {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+.auth-signed-email {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.auth-signed-sub {
+  font-size: 12px;
+  color: var(--emerald);
+  margin-top: 2px;
+}
+.auth-mode-tabs {
+  width: 100%;
+}
+.auth-hint-inline {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Acoustic Delivery Meter + Playback */
+.acoustic-card {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.acoustic-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.acoustic-bar {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e5e7eb;
+  margin: 6px 0;
+}
+.acoustic-bar-speech {
+  background: var(--emerald);
+}
+.acoustic-bar-silence {
+  background: #f59e0b;
+}
+.acoustic-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.recorded-playback-box {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.recorded-playback-box strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+.recorded-playback-audio {
+  height: 32px;
+  max-width: 100%;
+  flex: 1 1 200px;
+}
+
+/* Private Telemetry Dashboard (#/admin) */
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.admin-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.admin-kpi-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.admin-kpi-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.admin-table th {
+  background: var(--fill);
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.admin-table tr:last-child td {
+  border-bottom: none;
+}
+
 @media print {
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   body { background: #fff !important; }

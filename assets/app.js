@@ -2,7 +2,25 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "m8-wave3";
+  const APP_VERSION = "m8-wave4";
+
+  const AUTH_STORAGE_KEY = "syfour_pte_auth_session";
+  function loadSavedAuth() {
+    try {
+      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.accessToken === "string" && parsed.accessToken.length > 10) return parsed;
+    } catch {}
+    return null;
+  }
+  function saveAuthSession(sess) {
+    state.auth = sess || null;
+    try {
+      if (sess) localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sess));
+      else localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {}
+  }
 
   let LEARNER_ID = (() => {
     try {
@@ -26,6 +44,13 @@
     dashboard: null,
     learn: null,
     config: null,
+    auth: loadSavedAuth(),
+    authTab: "signin",
+    adminData: null,
+    adminError: "",
+    adminLoading: false,
+    recordedAudioUrls: {},
+    recordedAcoustic: null,
     lastExamReport: null,
     audioVolume: 0.9,
     nepaliCoach: initialNepaliCoach,
@@ -149,13 +174,20 @@
   const API_BASE = ((window.SYFOUR_PTE_CONFIG && window.SYFOUR_PTE_CONFIG.apiBase) || "").replace(/\/+$/, "");
   const AUDIO_BASE = ((window.SYFOUR_PTE_CONFIG && window.SYFOUR_PTE_CONFIG.audioBase) || "/audio").replace(/\/+$/, "");
 
-  async function api(path, body) {
+  async function api(path, body, extraHeaders) {
     const targetUrl = path.startsWith("http://") || path.startsWith("https://") ? path : `${API_BASE}${path}`;
+    const headers = { ...(extraHeaders || {}) };
+    if (state.auth?.accessToken && !headers["Authorization"]) {
+      headers["Authorization"] = `Bearer ${state.auth.accessToken}`;
+    }
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
     const res = await fetch(
       targetUrl,
       body !== undefined
-        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-        : { cache: "no-store" }
+        ? { method: "POST", headers, body: JSON.stringify(body) }
+        : { cache: "no-store", headers }
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -795,7 +827,7 @@
   }
 
   // ---------- View & Tab Navigation (hash routing so Back/Forward work) ----------
-  const VIEWS = ["home", "learn", "exams", "progress"];
+  const VIEWS = ["home", "learn", "exams", "progress", "admin"];
   const STUDIOS = ["pronunciation", "image-lecture", "frameworks", "listening-writing", "reading-writing"];
 
   function getActiveTarget(d) {
@@ -875,9 +907,10 @@
     if (viewName === "learn") renderLearn();
     if (viewName === "exams") renderExamsHub();
     if (viewName === "progress") renderProgress();
+    if (viewName === "admin") renderAdmin();
     if (!opts.fromHash) syncHash(opts.replace);
     if (changed || !opts.keepScroll) window.scrollTo({ top: 0, behavior: "instant" });
-    const titles = { home: "Today", learn: "Practice", exams: "Mock tests", progress: "Progress" };
+    const titles = { home: "Today", learn: "Practice", exams: "Mock tests", progress: "Progress", admin: "Telemetry Insights" };
     document.title = `${titles[viewName]} · Syfour Prep PTE`;
   }
 
@@ -910,7 +943,12 @@
   }
 
   function applyHashRoute() {
-    const parts = (location.hash || "").replace(/^#\/?/, "").split("/");
+    const rawHash = location.hash || "";
+    if (rawHash.includes("access_token=")) {
+      handleSupabaseHashCallback(rawHash);
+      return;
+    }
+    const parts = rawHash.replace(/^#\/?/, "").split("/");
     const v = VIEWS.includes(parts[0]) ? parts[0] : "home";
     if (v === "learn" && STUDIOS.includes(parts[1]) && parts[1] !== state.studio) {
       state.studio = parts[1];
@@ -951,15 +989,19 @@
     }
 
     const activeTarget = getActiveTarget(dash);
+    const verifiedMark = state.auth?.email || dash.isAuthenticated ? " ✓" : "";
     document.getElementById("sidebarAvatar").textContent = (dash.displayName || "S").slice(0, 1).toUpperCase();
-    document.getElementById("sidebarProfileLine").textContent = `${dash.displayName || "Student"}${dash.pinProtected ? " 🔒" : ""}`;
+    document.getElementById("sidebarProfileLine").textContent = `${dash.displayName || "Student"}${verifiedMark}${dash.pinProtected ? " 🔒" : ""}`;
     document.getElementById("mobileScoreBadge").textContent = hasScore(dash) ? `Est. ${dash.overallScore}/90` : activeTarget.shortLabel;
 
-    document.getElementById("providerStatusLine").textContent = `${activeTarget.shortLabel} · ${cfg.aiEnabled ? "AI Live" : "Offline"}`;
+    document.getElementById("providerStatusLine").textContent = state.auth?.email
+      ? `${state.auth.email}`
+      : `${activeTarget.shortLabel} · ${cfg.aiEnabled ? "AI Live" : "Offline"}`;
 
     if (state.view === "home") renderHome();
     if (state.view === "exams") renderExamsHub();
     if (state.view === "progress") renderProgress();
+    if (state.view === "admin") renderAdmin();
   }
 
   async function ensureLearnCatalog() {
@@ -1439,6 +1481,8 @@
             <div class="metric-inline">${metricsHtml}</div>
             <div class="word-chips" id="raWordChips">${chipsHtml}</div>
             <div class="coach-callout" aria-live="polite">${inspectorHtml}</div>
+            ${hasResult && state.raLastResult.acousticReport ? acousticReportHtml(state.raLastResult.acousticReport) : ""}
+            ${recordedPlaybackHtml(`ra:${lesson.id}`, "Listen to your recording")}
           </div>
         </div>
 
@@ -1637,7 +1681,12 @@
     const asqList = cat.asqDrills || [];
     if (asqList.length) {
       const curAsq = asqList[state.asqIdx % asqList.length] || asqList[0];
-      wirePracticePlayer("btnAsqPlay", () => ({ text: curAsq.question, accent: state.raAccent, rate: 1.0 }));
+      const ASQ_STATIC_WAV = {
+        "asq-lab-1": "asq-lab-1", "asq-lab-2": "asq-lab-2", "asq-lab-3": "asq-lab-3", "asq-lab-4": "asq-lab-4",
+        "asq-lab-5": "asq-lab-5", "asq-lab-6": "asq-lab-6", "asq-lab-7": "asq-lab-7", "asq-lab-8": "asq-lab-8",
+        "asq-lab-9": "asq-lab-9", "asq-lab-10": "asq-lab-10", "asq-lab-11": "asq-lab-11", "asq-lab-12": "asq-lab-12"
+      };
+      wirePracticePlayer("btnAsqPlay", () => ({ itemId: ASQ_STATIC_WAV[curAsq.id], text: curAsq.question, accent: state.raAccent, rate: 1.0 }));
       const asqInp = document.getElementById("asqInput");
       if (asqInp) asqInp.oninput = (e) => { state.asqInput = e.target.value; };
       const asqForm = document.getElementById("asqForm");
@@ -1835,13 +1884,15 @@
       helpSlot: "raMicHelp",
       processingLabel: "Scoring your reading…",
       onBlob: async (blob, dur) => {
-        const b64 = await blobToBase64(blob);
+        saveRecordedAudioUrl(`ra:${lesson.id}`, blob);
+        const [b64, acousticMetrics] = await Promise.all([blobToBase64(blob), analyzeRecordedBlob(blob)]);
         const out = await api("/api/learn/read-aloud-check", {
           learnerId: LEARNER_ID,
           lessonId: lesson.id,
           audioBase64: b64,
           mimeType: blob.type || "audio/webm",
-          durationSeconds: Math.max(4, dur)
+          durationSeconds: Math.max(4, dur),
+          ...(acousticMetrics ? { acousticMetrics } : {})
         });
         state.raLastResult = out;
         state.raSelectedWordIdx = firstFlaggedIdx(out);
@@ -1859,6 +1910,155 @@
       };
       reader.readAsDataURL(blob);
     });
+  }
+
+  function saveRecordedAudioUrl(key, blob) {
+    try {
+      if (!blob || !key) return null;
+      if (state.recordedAudioUrls[key]) {
+        try { URL.revokeObjectURL(state.recordedAudioUrls[key]); } catch {}
+      }
+      const url = URL.createObjectURL(blob);
+      state.recordedAudioUrls[key] = url;
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  function recordedPlaybackHtml(key, label = "Play back your recording") {
+    const url = state.recordedAudioUrls[key];
+    if (!url) return "";
+    return `
+      <div class="recorded-playback-box no-print">
+        <strong>${icon("volume")}${esc(label)}</strong>
+        <audio class="recorded-playback-audio" controls preload="metadata" src="${url}"></audio>
+      </div>`;
+  }
+
+  /**
+   * Client-side Web Audio API acoustic pause, hesitation & intonation-energy analyzer.
+   * Decodes recorded audio into 50ms RMS energy frames (1.5s timeout, safe null fallback).
+   */
+  async function analyzeRecordedBlob(blob) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx || !blob || blob.size < 800) return null;
+      const ab = await blob.arrayBuffer();
+      const ctx = new Ctx();
+      let decoded;
+      try {
+        decoded = await Promise.race([
+          ctx.decodeAudioData(ab.slice(0)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("decode_timeout")), 1500))
+        ]);
+      } finally {
+        try { await ctx.close(); } catch {}
+      }
+      if (!decoded || decoded.duration < 0.5) return null;
+      const data = decoded.getChannelData(0);
+      const sr = decoded.sampleRate || 48000;
+      const frameLen = Math.max(256, Math.round(sr * 0.05)); // 50ms frame
+      const frameSec = frameLen / sr;
+      const rmsFrames = [];
+      let peakRms = 0;
+      for (let i = 0; i + frameLen <= data.length; i += frameLen) {
+        let sum = 0;
+        for (let j = 0; j < frameLen; j += 1) {
+          const v = data[i + j];
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / frameLen);
+        if (rms > peakRms) peakRms = rms;
+        rmsFrames.push(rms);
+      }
+      if (rmsFrames.length < 4 || peakRms < 0.002) return null;
+      const threshold = Math.max(0.012, peakRms * 0.14);
+      let firstSpeech = -1;
+      let lastSpeech = -1;
+      for (let i = 0; i < rmsFrames.length; i += 1) {
+        if (rmsFrames[i] >= threshold) {
+          if (firstSpeech < 0) firstSpeech = i;
+          lastSpeech = i;
+        }
+      }
+      if (firstSpeech < 0 || lastSpeech <= firstSpeech) return null;
+
+      let speechFrames = 0;
+      let silenceRun = 0;
+      let longPauseCount = 0;
+      let criticalPauseCount = 0;
+      let maxPauseSec = 0;
+      const speechRms = [];
+      for (let i = firstSpeech; i <= lastSpeech; i += 1) {
+        if (rmsFrames[i] >= threshold) {
+          if (silenceRun > 0) {
+            const pSec = silenceRun * frameSec;
+            if (pSec > maxPauseSec) maxPauseSec = pSec;
+            if (pSec >= 3.0) criticalPauseCount += 1;
+            else if (pSec >= 1.2) longPauseCount += 1;
+            silenceRun = 0;
+          }
+          speechFrames += 1;
+          speechRms.push(rmsFrames[i]);
+        } else {
+          silenceRun += 1;
+        }
+      }
+      const activeFrames = Math.max(1, lastSpeech - firstSpeech + 1);
+      const durationSec = Number(decoded.duration.toFixed(2));
+      const speakingSec = Number((speechFrames * frameSec).toFixed(2));
+      const silenceRatio = Number(Math.max(0, Math.min(1, 1 - speechFrames / activeFrames)).toFixed(3));
+      const meanRms = speechRms.reduce((a, b) => a + b, 0) / Math.max(1, speechRms.length);
+      const variance = speechRms.reduce((a, b) => a + (b - meanRms) * (b - meanRms), 0) / Math.max(1, speechRms.length);
+      const energyVariation = Number(Math.min(2, Math.sqrt(variance) / Math.max(0.001, meanRms)).toFixed(3));
+      return {
+        durationSec,
+        speakingSec,
+        silenceRatio,
+        longPauseCount,
+        criticalPauseCount,
+        maxPauseSec: Number(maxPauseSec.toFixed(2)),
+        energyVariation
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function acousticReportHtml(rep) {
+    if (!rep || !rep.metrics) return "";
+    const m = rep.metrics;
+    const speechPct = Math.max(5, Math.min(100, Math.round((1 - (m.silenceRatio || 0)) * 100)));
+    const silencePct = 100 - speechPct;
+    const isHigh = rep.pacingLabel === "Choppy / Cutoff Risk";
+    const isMed = rep.pacingLabel === "Minor Hesitations";
+    const riskCls = isHigh ? "chip-err" : isMed ? "chip-warn" : "chip-ok";
+    const riskLbl = rep.pacingLabel || "Smooth Flow";
+    const intonLbl = rep.intonationLabel || "Steady";
+    const isFlat = intonLbl === "Flat / Monotone";
+    return `
+      <div class="acoustic-card">
+        <div class="acoustic-head">
+          <strong>Acoustic Delivery Meter</strong>
+          <span class="chip ${riskCls}">${esc(riskLbl)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);">
+          <span>Active speech: <strong style="color:var(--emerald);">${speechPct}%</strong> (${m.speakingSec}s / ${m.durationSec}s)</span>
+          <span>Silence: <strong style="color:var(--amber);">${silencePct}%</strong></span>
+        </div>
+        <div class="acoustic-bar" role="img" aria-label="${speechPct}% active speech, ${silencePct}% silence">
+          <div class="acoustic-bar-speech" style="width:${speechPct}%"></div>
+          <div class="acoustic-bar-silence" style="width:${silencePct}%"></div>
+        </div>
+        <div class="acoustic-pills">
+          <span class="chip ${m.criticalPauseCount > 0 ? "chip-err" : "chip-neutral"}">3s Cutoff Gaps: ${m.criticalPauseCount}</span>
+          <span class="chip ${m.longPauseCount >= 2 ? "chip-warn" : "chip-neutral"}">Hesitations (≥1.2s): ${m.longPauseCount}</span>
+          <span class="chip chip-neutral">Max Pause: ${m.maxPauseSec}s</span>
+          <span class="chip ${isFlat ? "chip-warn" : "chip-blue"}">${esc(intonLbl)}</span>
+        </div>
+        <div style="margin-top:6px;color:var(--ink);">${esc(rep.verdict || "")}</div>
+      </div>`;
   }
 
   // ---------- STUDIO 2: DESCRIBE IMAGE & RETELL LECTURE (Post-Aug-2025 Human Double-Marked) ----------
@@ -1941,9 +2141,11 @@
                       <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;color:var(--ink);">
                         ${fbList.map((f) => `<li>${esc(f)}</li>`).join("")}
                       </ul>
+                      ${diRes.acousticReport ? acousticReportHtml(diRes.acousticReport) : ""}
+                      ${recordedPlaybackHtml(`di:${di.id}`, "Listen to your image description")}
                     </div>`;
                     })()
-                  : ""
+                  : recordedPlaybackHtml(`di:${di.id}`, "Listen to your image description")
               }
             </div>
           </div>
@@ -2004,9 +2206,11 @@
                     <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;color:var(--ink);">
                       ${fbList.map((f) => `<li>${esc(f)}</li>`).join("")}
                     </ul>
+                    ${rlRes.acousticReport ? acousticReportHtml(rlRes.acousticReport) : ""}
+                    ${recordedPlaybackHtml(`rl:${rl.id}`, "Listen to your lecture retell")}
                   </div>`;
                   })()
-                : ""
+                : recordedPlaybackHtml(`rl:${rl.id}`, "Listen to your lecture retell")
             }
           </div>
         </div>
@@ -2059,12 +2263,14 @@
         helpSlot: "diMicHelp",
         processingLabel: "Checking image description…",
         onBlob: async (blob) => {
-          const b64 = await blobToBase64(blob);
+          saveRecordedAudioUrl(`di:${di.id}`, blob);
+          const [b64, acousticMetrics] = await Promise.all([blobToBase64(blob), analyzeRecordedBlob(blob)]);
           const out = await api("/api/learn/describe-image-check", {
             learnerId: LEARNER_ID,
             labId: di.id,
             audioBase64: b64,
-            mimeType: blob.type || "audio/webm"
+            mimeType: blob.type || "audio/webm",
+            ...(acousticMetrics ? { acousticMetrics } : {})
           });
           state.diInput = out.transcript || "";
           state.diResult = out;
@@ -2073,7 +2279,8 @@
         }
       });
 
-    wirePracticePlayer("btnRlPlay", () => ({ text: rl.audioScript, accent: state.raAccent, rate: 1.0 }));
+    const RL_STATIC_WAV = { "rl-lab-1": "rl-lab-1", "rl-lab-2": "rl-lab-2" };
+    wirePracticePlayer("btnRlPlay", () => ({ itemId: RL_STATIC_WAV[rl.id], text: rl.audioScript, accent: state.raAccent, rate: 1.0 }));
     container.querySelectorAll(".rl-note-col").forEach((ta) => {
       ta.oninput = () => {
         const arr = [...(state.rlNotes[rl.id] || ["", "", ""])];
@@ -2115,12 +2322,14 @@
         helpSlot: "rlMicHelp",
         processingLabel: "Checking lecture retell…",
         onBlob: async (blob) => {
-          const b64 = await blobToBase64(blob);
+          saveRecordedAudioUrl(`rl:${rl.id}`, blob);
+          const [b64, acousticMetrics] = await Promise.all([blobToBase64(blob), analyzeRecordedBlob(blob)]);
           const out = await api("/api/learn/retell-check", {
             learnerId: LEARNER_ID,
             labId: rl.id,
             audioBase64: b64,
-            mimeType: blob.type || "audio/webm"
+            mimeType: blob.type || "audio/webm",
+            ...(acousticMetrics ? { acousticMetrics } : {})
           });
           state.rlInput = out.transcript || "";
           state.rlResult = out;
@@ -3590,6 +3799,7 @@
     const { spec } = entry;
 
     state.recordedBase64 = null;
+    state.recordedAcoustic = null;
     state.recordedDuration = 0;
     state.recordingDone = null;
     state.speakingStage = "idle";
@@ -4335,7 +4545,12 @@
       try {
         if (state.mediaChunks.length > 0) {
           const blob = new Blob(state.mediaChunks, { type: state.recordedMime || rec.mimeType || "audio/webm" });
-          state.recordedBase64 = await blobToBase64(blob);
+          if (state.exam && entry?.item?.id) {
+            saveRecordedAudioUrl(`exam:${state.exam.id}:${entry.item.id}`, blob);
+          }
+          const [b64, acoustic] = await Promise.all([blobToBase64(blob), analyzeRecordedBlob(blob)]);
+          state.recordedBase64 = b64;
+          state.recordedAcoustic = acoustic;
           state.recordedDuration = Math.max(2, Math.round((Date.now() - state.recStartMs) / 1000));
         }
       } finally {
@@ -4423,6 +4638,7 @@
           ? { responseMode: state.recordedBase64 ? "audio" : "typed" }
           : {}),
         ...(state.recordedBase64 ? { audioBase64: state.recordedBase64, mimeType: state.recordedMime } : {}),
+        ...(state.recordedAcoustic ? { acousticMetrics: state.recordedAcoustic } : {}),
         durationSeconds: state.recordedDuration || 18,
         nextIndex: isLast ? state.examIdx : state.examIdx + 1,
         readingRemainingSec: state.readingLeft,
@@ -4759,6 +4975,8 @@
                     ${wfdChips}
                     ${blanksChips}
                     ${inlineCorrs}
+                    ${it.acousticReport ? acousticReportHtml(it.acousticReport) : ""}
+                    ${recordedPlaybackHtml(`exam:${state.lastExamReport.examId}:${it.itemId}`, "Listen to your exam recording")}
                   </div>
                   <div class="review-pane model">
                     <div class="review-pane-label">Model answer</div>
@@ -4819,6 +5037,7 @@
             </div>
             <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-sm btn-secondary" id="btnExpandAllReviews">Expand all</button>
+              <button type="button" class="btn btn-sm btn-soft" id="btnDownloadReadinessCard">Share Card (.png)</button>
               <button type="button" class="btn btn-sm btn-secondary" id="btnPrintScoreReport">Print / save PDF</button>
             </div>
           </div>
@@ -5056,6 +5275,8 @@
     });
     const printBtn = document.getElementById("btnPrintScoreReport");
     if (printBtn) printBtn.onclick = () => window.print();
+    const shareCardBtn = document.getElementById("btnDownloadReadinessCard");
+    if (shareCardBtn) shareCardBtn.onclick = () => downloadReadinessCardPng();
     const expAllBtn = document.getElementById("btnExpandAllReviews");
     if (expAllBtn) {
       expAllBtn.onclick = () => {
@@ -5228,6 +5449,426 @@
     });
   }
 
+  // ---------- Shareable Readiness Card (.png) Generator ----------
+  function downloadReadinessCardPng() {
+    const rep = state.lastExamReport?.report;
+    const d = state.dashboard;
+    if (!rep || !d) {
+      toast("Finish a mock first to generate your Readiness Card", "info");
+      return;
+    }
+    try {
+      const target = getActiveTarget(d);
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 630;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { toast("Canvas export unavailable in this browser", "err"); return; }
+
+      // Background
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, 1200, 630);
+      const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+      grad.addColorStop(0, "#172554");
+      grad.addColorStop(1, "#0f172a");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1200, 630);
+
+      // Card container
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(44, 40, 1112, 550, 24);
+      ctx.fill();
+
+      // Header
+      ctx.fillStyle = "#1f5bd8";
+      ctx.font = "700 22px Inter, system-ui, sans-serif";
+      ctx.fillText("SYFOUR PREP · PTE ACADEMIC (POST-AUG-2025)", 88, 102);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "800 36px Inter, system-ui, sans-serif";
+      const titleLine = state.lastExamReport.title || "Practice Readiness Report";
+      ctx.fillText(titleLine.slice(0, 44), 88, 150);
+      ctx.fillStyle = "#64748b";
+      ctx.font = "500 20px Inter, system-ui, sans-serif";
+      const who = looksAutoHandle(d.displayName) ? "PTE Candidate" : d.displayName;
+      ctx.fillText(`${who} · Target: ${target.shortLabel} (${floorSummaryPill(target)})`, 88, 186);
+
+      // Overall score circle
+      ctx.fillStyle = "#eff6ff";
+      ctx.beginPath();
+      ctx.arc(210, 360, 104, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = "#1f5bd8";
+      ctx.stroke();
+      ctx.fillStyle = "#1f5bd8";
+      ctx.font = "800 84px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(rep.overallScore), 210, 380);
+      ctx.fillStyle = "#475569";
+      ctx.font = "700 18px Inter, system-ui, sans-serif";
+      ctx.fillText("OVERALL / 90", 210, 414);
+      ctx.textAlign = "left";
+
+      // 4 Communicative Skills bars
+      const skills = [
+        ["Speaking", "speaking", rep.communicativeSkills?.speaking?.score],
+        ["Writing", "writing", rep.communicativeSkills?.writing?.score],
+        ["Reading", "reading", rep.communicativeSkills?.reading?.score],
+        ["Listening", "listening", rep.communicativeSkills?.listening?.score]
+      ];
+      skills.forEach(([label, key, val], idx) => {
+        const y = 250 + idx * 72;
+        const floor = target.skillFloors[key] ?? d.targetBand;
+        const scoreNum = typeof val === "number" ? val : null;
+        const pass = scoreNum !== null && scoreNum >= floor;
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "700 22px Inter, system-ui, sans-serif";
+        ctx.fillText(`${label}`, 380, y + 20);
+        ctx.fillStyle = "#64748b";
+        ctx.font = "600 16px Inter, system-ui, sans-serif";
+        ctx.fillText(`Floor ≥${floor}`, 380, y + 42);
+
+        // Track
+        const barX = 520;
+        const barW = 470;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.roundRect(barX, y + 8, barW, 24, 12);
+        ctx.fill();
+
+        if (scoreNum !== null) {
+          const frac = Math.max(0.06, Math.min(1, (scoreNum - 10) / 80));
+          ctx.fillStyle = pass ? "#059669" : "#d97706";
+          ctx.beginPath();
+          ctx.roundRect(barX, y + 8, Math.round(barW * frac), 24, 12);
+          ctx.fill();
+        }
+        // Floor marker tick
+        const floorX = barX + Math.round(barW * Math.max(0.05, Math.min(0.98, (floor - 10) / 80)));
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(floorX - 2, y + 2, 4, 36);
+
+        ctx.fillStyle = pass ? "#059669" : "#b45309";
+        ctx.font = "800 28px Inter, system-ui, sans-serif";
+        ctx.fillText(scoreNum !== null ? String(scoreNum) : "—", 1015, y + 28);
+      });
+
+      // Footer
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 15px Inter, system-ui, sans-serif";
+      ctx.fillText("pte.syfour.online · Independent AI self-study practice tool. Not affiliated with Pearson PLC.", 88, 558);
+
+      const url = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `syfour-pte-readiness-${rep.overallScore}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("Readiness Card downloaded (.png)", "ok");
+    } catch (err) {
+      toast(`Could not export card: ${err.message}`, "err");
+    }
+  }
+
+  // ---------- VIEW 5: PRIVATE TELEMETRY & INSIGHTS DASHBOARD (#/admin) ----------
+  const ADMIN_KEY_STORAGE = "syfour_pte_admin_key";
+  function getStoredAdminKey() {
+    try { return sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""; } catch { return ""; }
+  }
+  function setStoredAdminKey(val) {
+    try {
+      if (val) sessionStorage.setItem(ADMIN_KEY_STORAGE, val);
+      else sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    } catch {}
+  }
+
+  async function loadAdminTelemetry(passcode) {
+    const key = String(passcode || getStoredAdminKey() || "").trim();
+    if (!key) {
+      state.adminData = null;
+      state.adminError = "";
+      renderAdmin();
+      return;
+    }
+    state.adminLoading = true;
+    state.adminError = "";
+    renderAdmin();
+    try {
+      const data = await api("/api/admin/telemetry", undefined, { "x-admin-key": key });
+      setStoredAdminKey(key);
+      state.adminData = data;
+      state.adminError = "";
+    } catch (err) {
+      state.adminData = null;
+      if (err.status === 401 || err.status === 403) {
+        setStoredAdminKey("");
+        state.adminError = "Invalid admin passcode. Please try again.";
+      } else {
+        state.adminError = `Failed to load telemetry: ${err.message}`;
+      }
+    } finally {
+      state.adminLoading = false;
+      renderAdmin();
+    }
+  }
+
+  function renderAdminTable(rows, columns, emptyMsg) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return `<div class="coach-callout" style="color:var(--muted);">${esc(emptyMsg)}</div>`;
+    }
+    return `
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead><tr>${columns.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr></thead>
+          <tbody>
+            ${rows.map((r) => `<tr>${columns.map((c) => `<td>${esc(c.format ? c.format(r[c.key], r) : (r[c.key] ?? "—"))}</td>`).join("")}</tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderAdmin() {
+    const root = document.getElementById("adminContent");
+    if (!root) return;
+    const savedKey = getStoredAdminKey();
+    if (!state.adminData && savedKey && !state.adminLoading && !state.adminError) {
+      loadAdminTelemetry(savedKey);
+      return;
+    }
+
+    if (!state.adminData) {
+      root.innerHTML = `
+        <div class="card" style="max-width:520px;">
+          <h2 class="card-title">Operator Passcode Required</h2>
+          <p class="card-sub" style="margin-bottom:12px;">Enter your Syfour Prep Telemetry passcode to view live sessions, conversion funnel, API latency, error logs, and microphone telemetry.</p>
+          <form id="adminUnlockForm" class="sync-input-row" autocomplete="off">
+            <input type="password" id="adminKeyInput" class="input-area input-compact" placeholder="Enter admin passcode…" ${state.adminLoading ? "disabled" : ""} />
+            <button type="submit" class="btn btn-primary" id="btnAdminUnlock" ${state.adminLoading ? "disabled" : ""}>${state.adminLoading ? "Checking…" : "Unlock"}</button>
+          </form>
+          ${state.adminError ? `<div class="modal-status" style="color:var(--red);margin-top:8px;">${esc(state.adminError)}</div>` : ""}
+        </div>`;
+      const form = document.getElementById("adminUnlockForm");
+      if (form) {
+        form.onsubmit = (ev) => {
+          ev.preventDefault();
+          const val = (document.getElementById("adminKeyInput")?.value || "").trim();
+          if (!val) return;
+          loadAdminTelemetry(val);
+        };
+      }
+      return;
+    }
+
+    const d = state.adminData;
+    const s = d.summary || {};
+    root.innerHTML = `
+      <div class="stack">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="chip chip-ok">Unlocked · ${esc(d.appVersion || APP_VERSION)} · ${d.generatedAt ? new Date(d.generatedAt).toLocaleString() : ""}</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-sm btn-secondary" id="btnAdminRefresh">Refresh Live Data</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnAdminLock">Lock Dashboard</button>
+          </div>
+        </div>
+
+        <div class="admin-kpi-grid">
+          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.totalLearners ?? 0}</div><div class="admin-kpi-label">Total Learners</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.authenticatedAccounts ?? 0}</div><div class="admin-kpi-label">Signed-In Accounts</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.examsStarted ?? 0}</div><div class="admin-kpi-label">Exams Started</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.examsCompleted ?? 0}</div><div class="admin-kpi-label">Exams Completed</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val">${s.trackedRoutes ?? 0}</div><div class="admin-kpi-label">Tracked API Routes</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-val" style="color:${(s.activeErrorSignatures || 0) > 0 ? "var(--red)" : "var(--emerald)"};">${s.activeErrorSignatures ?? 0}</div><div class="admin-kpi-label">Error Signatures</div></div>
+        </div>
+
+        <div class="grid-equal-2">
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Active Learner Profiles</h2>
+            ${renderAdminTable(d.profiles, [
+              { key: "learner_id", label: "Learner ID" },
+              { key: "display_name", label: "Name" },
+              { key: "auth_email", label: "Email" },
+              { key: "target_preset", label: "Preset" },
+              { key: "updated_at", label: "Updated", format: (v) => (v ? String(v).slice(0, 16).replace("T", " ") : "—") }
+            ], "No learner profiles recorded yet.")}
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Recent Mock Exams</h2>
+            ${renderAdminTable(d.recentExams, [
+              { key: "id", label: "Exam ID" },
+              { key: "learner_id", label: "Learner" },
+              { key: "mode", label: "Mode" },
+              { key: "status", label: "Status" },
+              { key: "finished_at", label: "Finished", format: (v) => (v ? String(v).slice(0, 16).replace("T", " ") : "In Progress") }
+            ], "No mock exams recorded yet.")}
+          </div>
+        </div>
+
+        <div class="grid-equal-2">
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Telemetry Funnel (Views &amp; Studios)</h2>
+            ${renderAdminTable(d.funnel, [
+              { key: "app_version", label: "Build" },
+              { key: "event_type", label: "Event" },
+              { key: "target", label: "View / Studio" },
+              { key: "sessions", label: "Sessions" },
+              { key: "events", label: "Events" }
+            ], "No funnel rows yet.")}
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Microphone &amp; Audio Telemetry</h2>
+            ${renderAdminTable(d.micStats, [
+              { key: "event_type", label: "Event" },
+              { key: "outcome", label: "Outcome" },
+              { key: "events", label: "Count" }
+            ], "No microphone diagnostics recorded yet.")}
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">API Route Latency &amp; Error Rates</h2>
+          ${renderAdminTable(d.apiRoutes, [
+            { key: "route", label: "Route" },
+            { key: "calls", label: "Calls" },
+            { key: "errors", label: "Errors" },
+            { key: "p50_ms", label: "p50 (ms)" },
+            { key: "p95_ms", label: "p95 (ms)" }
+          ], "No API telemetry rows yet.")}
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Recent Client &amp; Server Errors</h2>
+          ${renderAdminTable(d.errors, [
+            { key: "app_version", label: "Build" },
+            { key: "event_type", label: "Type" },
+            { key: "message", label: "Message", format: (v) => String(v || "").slice(0, 90) },
+            { key: "occurrences", label: "Hits" }
+          ], "Zero errors logged! 🎉")}
+        </div>
+      </div>
+    `;
+    const refBtn = document.getElementById("btnAdminRefresh");
+    if (refBtn) refBtn.onclick = () => loadAdminTelemetry(getStoredAdminKey());
+    const lockBtn = document.getElementById("btnAdminLock");
+    if (lockBtn) {
+      lockBtn.onclick = () => {
+        setStoredAdminKey("");
+        state.adminData = null;
+        state.adminError = "";
+        renderAdmin();
+      };
+    }
+  }
+
+  // ---------- Real Supabase Auth (Email/Password + Magic Link + Guest Migration) ----------
+  function getSupabaseAuthCfg() {
+    const a = state.config?.auth;
+    if (a && a.enabled && a.supabaseUrl && a.supabaseAnonKey) return a;
+    return null;
+  }
+
+  async function supabaseAuthRequest(endpoint, body, accessToken) {
+    const cfg = getSupabaseAuthCfg();
+    if (!cfg) throw new Error("Cloud account auth is not configured on this server (local offline mode).");
+    const headers = {
+      apikey: cfg.supabaseAnonKey,
+      "Content-Type": "application/json"
+    };
+    if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+    const res = await fetch(`${cfg.supabaseUrl}/auth/v1/${endpoint}`, {
+      method: "POST",
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : "{}"
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.msg || data.error_description || data.message || `Auth request failed (${res.status})`);
+    }
+    return data;
+  }
+
+  async function completeAuthSession(accessToken, refreshToken, email) {
+    saveAuthSession({ accessToken, refreshToken: refreshToken || null, email: email || "" });
+    const linked = await api("/api/auth/link", { guestLearnerId: LEARNER_ID });
+    if (linked?.learnerId) {
+      LEARNER_ID = linked.learnerId;
+      try { localStorage.setItem("syfour_pte_learner_id", LEARNER_ID); } catch {}
+    }
+    saveAuthSession({
+      accessToken,
+      refreshToken: refreshToken || null,
+      email: linked?.authEmail || email || ""
+    });
+    state.lastExamReport = null;
+    state.mistakeDrill = null;
+    state.coachExplanations = {};
+    await refreshDashboard();
+    syncAuthModalUi();
+    return linked;
+  }
+
+  async function handleSupabaseHashCallback(rawHash) {
+    try {
+      const params = new URLSearchParams(rawHash.replace(/^#/, ""));
+      const accessToken = params.get("access_token");
+      const refreshToken = params.get("refresh_token");
+      if (accessToken) {
+        try { history.replaceState(null, "", "#/home"); } catch {}
+        const linked = await completeAuthSession(accessToken, refreshToken, "");
+        toast(`Signed in as ${linked?.authEmail || "verified account"}`, "ok");
+      }
+    } catch (err) {
+      toast(`Could not finish sign-in: ${err.message}`, "err");
+    }
+    setView("home", { fromHash: true });
+  }
+
+  function syncAuthModalUi() {
+    const signedIn = Boolean(state.auth?.accessToken);
+    const badge = document.getElementById("profAuthBadge");
+    const signedBox = document.getElementById("profAuthSignedIn");
+    const formWrap = document.getElementById("profAuthFormWrap");
+    const emailTxt = document.getElementById("profAuthEmailText");
+    const pwdWrap = document.getElementById("authPasswordWrap");
+    const submitBtn = document.getElementById("btnAuthSubmit");
+    const hintEl = document.getElementById("authModeHint");
+    const statusEl = document.getElementById("authStatusLine");
+
+    if (badge) {
+      badge.textContent = signedIn ? "Signed In" : "Guest Mode";
+      badge.className = `chip ${signedIn ? "chip-ok" : "chip-neutral"}`;
+    }
+    if (signedBox) signedBox.classList.toggle("hidden", !signedIn);
+    if (formWrap) formWrap.classList.toggle("hidden", signedIn);
+    if (emailTxt) emailTxt.textContent = state.auth?.email || state.dashboard?.authEmail || "Verified Account";
+    if (statusEl && !statusEl.dataset.keep) statusEl.textContent = "";
+
+    document.querySelectorAll("[data-auth-tab]").forEach((b) => {
+      const active = b.dataset.authTab === state.authTab;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    if (pwdWrap) pwdWrap.classList.toggle("hidden", state.authTab === "magic");
+    if (submitBtn) {
+      submitBtn.textContent =
+        state.authTab === "signup"
+          ? "Create Account"
+          : state.authTab === "magic"
+            ? "Send Magic Link"
+            : "Sign In";
+    }
+    if (hintEl) {
+      hintEl.textContent =
+        state.authTab === "magic"
+          ? "We email a 1-click sign-in link to your inbox."
+          : "Guest progress transfers automatically.";
+    }
+  }
+
   // ---------- Profile, Exam Countdown, PIN Lock & Cross-Device Handle Switch Modal ----------
   function syncPinModalUi(d) {
     const locked = Boolean(d?.pinProtected);
@@ -5262,6 +5903,7 @@
       }
       presetSel.value = activeTarget.id;
     }
+    syncAuthModalUi();
     syncPinModalUi(d);
     const nepaliChk = document.getElementById("profNepaliCoachToggle");
     if (nepaliChk) nepaliChk.checked = Boolean(state.nepaliCoach);
@@ -5345,6 +5987,115 @@
       statusEl.textContent = `Couldn't save: ${err.message}`;
     }
   }));
+
+  document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.authTab = btn.dataset.authTab || "signin";
+      const st = document.getElementById("authStatusLine");
+      if (st) { st.dataset.keep = ""; st.textContent = ""; }
+      syncAuthModalUi();
+    });
+  });
+
+  const authSubmitBtn = document.getElementById("btnAuthSubmit");
+  if (authSubmitBtn) {
+    authSubmitBtn.addEventListener("click", () => {
+      const email = (document.getElementById("authEmailInput")?.value || "").trim().toLowerCase();
+      const password = document.getElementById("authPasswordInput")?.value || "";
+      const statusEl = document.getElementById("authStatusLine");
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (statusEl) statusEl.textContent = "Enter a valid email address.";
+        document.getElementById("authEmailInput")?.focus();
+        return;
+      }
+      if (state.authTab !== "magic" && password.length < 6) {
+        if (statusEl) statusEl.textContent = "Password must be at least 6 characters.";
+        document.getElementById("authPasswordInput")?.focus();
+        return;
+      }
+      const busyLbl =
+        state.authTab === "signup"
+          ? "Creating account…"
+          : state.authTab === "magic"
+            ? "Sending link…"
+            : "Signing in…";
+      return withBusy(authSubmitBtn, busyLbl, async () => {
+        try {
+          if (state.authTab === "magic") {
+            await supabaseAuthRequest("otp", {
+              email,
+              create_user: true,
+              options: { emailRedirectTo: `${location.origin}${location.pathname}` }
+            });
+            if (statusEl) {
+              statusEl.dataset.keep = "1";
+              statusEl.textContent = `Magic link sent to ${email}. Click the link in your inbox to sign in.`;
+            }
+            toast("Magic link sent — check your inbox", "ok");
+            return;
+          }
+          if (state.authTab === "signup") {
+            const data = await supabaseAuthRequest("signup", { email, password });
+            if (data.access_token) {
+              const linked = await completeAuthSession(data.access_token, data.refresh_token, data.user?.email || email);
+              if (statusEl) {
+                statusEl.dataset.keep = "1";
+                statusEl.textContent = linked?.migrated
+                  ? "Account created & your guest progress has been migrated!"
+                  : "Account created & synced!";
+              }
+              toast("Account created and signed in", "ok");
+            } else {
+              if (statusEl) {
+                statusEl.dataset.keep = "1";
+                statusEl.textContent = `Check ${email} to confirm your account, then sign in.`;
+              }
+              toast("Confirmation email sent — check your inbox", "info");
+            }
+            return;
+          }
+          // Sign In (password grant)
+          const data = await supabaseAuthRequest("token?grant_type=password", { email, password });
+          if (!data.access_token) throw new Error("Sign-in succeeded without a session token.");
+          const linked = await completeAuthSession(data.access_token, data.refresh_token, data.user?.email || email);
+          if (statusEl) {
+            statusEl.dataset.keep = "1";
+            statusEl.textContent = linked?.migrated
+              ? "Signed in & merged your guest progress!"
+              : "Signed in and synced!";
+          }
+          toast(`Signed in as ${linked?.authEmail || email}`, "ok");
+        } catch (err) {
+          if (statusEl) {
+            statusEl.dataset.keep = "1";
+            statusEl.textContent = err.message;
+          }
+        }
+      });
+    });
+  }
+
+  const authSignOutBtn = document.getElementById("btnAuthSignOut");
+  if (authSignOutBtn) {
+    authSignOutBtn.addEventListener("click", () =>
+      withBusy(authSignOutBtn, "Signing out…", async () => {
+        const tok = state.auth?.accessToken;
+        if (tok && getSupabaseAuthCfg()) {
+          await supabaseAuthRequest("logout", {}, tok).catch(() => {});
+        }
+        saveAuthSession(null);
+        // Switch back to a fresh local guest handle so signed-out browser stays separate
+        LEARNER_ID = "student_" + Math.random().toString(36).slice(2, 8);
+        try { localStorage.setItem("syfour_pte_learner_id", LEARNER_ID); } catch {}
+        state.lastExamReport = null;
+        state.mistakeDrill = null;
+        state.coachExplanations = {};
+        await refreshDashboard();
+        syncAuthModalUi();
+        toast("Signed out · switched to Guest Mode", "info");
+      })
+    );
+  }
 
   const exportBtn = document.getElementById("btnExportProgress");
   if (exportBtn) {
