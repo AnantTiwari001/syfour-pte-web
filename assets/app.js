@@ -407,8 +407,7 @@
     const [rawDash, cfg] = await Promise.all([
       api(`/api/student/dashboard?learnerId=${encodeURIComponent(LEARNER_ID)}${bust}`, {
         method: "GET",
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" }
+        cache: "no-store"
       }),
       state.config && !(opts && opts.reloadConfig) ? Promise.resolve(state.config) : api("/api/config", { method: "GET", cache: "no-store" })
     ]);
@@ -443,7 +442,21 @@
       try { localStorage.setItem(ACCENT_STORAGE_KEY, payload.preferredAccent); } catch {}
     }
     const res = await api("/api/student/profile", body);
-    await refreshDashboard().catch(() => {});
+    if (res && typeof res === "object") {
+      const merged = Object.assign({}, state.dashboard || { learnerId: LEARNER_ID }, {
+        displayName: res.displayName !== undefined ? res.displayName : state.dashboard?.displayName,
+        targetBand: res.targetBand !== undefined ? res.targetBand : state.dashboard?.targetBand,
+        targetPreset: res.targetPreset !== undefined ? res.targetPreset : state.dashboard?.targetPreset,
+        activeTarget: res.activeTarget !== undefined ? res.activeTarget : state.dashboard?.activeTarget,
+        examDate: res.examDate !== undefined ? res.examDate : state.dashboard?.examDate,
+        profilePrefs: res.profilePrefs !== undefined ? res.profilePrefs : state.dashboard?.profilePrefs
+      });
+      if (typeof res.researchConsent === "boolean") merged.researchConsent = res.researchConsent;
+      else if (typeof body.researchConsent === "boolean") merged.researchConsent = body.researchConsent;
+      if (res.researchConsentAt !== undefined) merged.researchConsentAt = res.researchConsentAt;
+      state.dashboard = normalizeDashboard(merged);
+    }
+    await refreshDashboard({ bustCache: true }).catch(() => {});
     syncShellChrome();
     return res;
   }

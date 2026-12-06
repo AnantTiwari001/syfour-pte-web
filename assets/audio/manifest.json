@@ -1,0 +1,1843 @@
+{
+  "version": 2,
+  "generatedAt": "2026-12-06T18:16:15.419Z",
+  "audioBase": "/audio",
+  "format": {
+    "codec": "mp3",
+    "bitrateKbps": 48,
+    "sampleRateHz": 24000,
+    "channels": 1
+  },
+  "summary": {
+    "totalClips": 136,
+    "mp3Count": 228,
+    "wavCount": 0,
+    "timingsCount": 228,
+    "totalMp3Bytes": 16638948,
+    "totalWavBytes": 0
+  },
+  "clips": {
+    "asq-lab-1": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-1.mp3",
+      "mp3Bytes": 32349,
+      "timings": "asq-lab-1.timings.json",
+      "durationMs": 5300
+    },
+    "asq-lab-10": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-10.mp3",
+      "mp3Bytes": 82173,
+      "timings": "asq-lab-10.timings.json",
+      "durationMs": 13600
+    },
+    "asq-lab-11": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-11.mp3",
+      "mp3Bytes": 63021,
+      "timings": "asq-lab-11.timings.json",
+      "durationMs": 10400
+    },
+    "asq-lab-12": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-12.mp3",
+      "mp3Bytes": 41277,
+      "timings": "asq-lab-12.timings.json",
+      "durationMs": 6780
+    },
+    "asq-lab-13": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-13.mp3",
+      "mp3Bytes": 57549,
+      "timings": "asq-lab-13.timings.json",
+      "durationMs": 9500
+    },
+    "asq-lab-14": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-14.mp3",
+      "mp3Bytes": 62157,
+      "timings": "asq-lab-14.timings.json",
+      "durationMs": 10250
+    },
+    "asq-lab-15": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-15.mp3",
+      "mp3Bytes": 38397,
+      "timings": "asq-lab-15.timings.json",
+      "durationMs": 6300
+    },
+    "asq-lab-16": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-16.mp3",
+      "mp3Bytes": 37821,
+      "timings": "asq-lab-16.timings.json",
+      "durationMs": 6200
+    },
+    "asq-lab-17": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-17.mp3",
+      "mp3Bytes": 62445,
+      "timings": "asq-lab-17.timings.json",
+      "durationMs": 10300
+    },
+    "asq-lab-18": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-18.mp3",
+      "mp3Bytes": 36237,
+      "timings": "asq-lab-18.timings.json",
+      "durationMs": 5950
+    },
+    "asq-lab-19": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-19.mp3",
+      "mp3Bytes": 37821,
+      "timings": "asq-lab-19.timings.json",
+      "durationMs": 6200
+    },
+    "asq-lab-2": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-2.mp3",
+      "mp3Bytes": 37245,
+      "timings": "asq-lab-2.timings.json",
+      "durationMs": 6100
+    },
+    "asq-lab-20": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-20.mp3",
+      "mp3Bytes": 32925,
+      "timings": "asq-lab-20.timings.json",
+      "durationMs": 5400
+    },
+    "asq-lab-21": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-21.mp3",
+      "mp3Bytes": 28173,
+      "timings": "asq-lab-21.timings.json",
+      "durationMs": 4600
+    },
+    "asq-lab-22": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-22.mp3",
+      "mp3Bytes": 75261,
+      "timings": "asq-lab-22.timings.json",
+      "durationMs": 12450
+    },
+    "asq-lab-23": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-23.mp3",
+      "mp3Bytes": 28461,
+      "timings": "asq-lab-23.timings.json",
+      "durationMs": 4650
+    },
+    "asq-lab-24": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-24.mp3",
+      "mp3Bytes": 57549,
+      "timings": "asq-lab-24.timings.json",
+      "durationMs": 9500
+    },
+    "asq-lab-3": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-3.mp3",
+      "mp3Bytes": 45309,
+      "timings": "asq-lab-3.timings.json",
+      "durationMs": 7450
+    },
+    "asq-lab-4": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-4.mp3",
+      "mp3Bytes": 74109,
+      "timings": "asq-lab-4.timings.json",
+      "durationMs": 12250
+    },
+    "asq-lab-5": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-5.mp3",
+      "mp3Bytes": 38109,
+      "timings": "asq-lab-5.timings.json",
+      "durationMs": 6250
+    },
+    "asq-lab-6": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-6.mp3",
+      "mp3Bytes": 11325,
+      "timings": "asq-lab-6.timings.json",
+      "durationMs": 1800
+    },
+    "asq-lab-7": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-7.mp3",
+      "mp3Bytes": 26445,
+      "timings": "asq-lab-7.timings.json",
+      "durationMs": 4300
+    },
+    "asq-lab-8": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-8.mp3",
+      "mp3Bytes": 34221,
+      "timings": "asq-lab-8.timings.json",
+      "durationMs": 5600
+    },
+    "asq-lab-9": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "answer_short_question",
+      "mp3": "asq-lab-9.mp3",
+      "mp3Bytes": 25149,
+      "timings": "asq-lab-9.timings.json",
+      "durationMs": 4100
+    },
+    "item-asq-1": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "answer_short_question",
+      "mp3": "item-asq-1.mp3",
+      "mp3Bytes": 24573,
+      "timings": "item-asq-1.timings.json",
+      "durationMs": 4000
+    },
+    "item-asq-2": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "answer_short_question",
+      "mp3": "item-asq-2.mp3",
+      "mp3Bytes": 36813,
+      "timings": "item-asq-2.timings.json",
+      "durationMs": 6030
+    },
+    "item-asq-3": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "answer_short_question",
+      "mp3": "item-asq-3.mp3",
+      "mp3Bytes": 36237,
+      "timings": "item-asq-3.timings.json",
+      "durationMs": 5950
+    },
+    "item-asq-4": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "answer_short_question",
+      "mp3": "item-asq-4.mp3",
+      "mp3Bytes": 19821,
+      "timings": "item-asq-4.timings.json",
+      "durationMs": 3200
+    },
+    "item-asq-5": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "answer_short_question",
+      "mp3": "item-asq-5.mp3",
+      "mp3Bytes": 34365,
+      "timings": "item-asq-5.timings.json",
+      "durationMs": 5640
+    },
+    "item-hcs-1": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "highlight_correct_summary",
+      "mp3": "item-hcs-1.mp3",
+      "mp3Bytes": 194637,
+      "timings": "item-hcs-1.timings.json",
+      "durationMs": 32350
+    },
+    "item-hcs-2": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "highlight_correct_summary",
+      "mp3": "item-hcs-2.mp3",
+      "mp3Bytes": 147693,
+      "timings": "item-hcs-2.timings.json",
+      "durationMs": 24520
+    },
+    "item-hiw-1": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "highlight_incorrect_words",
+      "mp3": "item-hiw-1.mp3",
+      "mp3Bytes": 103917,
+      "timings": "item-hiw-1.timings.json",
+      "durationMs": 17210
+    },
+    "item-hiw-2": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "highlight_incorrect_words",
+      "mp3": "item-hiw-2.mp3",
+      "mp3Bytes": 102621,
+      "timings": "item-hiw-2.timings.json",
+      "durationMs": 17000
+    },
+    "item-lfib-1": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "listening_fib",
+      "mp3": "item-lfib-1.mp3",
+      "mp3Bytes": 100173,
+      "timings": "item-lfib-1.timings.json",
+      "durationMs": 16600
+    },
+    "item-lfib-2": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "listening_fib",
+      "mp3": "item-lfib-2.mp3",
+      "mp3Bytes": 98877,
+      "timings": "item-lfib-2.timings.json",
+      "durationMs": 16380
+    },
+    "item-lmcm-1": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "listening_mcq_multiple",
+      "mp3": "item-lmcm-1.mp3",
+      "mp3Bytes": 169581,
+      "timings": "item-lmcm-1.timings.json",
+      "durationMs": 28170
+    },
+    "item-lmcm-2": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "listening_mcq_multiple",
+      "mp3": "item-lmcm-2.mp3",
+      "mp3Bytes": 194637,
+      "timings": "item-lmcm-2.timings.json",
+      "durationMs": 32350
+    },
+    "item-lmcs-1": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "listening_mcq_single",
+      "mp3": "item-lmcs-1.mp3",
+      "mp3Bytes": 145101,
+      "timings": "item-lmcs-1.timings.json",
+      "durationMs": 24080
+    },
+    "item-lmcs-2": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "listening_mcq_single",
+      "mp3": "item-lmcs-2.mp3",
+      "mp3Bytes": 158205,
+      "timings": "item-lmcs-2.timings.json",
+      "durationMs": 26280
+    },
+    "item-rl-1": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "retell_lecture",
+      "mp3": "item-rl-1.mp3",
+      "mp3Bytes": 235389,
+      "timings": "item-rl-1.timings.json",
+      "durationMs": 39140
+    },
+    "item-rl-2": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "retell_lecture",
+      "mp3": "item-rl-2.mp3",
+      "mp3Bytes": 178653,
+      "timings": "item-rl-2.timings.json",
+      "durationMs": 29680
+    },
+    "item-rs-1": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-1.mp3",
+      "mp3Bytes": 47613,
+      "timings": "item-rs-1.timings.json",
+      "durationMs": 7840
+    },
+    "item-rs-10": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-10.mp3",
+      "mp3Bytes": 36381,
+      "timings": "item-rs-10.timings.json",
+      "durationMs": 5960
+    },
+    "item-rs-2": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-2.mp3",
+      "mp3Bytes": 24141,
+      "timings": "item-rs-2.timings.json",
+      "durationMs": 3930
+    },
+    "item-rs-3": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-3.mp3",
+      "mp3Bytes": 31485,
+      "timings": "item-rs-3.timings.json",
+      "durationMs": 5140
+    },
+    "item-rs-4": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-4.mp3",
+      "mp3Bytes": 39117,
+      "timings": "item-rs-4.timings.json",
+      "durationMs": 6410
+    },
+    "item-rs-5": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-5.mp3",
+      "mp3Bytes": 31773,
+      "timings": "item-rs-5.timings.json",
+      "durationMs": 5200
+    },
+    "item-rs-6": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-6.mp3",
+      "mp3Bytes": 42285,
+      "timings": "item-rs-6.timings.json",
+      "durationMs": 6960
+    },
+    "item-rs-7": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-7.mp3",
+      "mp3Bytes": 43005,
+      "timings": "item-rs-7.timings.json",
+      "durationMs": 7080
+    },
+    "item-rs-8": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-8.mp3",
+      "mp3Bytes": 28893,
+      "timings": "item-rs-8.timings.json",
+      "durationMs": 4720
+    },
+    "item-rs-9": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "repeat_sentence",
+      "mp3": "item-rs-9.mp3",
+      "mp3Bytes": 32493,
+      "timings": "item-rs-9.timings.json",
+      "durationMs": 5320
+    },
+    "item-rts-1": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "respond_to_situation",
+      "mp3": "item-rts-1.mp3",
+      "mp3Bytes": 106221,
+      "timings": "item-rts-1.timings.json",
+      "durationMs": 17600
+    },
+    "item-rts-2": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "respond_to_situation",
+      "mp3": "item-rts-2.mp3",
+      "mp3Bytes": 81165,
+      "timings": "item-rts-2.timings.json",
+      "durationMs": 13440
+    },
+    "item-sgd-1": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "summarize_group_discussion",
+      "mp3": "item-sgd-1.mp3",
+      "mp3Bytes": 320493,
+      "timings": "item-sgd-1.timings.json",
+      "durationMs": 53320
+    },
+    "item-sgd-2": {
+      "accent": "en-IN",
+      "category": "exam",
+      "taskType": "summarize_group_discussion",
+      "mp3": "item-sgd-2.mp3",
+      "mp3Bytes": 120909,
+      "timings": "item-sgd-2.timings.json",
+      "durationMs": 20050
+    },
+    "item-smw-1": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "select_missing_word",
+      "mp3": "item-smw-1.mp3",
+      "mp3Bytes": 153885,
+      "timings": "item-smw-1.timings.json",
+      "durationMs": 25560
+    },
+    "item-smw-2": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "select_missing_word",
+      "mp3": "item-smw-2.mp3",
+      "mp3Bytes": 92685,
+      "timings": "item-smw-2.timings.json",
+      "durationMs": 15360
+    },
+    "item-sst-1": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "summarize_spoken_text",
+      "mp3": "item-sst-1.mp3",
+      "mp3Bytes": 220845,
+      "timings": "item-sst-1.timings.json",
+      "durationMs": 36720
+    },
+    "item-sst-2": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "summarize_spoken_text",
+      "mp3": "item-sst-2.mp3",
+      "mp3Bytes": 263901,
+      "timings": "item-sst-2.timings.json",
+      "durationMs": 43880
+    },
+    "item-wfd-1": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "write_from_dictation",
+      "mp3": "item-wfd-1.mp3",
+      "mp3Bytes": 32061,
+      "timings": "item-wfd-1.timings.json",
+      "durationMs": 5240
+    },
+    "item-wfd-2": {
+      "accent": "en-AU",
+      "category": "exam",
+      "taskType": "write_from_dictation",
+      "mp3": "item-wfd-2.mp3",
+      "mp3Bytes": 34509,
+      "timings": "item-wfd-2.timings.json",
+      "durationMs": 5650
+    },
+    "item-wfd-3": {
+      "accent": "en-GB",
+      "category": "exam",
+      "taskType": "write_from_dictation",
+      "mp3": "item-wfd-3.mp3",
+      "mp3Bytes": 38973,
+      "timings": "item-wfd-3.timings.json",
+      "durationMs": 6400
+    },
+    "item-wfd-4": {
+      "accent": "en-US",
+      "category": "exam",
+      "taskType": "write_from_dictation",
+      "mp3": "item-wfd-4.mp3",
+      "mp3Bytes": 38541,
+      "timings": "item-wfd-4.timings.json",
+      "durationMs": 6320
+    },
+    "learn-ra-archives": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-archives--en-AU.mp3",
+          "mp3Bytes": 51357,
+          "timings": "learn-ra-archives--en-AU.timings.json",
+          "durationMs": 8450
+        },
+        "en-GB": {
+          "mp3": "learn-ra-archives--en-GB.mp3",
+          "mp3Bytes": 52797,
+          "timings": "learn-ra-archives--en-GB.timings.json",
+          "durationMs": 8700
+        },
+        "en-IN": {
+          "mp3": "learn-ra-archives--en-IN.mp3",
+          "mp3Bytes": 58845,
+          "timings": "learn-ra-archives--en-IN.timings.json",
+          "durationMs": 9700
+        },
+        "en-US": {
+          "mp3": "learn-ra-archives--en-US.mp3",
+          "mp3Bytes": 51645,
+          "timings": "learn-ra-archives--en-US.timings.json",
+          "durationMs": 8500
+        }
+      },
+      "mp3": "learn-ra-archives.mp3",
+      "mp3Bytes": 54237,
+      "timings": "learn-ra-archives.timings.json",
+      "durationMs": 8950
+    },
+    "learn-ra-biopolymers": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-biopolymers--en-AU.mp3",
+          "mp3Bytes": 63021,
+          "timings": "learn-ra-biopolymers--en-AU.timings.json",
+          "durationMs": 10400
+        },
+        "en-GB": {
+          "mp3": "learn-ra-biopolymers--en-GB.mp3",
+          "mp3Bytes": 65037,
+          "timings": "learn-ra-biopolymers--en-GB.timings.json",
+          "durationMs": 10750
+        },
+        "en-IN": {
+          "mp3": "learn-ra-biopolymers--en-IN.mp3",
+          "mp3Bytes": 57261,
+          "timings": "learn-ra-biopolymers--en-IN.timings.json",
+          "durationMs": 9450
+        },
+        "en-US": {
+          "mp3": "learn-ra-biopolymers--en-US.mp3",
+          "mp3Bytes": 59709,
+          "timings": "learn-ra-biopolymers--en-US.timings.json",
+          "durationMs": 9850
+        }
+      },
+      "mp3": "learn-ra-biopolymers.mp3",
+      "mp3Bytes": 69357,
+      "timings": "learn-ra-biopolymers.timings.json",
+      "durationMs": 11450
+    },
+    "learn-ra-bridge-sensors": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-bridge-sensors--en-AU.mp3",
+          "mp3Bytes": 60861,
+          "timings": "learn-ra-bridge-sensors--en-AU.timings.json",
+          "durationMs": 10050
+        },
+        "en-GB": {
+          "mp3": "learn-ra-bridge-sensors--en-GB.mp3",
+          "mp3Bytes": 69645,
+          "timings": "learn-ra-bridge-sensors--en-GB.timings.json",
+          "durationMs": 11500
+        },
+        "en-IN": {
+          "mp3": "learn-ra-bridge-sensors--en-IN.mp3",
+          "mp3Bytes": 67197,
+          "timings": "learn-ra-bridge-sensors--en-IN.timings.json",
+          "durationMs": 11100
+        },
+        "en-US": {
+          "mp3": "learn-ra-bridge-sensors--en-US.mp3",
+          "mp3Bytes": 64749,
+          "timings": "learn-ra-bridge-sensors--en-US.timings.json",
+          "durationMs": 10700
+        }
+      },
+      "mp3": "learn-ra-bridge-sensors.mp3",
+      "mp3Bytes": 71949,
+      "timings": "learn-ra-bridge-sensors.timings.json",
+      "durationMs": 11900
+    },
+    "learn-ra-canopies": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-canopies--en-AU.mp3",
+          "mp3Bytes": 52221,
+          "timings": "learn-ra-canopies--en-AU.timings.json",
+          "durationMs": 8600
+        },
+        "en-GB": {
+          "mp3": "learn-ra-canopies--en-GB.mp3",
+          "mp3Bytes": 54237,
+          "timings": "learn-ra-canopies--en-GB.timings.json",
+          "durationMs": 8950
+        },
+        "en-IN": {
+          "mp3": "learn-ra-canopies--en-IN.mp3",
+          "mp3Bytes": 55821,
+          "timings": "learn-ra-canopies--en-IN.timings.json",
+          "durationMs": 9200
+        },
+        "en-US": {
+          "mp3": "learn-ra-canopies--en-US.mp3",
+          "mp3Bytes": 57549,
+          "timings": "learn-ra-canopies--en-US.timings.json",
+          "durationMs": 9500
+        }
+      },
+      "mp3": "learn-ra-canopies.mp3",
+      "mp3Bytes": 56109,
+      "timings": "learn-ra-canopies.timings.json",
+      "durationMs": 9250
+    },
+    "learn-ra-census-nums": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-census-nums--en-AU.mp3",
+          "mp3Bytes": 63309,
+          "timings": "learn-ra-census-nums--en-AU.timings.json",
+          "durationMs": 10450
+        },
+        "en-GB": {
+          "mp3": "learn-ra-census-nums--en-GB.mp3",
+          "mp3Bytes": 73533,
+          "timings": "learn-ra-census-nums--en-GB.timings.json",
+          "durationMs": 12150
+        },
+        "en-IN": {
+          "mp3": "learn-ra-census-nums--en-IN.mp3",
+          "mp3Bytes": 68061,
+          "timings": "learn-ra-census-nums--en-IN.timings.json",
+          "durationMs": 11250
+        },
+        "en-US": {
+          "mp3": "learn-ra-census-nums--en-US.mp3",
+          "mp3Bytes": 66333,
+          "timings": "learn-ra-census-nums--en-US.timings.json",
+          "durationMs": 10950
+        }
+      },
+      "mp3": "learn-ra-census-nums.mp3",
+      "mp3Bytes": 69357,
+      "timings": "learn-ra-census-nums.timings.json",
+      "durationMs": 11450
+    },
+    "learn-ra-clinical": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-clinical--en-AU.mp3",
+          "mp3Bytes": 52221,
+          "timings": "learn-ra-clinical--en-AU.timings.json",
+          "durationMs": 8600
+        },
+        "en-GB": {
+          "mp3": "learn-ra-clinical--en-GB.mp3",
+          "mp3Bytes": 55821,
+          "timings": "learn-ra-clinical--en-GB.timings.json",
+          "durationMs": 9200
+        },
+        "en-IN": {
+          "mp3": "learn-ra-clinical--en-IN.mp3",
+          "mp3Bytes": 53661,
+          "timings": "learn-ra-clinical--en-IN.timings.json",
+          "durationMs": 8850
+        },
+        "en-US": {
+          "mp3": "learn-ra-clinical--en-US.mp3",
+          "mp3Bytes": 54957,
+          "timings": "learn-ra-clinical--en-US.timings.json",
+          "durationMs": 9050
+        }
+      },
+      "mp3": "learn-ra-clinical.mp3",
+      "mp3Bytes": 51357,
+      "timings": "learn-ra-clinical.timings.json",
+      "durationMs": 8450
+    },
+    "learn-ra-geothermal": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-geothermal--en-AU.mp3",
+          "mp3Bytes": 62445,
+          "timings": "learn-ra-geothermal--en-AU.timings.json",
+          "durationMs": 10300
+        },
+        "en-GB": {
+          "mp3": "learn-ra-geothermal--en-GB.mp3",
+          "mp3Bytes": 66045,
+          "timings": "learn-ra-geothermal--en-GB.timings.json",
+          "durationMs": 10900
+        },
+        "en-IN": {
+          "mp3": "learn-ra-geothermal--en-IN.mp3",
+          "mp3Bytes": 61725,
+          "timings": "learn-ra-geothermal--en-IN.timings.json",
+          "durationMs": 10200
+        },
+        "en-US": {
+          "mp3": "learn-ra-geothermal--en-US.mp3",
+          "mp3Bytes": 60285,
+          "timings": "learn-ra-geothermal--en-US.timings.json",
+          "durationMs": 9950
+        }
+      },
+      "mp3": "learn-ra-geothermal.mp3",
+      "mp3Bytes": 60285,
+      "timings": "learn-ra-geothermal.timings.json",
+      "durationMs": 9950
+    },
+    "learn-ra-glaciers": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-glaciers--en-AU.mp3",
+          "mp3Bytes": 50925,
+          "timings": "learn-ra-glaciers--en-AU.timings.json",
+          "durationMs": 8400
+        },
+        "en-GB": {
+          "mp3": "learn-ra-glaciers--en-GB.mp3",
+          "mp3Bytes": 51645,
+          "timings": "learn-ra-glaciers--en-GB.timings.json",
+          "durationMs": 8500
+        },
+        "en-IN": {
+          "mp3": "learn-ra-glaciers--en-IN.mp3",
+          "mp3Bytes": 52221,
+          "timings": "learn-ra-glaciers--en-IN.timings.json",
+          "durationMs": 8600
+        },
+        "en-US": {
+          "mp3": "learn-ra-glaciers--en-US.mp3",
+          "mp3Bytes": 48045,
+          "timings": "learn-ra-glaciers--en-US.timings.json",
+          "durationMs": 7900
+        }
+      },
+      "mp3": "learn-ra-glaciers.mp3",
+      "mp3Bytes": 54957,
+      "timings": "learn-ra-glaciers.timings.json",
+      "durationMs": 9050
+    },
+    "learn-ra-harbors": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-harbors--en-AU.mp3",
+          "mp3Bytes": 59133,
+          "timings": "learn-ra-harbors--en-AU.timings.json",
+          "durationMs": 9750
+        },
+        "en-GB": {
+          "mp3": "learn-ra-harbors--en-GB.mp3",
+          "mp3Bytes": 55821,
+          "timings": "learn-ra-harbors--en-GB.timings.json",
+          "durationMs": 9200
+        },
+        "en-IN": {
+          "mp3": "learn-ra-harbors--en-IN.mp3",
+          "mp3Bytes": 56109,
+          "timings": "learn-ra-harbors--en-IN.timings.json",
+          "durationMs": 9250
+        },
+        "en-US": {
+          "mp3": "learn-ra-harbors--en-US.mp3",
+          "mp3Bytes": 54957,
+          "timings": "learn-ra-harbors--en-US.timings.json",
+          "durationMs": 9050
+        }
+      },
+      "mp3": "learn-ra-harbors.mp3",
+      "mp3Bytes": 52797,
+      "timings": "learn-ra-harbors.timings.json",
+      "durationMs": 8700
+    },
+    "learn-ra-library-data": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-library-data--en-AU.mp3",
+          "mp3Bytes": 70509,
+          "timings": "learn-ra-library-data--en-AU.timings.json",
+          "durationMs": 11650
+        },
+        "en-GB": {
+          "mp3": "learn-ra-library-data--en-GB.mp3",
+          "mp3Bytes": 66333,
+          "timings": "learn-ra-library-data--en-GB.timings.json",
+          "durationMs": 10950
+        },
+        "en-IN": {
+          "mp3": "learn-ra-library-data--en-IN.mp3",
+          "mp3Bytes": 64749,
+          "timings": "learn-ra-library-data--en-IN.timings.json",
+          "durationMs": 10700
+        },
+        "en-US": {
+          "mp3": "learn-ra-library-data--en-US.mp3",
+          "mp3Bytes": 67485,
+          "timings": "learn-ra-library-data--en-US.timings.json",
+          "durationMs": 11150
+        }
+      },
+      "mp3": "learn-ra-library-data.mp3",
+      "mp3Bytes": 66045,
+      "timings": "learn-ra-library-data.timings.json",
+      "durationMs": 10900
+    },
+    "learn-ra-microgrids": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-microgrids--en-AU.mp3",
+          "mp3Bytes": 52221,
+          "timings": "learn-ra-microgrids--en-AU.timings.json",
+          "durationMs": 8600
+        },
+        "en-GB": {
+          "mp3": "learn-ra-microgrids--en-GB.mp3",
+          "mp3Bytes": 51933,
+          "timings": "learn-ra-microgrids--en-GB.timings.json",
+          "durationMs": 8550
+        },
+        "en-IN": {
+          "mp3": "learn-ra-microgrids--en-IN.mp3",
+          "mp3Bytes": 52797,
+          "timings": "learn-ra-microgrids--en-IN.timings.json",
+          "durationMs": 8700
+        },
+        "en-US": {
+          "mp3": "learn-ra-microgrids--en-US.mp3",
+          "mp3Bytes": 54957,
+          "timings": "learn-ra-microgrids--en-US.timings.json",
+          "durationMs": 9050
+        }
+      },
+      "mp3": "learn-ra-microgrids.mp3",
+      "mp3Bytes": 56685,
+      "timings": "learn-ra-microgrids.timings.json",
+      "durationMs": 9350
+    },
+    "learn-ra-night-trains": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-night-trains--en-AU.mp3",
+          "mp3Bytes": 55821,
+          "timings": "learn-ra-night-trains--en-AU.timings.json",
+          "durationMs": 9200
+        },
+        "en-GB": {
+          "mp3": "learn-ra-night-trains--en-GB.mp3",
+          "mp3Bytes": 57549,
+          "timings": "learn-ra-night-trains--en-GB.timings.json",
+          "durationMs": 9500
+        },
+        "en-IN": {
+          "mp3": "learn-ra-night-trains--en-IN.mp3",
+          "mp3Bytes": 56685,
+          "timings": "learn-ra-night-trains--en-IN.timings.json",
+          "durationMs": 9350
+        },
+        "en-US": {
+          "mp3": "learn-ra-night-trains--en-US.mp3",
+          "mp3Bytes": 59133,
+          "timings": "learn-ra-night-trains--en-US.timings.json",
+          "durationMs": 9750
+        }
+      },
+      "mp3": "learn-ra-night-trains.mp3",
+      "mp3Bytes": 61149,
+      "timings": "learn-ra-night-trains.timings.json",
+      "durationMs": 10100
+    },
+    "learn-ra-ocean-temps": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-ocean-temps--en-AU.mp3",
+          "mp3Bytes": 59997,
+          "timings": "learn-ra-ocean-temps--en-AU.timings.json",
+          "durationMs": 9900
+        },
+        "en-GB": {
+          "mp3": "learn-ra-ocean-temps--en-GB.mp3",
+          "mp3Bytes": 61149,
+          "timings": "learn-ra-ocean-temps--en-GB.timings.json",
+          "durationMs": 10100
+        },
+        "en-IN": {
+          "mp3": "learn-ra-ocean-temps--en-IN.mp3",
+          "mp3Bytes": 68061,
+          "timings": "learn-ra-ocean-temps--en-IN.timings.json",
+          "durationMs": 11250
+        },
+        "en-US": {
+          "mp3": "learn-ra-ocean-temps--en-US.mp3",
+          "mp3Bytes": 59997,
+          "timings": "learn-ra-ocean-temps--en-US.timings.json",
+          "durationMs": 9900
+        }
+      },
+      "mp3": "learn-ra-ocean-temps.mp3",
+      "mp3Bytes": 66621,
+      "timings": "learn-ra-ocean-temps.timings.json",
+      "durationMs": 11000
+    },
+    "learn-ra-seed-vaults": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-seed-vaults--en-AU.mp3",
+          "mp3Bytes": 59133,
+          "timings": "learn-ra-seed-vaults--en-AU.timings.json",
+          "durationMs": 9750
+        },
+        "en-GB": {
+          "mp3": "learn-ra-seed-vaults--en-GB.mp3",
+          "mp3Bytes": 68925,
+          "timings": "learn-ra-seed-vaults--en-GB.timings.json",
+          "durationMs": 11400
+        },
+        "en-IN": {
+          "mp3": "learn-ra-seed-vaults--en-IN.mp3",
+          "mp3Bytes": 70221,
+          "timings": "learn-ra-seed-vaults--en-IN.timings.json",
+          "durationMs": 11600
+        },
+        "en-US": {
+          "mp3": "learn-ra-seed-vaults--en-US.mp3",
+          "mp3Bytes": 64173,
+          "timings": "learn-ra-seed-vaults--en-US.timings.json",
+          "durationMs": 10600
+        }
+      },
+      "mp3": "learn-ra-seed-vaults.mp3",
+      "mp3Bytes": 61437,
+      "timings": "learn-ra-seed-vaults.timings.json",
+      "durationMs": 10150
+    },
+    "learn-ra-sleep-memory": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-sleep-memory--en-AU.mp3",
+          "mp3Bytes": 56685,
+          "timings": "learn-ra-sleep-memory--en-AU.timings.json",
+          "durationMs": 9350
+        },
+        "en-GB": {
+          "mp3": "learn-ra-sleep-memory--en-GB.mp3",
+          "mp3Bytes": 66621,
+          "timings": "learn-ra-sleep-memory--en-GB.timings.json",
+          "durationMs": 11000
+        },
+        "en-IN": {
+          "mp3": "learn-ra-sleep-memory--en-IN.mp3",
+          "mp3Bytes": 66909,
+          "timings": "learn-ra-sleep-memory--en-IN.timings.json",
+          "durationMs": 11050
+        },
+        "en-US": {
+          "mp3": "learn-ra-sleep-memory--en-US.mp3",
+          "mp3Bytes": 61149,
+          "timings": "learn-ra-sleep-memory--en-US.timings.json",
+          "durationMs": 10100
+        }
+      },
+      "mp3": "learn-ra-sleep-memory.mp3",
+      "mp3Bytes": 61149,
+      "timings": "learn-ra-sleep-memory.timings.json",
+      "durationMs": 10100
+    },
+    "learn-ra-soil-microbes": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-soil-microbes--en-AU.mp3",
+          "mp3Bytes": 52797,
+          "timings": "learn-ra-soil-microbes--en-AU.timings.json",
+          "durationMs": 8700
+        },
+        "en-GB": {
+          "mp3": "learn-ra-soil-microbes--en-GB.mp3",
+          "mp3Bytes": 55245,
+          "timings": "learn-ra-soil-microbes--en-GB.timings.json",
+          "durationMs": 9100
+        },
+        "en-IN": {
+          "mp3": "learn-ra-soil-microbes--en-IN.mp3",
+          "mp3Bytes": 58125,
+          "timings": "learn-ra-soil-microbes--en-IN.timings.json",
+          "durationMs": 9600
+        },
+        "en-US": {
+          "mp3": "learn-ra-soil-microbes--en-US.mp3",
+          "mp3Bytes": 54237,
+          "timings": "learn-ra-soil-microbes--en-US.timings.json",
+          "durationMs": 8950
+        }
+      },
+      "mp3": "learn-ra-soil-microbes.mp3",
+      "mp3Bytes": 53949,
+      "timings": "learn-ra-soil-microbes.timings.json",
+      "durationMs": 8900
+    },
+    "learn-ra-telemed": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-telemed--en-AU.mp3",
+          "mp3Bytes": 56685,
+          "timings": "learn-ra-telemed--en-AU.timings.json",
+          "durationMs": 9350
+        },
+        "en-GB": {
+          "mp3": "learn-ra-telemed--en-GB.mp3",
+          "mp3Bytes": 55821,
+          "timings": "learn-ra-telemed--en-GB.timings.json",
+          "durationMs": 9200
+        },
+        "en-IN": {
+          "mp3": "learn-ra-telemed--en-IN.mp3",
+          "mp3Bytes": 56685,
+          "timings": "learn-ra-telemed--en-IN.timings.json",
+          "durationMs": 9350
+        },
+        "en-US": {
+          "mp3": "learn-ra-telemed--en-US.mp3",
+          "mp3Bytes": 55245,
+          "timings": "learn-ra-telemed--en-US.timings.json",
+          "durationMs": 9100
+        }
+      },
+      "mp3": "learn-ra-telemed.mp3",
+      "mp3Bytes": 54957,
+      "timings": "learn-ra-telemed.timings.json",
+      "durationMs": 9050
+    },
+    "learn-ra-transit-links": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-transit-links--en-AU.mp3",
+          "mp3Bytes": 48045,
+          "timings": "learn-ra-transit-links--en-AU.timings.json",
+          "durationMs": 7900
+        },
+        "en-GB": {
+          "mp3": "learn-ra-transit-links--en-GB.mp3",
+          "mp3Bytes": 46173,
+          "timings": "learn-ra-transit-links--en-GB.timings.json",
+          "durationMs": 7600
+        },
+        "en-IN": {
+          "mp3": "learn-ra-transit-links--en-IN.mp3",
+          "mp3Bytes": 46173,
+          "timings": "learn-ra-transit-links--en-IN.timings.json",
+          "durationMs": 7600
+        },
+        "en-US": {
+          "mp3": "learn-ra-transit-links--en-US.mp3",
+          "mp3Bytes": 49773,
+          "timings": "learn-ra-transit-links--en-US.timings.json",
+          "durationMs": 8200
+        }
+      },
+      "mp3": "learn-ra-transit-links.mp3",
+      "mp3Bytes": 44157,
+      "timings": "learn-ra-transit-links.timings.json",
+      "durationMs": 7250
+    },
+    "learn-ra-vaccines": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-vaccines--en-AU.mp3",
+          "mp3Bytes": 51645,
+          "timings": "learn-ra-vaccines--en-AU.timings.json",
+          "durationMs": 8500
+        },
+        "en-GB": {
+          "mp3": "learn-ra-vaccines--en-GB.mp3",
+          "mp3Bytes": 59709,
+          "timings": "learn-ra-vaccines--en-GB.timings.json",
+          "durationMs": 9850
+        },
+        "en-IN": {
+          "mp3": "learn-ra-vaccines--en-IN.mp3",
+          "mp3Bytes": 58845,
+          "timings": "learn-ra-vaccines--en-IN.timings.json",
+          "durationMs": 9700
+        },
+        "en-US": {
+          "mp3": "learn-ra-vaccines--en-US.mp3",
+          "mp3Bytes": 53949,
+          "timings": "learn-ra-vaccines--en-US.timings.json",
+          "durationMs": 8900
+        }
+      },
+      "mp3": "learn-ra-vaccines.mp3",
+      "mp3Bytes": 56685,
+      "timings": "learn-ra-vaccines.timings.json",
+      "durationMs": 9350
+    },
+    "learn-ra-wetlands": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "learn-ra-wetlands--en-AU.mp3",
+          "mp3Bytes": 57837,
+          "timings": "learn-ra-wetlands--en-AU.timings.json",
+          "durationMs": 9550
+        },
+        "en-GB": {
+          "mp3": "learn-ra-wetlands--en-GB.mp3",
+          "mp3Bytes": 56685,
+          "timings": "learn-ra-wetlands--en-GB.timings.json",
+          "durationMs": 9350
+        },
+        "en-IN": {
+          "mp3": "learn-ra-wetlands--en-IN.mp3",
+          "mp3Bytes": 58125,
+          "timings": "learn-ra-wetlands--en-IN.timings.json",
+          "durationMs": 9600
+        },
+        "en-US": {
+          "mp3": "learn-ra-wetlands--en-US.mp3",
+          "mp3Bytes": 58125,
+          "timings": "learn-ra-wetlands--en-US.timings.json",
+          "durationMs": 9600
+        }
+      },
+      "mp3": "learn-ra-wetlands.mp3",
+      "mp3Bytes": 58557,
+      "timings": "learn-ra-wetlands.timings.json",
+      "durationMs": 9650
+    },
+    "ra-digital-archives": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "ra-digital-archives--en-AU.mp3",
+          "mp3Bytes": 135309,
+          "timings": "ra-digital-archives--en-AU.timings.json",
+          "durationMs": 22450
+        },
+        "en-GB": {
+          "mp3": "ra-digital-archives--en-GB.mp3",
+          "mp3Bytes": 139197,
+          "timings": "ra-digital-archives--en-GB.timings.json",
+          "durationMs": 23100
+        },
+        "en-IN": {
+          "mp3": "ra-digital-archives--en-IN.mp3",
+          "mp3Bytes": 138621,
+          "timings": "ra-digital-archives--en-IN.timings.json",
+          "durationMs": 23000
+        },
+        "en-US": {
+          "mp3": "ra-digital-archives--en-US.mp3",
+          "mp3Bytes": 137757,
+          "timings": "ra-digital-archives--en-US.timings.json",
+          "durationMs": 22850
+        }
+      },
+      "mp3": "ra-digital-archives.mp3",
+      "mp3Bytes": 120909,
+      "timings": "ra-digital-archives.timings.json",
+      "durationMs": 20050
+    },
+    "ra-glacier-hydrology": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "ra-glacier-hydrology--en-AU.mp3",
+          "mp3Bytes": 132573,
+          "timings": "ra-glacier-hydrology--en-AU.timings.json",
+          "durationMs": 22000
+        },
+        "en-GB": {
+          "mp3": "ra-glacier-hydrology--en-GB.mp3",
+          "mp3Bytes": 127245,
+          "timings": "ra-glacier-hydrology--en-GB.timings.json",
+          "durationMs": 21100
+        },
+        "en-IN": {
+          "mp3": "ra-glacier-hydrology--en-IN.mp3",
+          "mp3Bytes": 135597,
+          "timings": "ra-glacier-hydrology--en-IN.timings.json",
+          "durationMs": 22500
+        },
+        "en-US": {
+          "mp3": "ra-glacier-hydrology--en-US.mp3",
+          "mp3Bytes": 128973,
+          "timings": "ra-glacier-hydrology--en-US.timings.json",
+          "durationMs": 21400
+        }
+      },
+      "mp3": "ra-glacier-hydrology.mp3",
+      "mp3Bytes": 123933,
+      "timings": "ra-glacier-hydrology.timings.json",
+      "durationMs": 20550
+    },
+    "ra-urban-microclimates": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "read_aloud",
+      "accents": {
+        "en-AU": {
+          "mp3": "ra-urban-microclimates--en-AU.mp3",
+          "mp3Bytes": 121197,
+          "timings": "ra-urban-microclimates--en-AU.timings.json",
+          "durationMs": 20100
+        },
+        "en-GB": {
+          "mp3": "ra-urban-microclimates--en-GB.mp3",
+          "mp3Bytes": 121773,
+          "timings": "ra-urban-microclimates--en-GB.timings.json",
+          "durationMs": 20200
+        },
+        "en-IN": {
+          "mp3": "ra-urban-microclimates--en-IN.mp3",
+          "mp3Bytes": 129261,
+          "timings": "ra-urban-microclimates--en-IN.timings.json",
+          "durationMs": 21450
+        },
+        "en-US": {
+          "mp3": "ra-urban-microclimates--en-US.mp3",
+          "mp3Bytes": 122637,
+          "timings": "ra-urban-microclimates--en-US.timings.json",
+          "durationMs": 20350
+        }
+      },
+      "mp3": "ra-urban-microclimates.mp3",
+      "mp3Bytes": 136749,
+      "timings": "ra-urban-microclimates.timings.json",
+      "durationMs": 22700
+    },
+    "rl-lab-1": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-1.mp3",
+      "mp3Bytes": 174333,
+      "timings": "rl-lab-1.timings.json",
+      "durationMs": 28950
+    },
+    "rl-lab-2": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-2.mp3",
+      "mp3Bytes": 183837,
+      "timings": "rl-lab-2.timings.json",
+      "durationMs": 30550
+    },
+    "rl-lab-3": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-3.mp3",
+      "mp3Bytes": 162525,
+      "timings": "rl-lab-3.timings.json",
+      "durationMs": 27000
+    },
+    "rl-lab-4": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-4.mp3",
+      "mp3Bytes": 160221,
+      "timings": "rl-lab-4.timings.json",
+      "durationMs": 26600
+    },
+    "rl-lab-5": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-5.mp3",
+      "mp3Bytes": 144525,
+      "timings": "rl-lab-5.timings.json",
+      "durationMs": 24000
+    },
+    "rl-lab-6": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "retell_lecture",
+      "mp3": "rl-lab-6.mp3",
+      "mp3Bytes": 156909,
+      "timings": "rl-lab-6.timings.json",
+      "durationMs": 26050
+    },
+    "rs-step-1": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-1.mp3",
+      "mp3Bytes": 20109,
+      "timings": "rs-step-1.timings.json",
+      "durationMs": 3250
+    },
+    "rs-step-10": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-10.mp3",
+      "mp3Bytes": 40125,
+      "timings": "rs-step-10.timings.json",
+      "durationMs": 6600
+    },
+    "rs-step-11": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-11.mp3",
+      "mp3Bytes": 41709,
+      "timings": "rs-step-11.timings.json",
+      "durationMs": 6850
+    },
+    "rs-step-12": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-12.mp3",
+      "mp3Bytes": 38973,
+      "timings": "rs-step-12.timings.json",
+      "durationMs": 6400
+    },
+    "rs-step-13": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-13.mp3",
+      "mp3Bytes": 50349,
+      "timings": "rs-step-13.timings.json",
+      "durationMs": 8300
+    },
+    "rs-step-14": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-14.mp3",
+      "mp3Bytes": 54957,
+      "timings": "rs-step-14.timings.json",
+      "durationMs": 9050
+    },
+    "rs-step-15": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-15.mp3",
+      "mp3Bytes": 44445,
+      "timings": "rs-step-15.timings.json",
+      "durationMs": 7300
+    },
+    "rs-step-16": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-16.mp3",
+      "mp3Bytes": 56109,
+      "timings": "rs-step-16.timings.json",
+      "durationMs": 9250
+    },
+    "rs-step-2": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-2.mp3",
+      "mp3Bytes": 24573,
+      "timings": "rs-step-2.timings.json",
+      "durationMs": 4000
+    },
+    "rs-step-3": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-3.mp3",
+      "mp3Bytes": 20397,
+      "timings": "rs-step-3.timings.json",
+      "durationMs": 3300
+    },
+    "rs-step-4": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-4.mp3",
+      "mp3Bytes": 24573,
+      "timings": "rs-step-4.timings.json",
+      "durationMs": 4000
+    },
+    "rs-step-5": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-5.mp3",
+      "mp3Bytes": 30621,
+      "timings": "rs-step-5.timings.json",
+      "durationMs": 5000
+    },
+    "rs-step-6": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-6.mp3",
+      "mp3Bytes": 30045,
+      "timings": "rs-step-6.timings.json",
+      "durationMs": 4900
+    },
+    "rs-step-7": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-7.mp3",
+      "mp3Bytes": 35949,
+      "timings": "rs-step-7.timings.json",
+      "durationMs": 5900
+    },
+    "rs-step-8": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-8.mp3",
+      "mp3Bytes": 33357,
+      "timings": "rs-step-8.timings.json",
+      "durationMs": 5450
+    },
+    "rs-step-9": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "repeat_sentence",
+      "mp3": "rs-step-9.mp3",
+      "mp3Bytes": 35373,
+      "timings": "rs-step-9.timings.json",
+      "durationMs": 5800
+    },
+    "sgd-grid-assessment": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-assessment.mp3",
+      "mp3Bytes": 163245,
+      "timings": "sgd-grid-assessment.timings.json",
+      "durationMs": 27100
+    },
+    "sgd-grid-hybrid": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-hybrid.mp3",
+      "mp3Bytes": 160509,
+      "timings": "sgd-grid-hybrid.timings.json",
+      "durationMs": 26650
+    },
+    "sgd-grid-library": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-library.mp3",
+      "mp3Bytes": 136173,
+      "timings": "sgd-grid-library.timings.json",
+      "durationMs": 22600
+    },
+    "sgd-grid-plastic": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-plastic.mp3",
+      "mp3Bytes": 167421,
+      "timings": "sgd-grid-plastic.timings.json",
+      "durationMs": 27800
+    },
+    "sgd-grid-telehealth": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-telehealth.mp3",
+      "mp3Bytes": 165837,
+      "timings": "sgd-grid-telehealth.timings.json",
+      "durationMs": 27550
+    },
+    "sgd-grid-transit": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "summarize_group_discussion",
+      "mp3": "sgd-grid-transit.mp3",
+      "mp3Bytes": 152157,
+      "timings": "sgd-grid-transit.timings.json",
+      "durationMs": 25250
+    },
+    "sst-comp-antibiotics": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-antibiotics.mp3",
+      "mp3Bytes": 124221,
+      "timings": "sst-comp-antibiotics.timings.json",
+      "durationMs": 20600
+    },
+    "sst-comp-heat": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-heat.mp3",
+      "mp3Bytes": 144957,
+      "timings": "sst-comp-heat.timings.json",
+      "durationMs": 24050
+    },
+    "sst-comp-mangroves": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-mangroves.mp3",
+      "mp3Bytes": 174909,
+      "timings": "sst-comp-mangroves.timings.json",
+      "durationMs": 29050
+    },
+    "sst-comp-microplastics": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-microplastics.mp3",
+      "mp3Bytes": 150861,
+      "timings": "sst-comp-microplastics.timings.json",
+      "durationMs": 25050
+    },
+    "sst-comp-sleep": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-sleep.mp3",
+      "mp3Bytes": 151437,
+      "timings": "sst-comp-sleep.timings.json",
+      "durationMs": 25150
+    },
+    "sst-comp-snowmelt": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "summarize_spoken_text",
+      "mp3": "sst-comp-snowmelt.mp3",
+      "mp3Bytes": 140925,
+      "timings": "sst-comp-snowmelt.timings.json",
+      "durationMs": 23400
+    },
+    "wfd-drill-1": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-1.mp3",
+      "mp3Bytes": 36525,
+      "timings": "wfd-drill-1.timings.json",
+      "durationMs": 6000
+    },
+    "wfd-drill-10": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-10.mp3",
+      "mp3Bytes": 30333,
+      "timings": "wfd-drill-10.timings.json",
+      "durationMs": 4950
+    },
+    "wfd-drill-11": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-11.mp3",
+      "mp3Bytes": 35085,
+      "timings": "wfd-drill-11.timings.json",
+      "durationMs": 5750
+    },
+    "wfd-drill-12": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-12.mp3",
+      "mp3Bytes": 32925,
+      "timings": "wfd-drill-12.timings.json",
+      "durationMs": 5400
+    },
+    "wfd-drill-13": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-13.mp3",
+      "mp3Bytes": 33357,
+      "timings": "wfd-drill-13.timings.json",
+      "durationMs": 5450
+    },
+    "wfd-drill-14": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-14.mp3",
+      "mp3Bytes": 40557,
+      "timings": "wfd-drill-14.timings.json",
+      "durationMs": 6650
+    },
+    "wfd-drill-15": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-15.mp3",
+      "mp3Bytes": 30621,
+      "timings": "wfd-drill-15.timings.json",
+      "durationMs": 5000
+    },
+    "wfd-drill-16": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-16.mp3",
+      "mp3Bytes": 30045,
+      "timings": "wfd-drill-16.timings.json",
+      "durationMs": 4900
+    },
+    "wfd-drill-2": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-2.mp3",
+      "mp3Bytes": 30333,
+      "timings": "wfd-drill-2.timings.json",
+      "durationMs": 4950
+    },
+    "wfd-drill-3": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-3.mp3",
+      "mp3Bytes": 29037,
+      "timings": "wfd-drill-3.timings.json",
+      "durationMs": 4750
+    },
+    "wfd-drill-4": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-4.mp3",
+      "mp3Bytes": 32637,
+      "timings": "wfd-drill-4.timings.json",
+      "durationMs": 5350
+    },
+    "wfd-drill-5": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-5.mp3",
+      "mp3Bytes": 37245,
+      "timings": "wfd-drill-5.timings.json",
+      "durationMs": 6100
+    },
+    "wfd-drill-6": {
+      "accent": "en-GB",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-6.mp3",
+      "mp3Bytes": 30621,
+      "timings": "wfd-drill-6.timings.json",
+      "durationMs": 5000
+    },
+    "wfd-drill-7": {
+      "accent": "en-US",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-7.mp3",
+      "mp3Bytes": 30333,
+      "timings": "wfd-drill-7.timings.json",
+      "durationMs": 4950
+    },
+    "wfd-drill-8": {
+      "accent": "en-IN",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-8.mp3",
+      "mp3Bytes": 36237,
+      "timings": "wfd-drill-8.timings.json",
+      "durationMs": 5950
+    },
+    "wfd-drill-9": {
+      "accent": "en-AU",
+      "category": "studio",
+      "taskType": "write_from_dictation",
+      "mp3": "wfd-drill-9.mp3",
+      "mp3Bytes": 32349,
+      "timings": "wfd-drill-9.timings.json",
+      "durationMs": 5300
+    }
+  }
+}

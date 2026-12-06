@@ -4225,7 +4225,8 @@
     var d = (c.state && c.state.dashboard) || {};
     var lid = getLearnerId(c);
     var target = resolveTargetInfo(d);
-    if (!_profileDraft || _profileDraftLearner !== lid) {
+    var hasDash = Boolean(d && d.learnerId);
+    if (!_profileDraft || _profileDraftLearner !== lid || (!_profileDraft._hydrated && hasDash)) {
       _profileDraftLearner = lid;
       var savedReminders = true;
       try {
@@ -4233,6 +4234,7 @@
         if (r === "0") savedReminders = false;
       } catch (_e) {}
       _profileDraft = {
+        _hydrated: hasDash,
         displayName: looksAutoHandle(d.displayName) ? "" : (d.displayName || ""),
         targetPreset: target.id || "au_proficient",
         customFloors: Object.assign({ listening: 65, reading: 65, writing: 65, speaking: 65 }, target.skillFloors, d.customSkillFloors || {}),
