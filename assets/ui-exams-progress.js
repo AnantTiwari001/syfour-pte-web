@@ -3149,13 +3149,13 @@
       var prefix = nTitle ? nTitle + ': ' : '';
       var sess = sig.node ? resolveLearnSessionForNode(sig.node) : 'read-aloud';
       if (sig.signal === 'very_fast') {
-        coachChips.push('<span class="chip chip-warn" data-signal-chip="very_fast">' + icon('clock') + '<span>' + esc(prefix) + 'Slow down on rapid guesses</span></span>');
+        coachChips.push('<span class="chip chip-warn pte-wrap-chip" data-signal-chip="very_fast">' + icon('clock') + '<span>' + esc(prefix) + 'Slow down on rapid guesses</span></span>');
       } else if (sig.signal === 'wheel_spinning') {
-        coachChips.push('<button type="button" class="chip chip-flame pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' + icon('zap') + '<span>' + esc(prefix) + 'Switch to 2-min Core Trick</span></button>');
+        coachChips.push('<button type="button" class="chip chip-flame pte-coach-chip-btn pte-wrap-chip" data-core-trick-session="' + esc(sess) + '">' + icon('zap') + '<span>' + esc(prefix) + 'Switch to 2-min Core Trick</span></button>');
       } else if (sig.signal === 'many_hints') {
-        coachChips.push('<span class="chip chip-blue" data-signal-chip="many_hints">' + icon('help') + '<span>' + esc(prefix) + 'Try an unaided check next</span></span>');
+        coachChips.push('<span class="chip chip-blue pte-wrap-chip" data-signal-chip="many_hints">' + icon('help') + '<span>' + esc(prefix) + 'Try an unaided check next</span></span>');
       } else if (sig.signal === 'lapsing') {
-        coachChips.push('<button type="button" class="chip chip-violet pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' + icon('refresh') + '<span>' + esc(prefix) + 'Quick refresh due</span></button>');
+        coachChips.push('<button type="button" class="chip chip-violet pte-coach-chip-btn pte-wrap-chip" data-core-trick-session="' + esc(sess) + '">' + icon('refresh') + '<span>' + esc(prefix) + 'Quick refresh due</span></button>');
       }
     });
     confusions.forEach(function (conf) {
@@ -3164,7 +3164,7 @@
       var bTitle = ROOT_NODE_TITLES[conf.pair[1]] || conf.pair[1];
       var sess = resolveLearnSessionForNode(conf.pair[0]);
       coachChips.push(
-        '<button type="button" class="chip chip-violet pte-coach-chip-btn" data-core-trick-session="' + esc(sess) + '">' +
+        '<button type="button" class="chip chip-violet pte-coach-chip-btn pte-wrap-chip" data-core-trick-session="' + esc(sess) + '">' +
           icon('layers') +
           '<span>Review confused pair: ' + esc(aTitle) + ' vs ' + esc(bTitle) + '</span>' +
         '</button>'
@@ -4393,6 +4393,7 @@
         if (root.SyfourAudioEngine && _drillUi.recording) root.SyfourAudioEngine.cancelRecording();
         _drillUi.active = false;
         _drillUi.recording = false;
+        _drillUi.confidence = null;
         renderMistakeBankTab(container, ctx);
       };
     }
@@ -4573,11 +4574,16 @@
       };
       if (passed) {
         _drillUi.completedCount += 1;
+        _drillUi.confidence = null;
+        if (_drillUi.index + 1 < _drillUi.queue.length) {
+          toast(ctx, _drillUi.lastFeedback.text, 'ok');
+        }
         advanceDrillSprint(container, ctx);
         return;
       }
       _drillUi.itemShownAtMs = Date.now();
       _drillUi.attemptId = makeAttemptId('mistake_' + mistake.id);
+      _drillUi.confidence = null;
       renderMistakeBankTab(container, ctx);
     }).catch(function (err) {
       _drillUi.lastFeedback = { passed: false, text: err.message || 'Check failed — retry.' };
@@ -4730,7 +4736,7 @@
     var mapFit = report.mapFit || {};
     var cal = report.calibrationSummary || {};
     var orderSum = report.orderVariationSummary || {};
-    var mapStatus = mapFit.fits === true ? 'FITS' : (mapFit.reason || 'Pending');
+    var mapStatus = mapFit.fits === true ? 'FITS' : (mapFit.fits === false ? (mapFit.reason || 'Not shown') : (mapFit.reason || 'Pending'));
     var mapGainVal = mapFit.overOneIdea && typeof mapFit.overOneIdea.gain === 'number'
       ? ((mapFit.overOneIdea.gain >= 0 ? '+' : '') + mapFit.overOneIdea.gain.toFixed(3))
       : '—';
@@ -4740,7 +4746,7 @@
         '<div class="pte-rootlab-kpi">' +
           '<div class="pte-rootlab-kpi-label">Evidence Audit</div>' +
           '<div class="pte-rootlab-kpi-val">' + esc(String(audit.settledRows ?? 0)) + ' rows</div>' +
-          '<div class="pte-rootlab-kpi-sub">' + esc(String(audit.problemCount ?? 0)) + ' problems &middot; ' + esc(String(audit.conflictCount ?? 0)) + ' conflicts</div>' +
+          '<div class="pte-rootlab-kpi-sub">' + esc(String(audit.problemCount ?? 0)) + ' problems &middot; ' + esc(String(audit.conflictCount ?? 0)) + ' conflicts' + (audit.truncated ? ' &middot; truncated' : '') + '</div>' +
         '</div>' +
         '<div class="pte-rootlab-kpi">' +
           '<div class="pte-rootlab-kpi-label">Held-Out Checks</div>' +
@@ -4853,6 +4859,63 @@
         '</table></div>'
       : '<div class="coach-callout callout-ok">0 quality flags raised across ' + esc(String(qualityList.length)) + ' tracked item(s).</div>';
 
+    /* Optional v14.25 Root Lab Diagnostics (confidentErrors, itemParameters, orderEffects) */
+    var extraSummaryLines = [];
+    if (Array.isArray(report.confidentErrors)) {
+      var ceList = report.confidentErrors;
+      if (ceList.length > 0) {
+        var ceSummary = ceList.slice(0, 4).map(function (ce) {
+          if (!ce || typeof ce !== 'object') return '';
+          var nTitle = ROOT_NODE_TITLES[ce.node] || ce.node || 'Skill';
+          var pct = typeof ce.confidence === 'number' && isFinite(ce.confidence) ? (Math.round(ce.confidence * 100) + '%') : '—';
+          return esc(nTitle) + (ce.item ? ' (' + esc(ce.item) + ')' : '') + ' · ' + esc(pct);
+        }).filter(Boolean).join('; ');
+        extraSummaryLines.push('<div><strong>Confident Errors (' + esc(String(ceList.length)) + '):</strong> ' + (ceSummary || '—') + '</div>');
+      } else {
+        extraSummaryLines.push('<div><strong>Confident Errors:</strong> 0 active high-confidence slips</div>');
+      }
+    }
+    if (report.itemParameters && typeof report.itemParameters === 'object') {
+      var ip = report.itemParameters;
+      var diffs = ip.difficulties && typeof ip.difficulties === 'object' ? ip.difficulties : {};
+      var diffKeys = Object.keys(diffs);
+      var irtItems = ip.irt && ip.irt.items && typeof ip.irt.items === 'object' ? ip.irt.items : {};
+      var irtKeys = Object.keys(irtItems);
+      var topHardest = diffKeys
+        .filter(function (k) { return typeof diffs[k] === 'number' && isFinite(diffs[k]); })
+        .sort(function (a, b) { return diffs[b] - diffs[a]; })
+        .slice(0, 3)
+        .map(function (k) { return esc(k) + ' (' + (diffs[k] >= 0 ? '+' : '') + diffs[k].toFixed(2) + ')'; })
+        .join(', ');
+      extraSummaryLines.push(
+        '<div><strong>Item Parameters:</strong> ' +
+          esc(String(diffKeys.length)) + ' difficulty estimates, ' +
+          esc(String(irtKeys.length)) + ' Rasch-calibrated' +
+          (topHardest ? ' &mdash; hardest: ' + topHardest : '') +
+        '</div>'
+      );
+    }
+    if (Array.isArray(report.orderEffects)) {
+      var oeList = report.orderEffects;
+      if (oeList.length > 0) {
+        var oeSummary = oeList.slice(0, 3).map(function (oe) {
+          if (!oe || typeof oe !== 'object') return '';
+          var aTitle = ROOT_NODE_TITLES[oe.a] || oe.a || '?';
+          var bTitle = ROOT_NODE_TITLES[oe.b] || oe.b || '?';
+          return esc(aTitle) + ' vs ' + esc(bTitle) + ' (' + esc(String(oe.suggests || 'none')) + ')';
+        }).filter(Boolean).join('; ');
+        extraSummaryLines.push('<div><strong>Order Effects (' + esc(String(oeList.length)) + ' pairs):</strong> ' + (oeSummary || '—') + '</div>');
+      } else {
+        extraSummaryLines.push('<div><strong>Order Effects:</strong> 0 pairs analyzed yet</div>');
+      }
+    }
+    var extraDiagnosticsHtml = extraSummaryLines.length
+      ? '<div class="pte-rootlab-subsection" style="margin-top:16px;">' +
+          '<h3 class="pte-rootlab-subhead">Psychometric &amp; Trap Diagnostics</h3>' +
+          '<div class="coach-callout stack-xs" style="font-size:12.5px;line-height:1.5;">' + extraSummaryLines.join('') + '</div>' +
+        '</div>'
+      : '';
+
     slotEl.innerHTML =
       '<section class="card pte-rootlab-card" aria-label="Root Learning Intelligence & Empirical Lab">' +
         '<div class="card-head-row" style="margin-bottom:14px;">' +
@@ -4881,6 +4944,7 @@
             flagsHtml +
           '</div>' +
         '</div>' +
+        extraDiagnosticsHtml +
       '</section>';
 
     bindRootLabEvents(slotEl, ctx, adminKey, report);

@@ -76,7 +76,7 @@
       ".pte-lockin-sub{margin:0;font-size:13.5px;color:var(--ink-soft,#2b3b58);line-height:1.5;max-width:62ch;}" +
       ".pte-lockin-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0;}" +
       ".pte-lockin-backdrop{z-index:92;}" +
-      ".pte-lockin-modal{max-width:580px;max-height:92vh;overflow-y:auto;}" +
+      ".pte-lockin-modal{overflow-y:auto;}" +
       ".pte-lockin-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:8px;}" +
       ".pte-lockin-prompt{padding:15px 17px;border-radius:16px;background:var(--surface-tint,#f8fbff);border:2px solid var(--line,#e2ebfa);font-size:15.5px;line-height:1.6;color:var(--ink,#142038);font-weight:500;margin-bottom:14px;}" +
       ".pte-lockin-options{display:flex;flex-direction:column;gap:9px;margin-bottom:14px;}" +
@@ -107,6 +107,7 @@
       ".pte-next-moves-sub{margin-top:14px;padding-top:14px;border-top:1.5px dashed var(--line,#e2ebfa);}" +
       ".pte-next-moves-heading{font-family:var(--font-display);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted,#52627d);margin-bottom:8px;}" +
       ".pte-consent-card{background:linear-gradient(135deg,#f0fdfa 0%,#eff6ff 100%) !important;border-color:#99f6e4 !important;}" +
+      "@media (min-width:721px){.pte-lockin-modal{max-width:580px;max-height:92vh;}}" +
       "@media (max-width:720px){.pte-lockin-card{padding:17px 16px;}.pte-lockin-actions{width:100%;align-items:stretch;}.pte-lockin-actions .btn{width:100%;}}";
     document.head.appendChild(style);
   }
@@ -1237,8 +1238,10 @@
       if (ev.target === modal) closeAuthModal(true);
     });
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && !modal.classList.contains("hidden")) {
+      if (ev.key === "Escape" && !ev.defaultPrevented && !modal.classList.contains("hidden")) {
+        if (hasHigherOverlayOpen("authModal")) return;
         ev.preventDefault();
+        if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
         closeAuthModal(true);
       }
     });
@@ -1506,21 +1509,90 @@
     } catch (_e) {}
   }
 
+  function isDomElVisible(el) {
+    if (!el) return false;
+    var cur = el;
+    while (cur) {
+      if (cur.classList && typeof cur.classList.contains === "function" && cur.classList.contains("hidden")) return false;
+      if (cur.style && cur.style.display === "none") return false;
+      cur = cur.parentElement || null;
+    }
+    return true;
+  }
+
+  function isOverlayOpen(id) {
+    if (typeof document === "undefined") return false;
+    var el = typeof document.getElementById === "function" ? document.getElementById(id) : null;
+    if (el && isDomElVisible(el)) return true;
+    var portal = typeof document.getElementById === "function" ? document.getElementById("syfourLearnPortal") : null;
+    if (portal && typeof portal.querySelector === "function") {
+      var inPortal = portal.querySelector("#" + id);
+      if (inPortal && isDomElVisible(inPortal)) return true;
+    }
+    if (typeof document.querySelector === "function") {
+      var byQuery = document.querySelector("#" + id);
+      if (byQuery && isDomElVisible(byQuery)) return true;
+    }
+    return false;
+  }
+
+  function hasHigherOverlayOpen(currentId) {
+    if (typeof document === "undefined") return false;
+    var layers = [
+      { id: "bugSnipOverlay", z: 150 },
+      { id: "adminBugDetailModal", z: 145 },
+      { id: "confirmBackdrop", z: 145 },
+      { id: "bugReportModal", z: 140 },
+      { id: "pteCycleBackdrop", z: 95 },
+      { id: "lockInModal", z: 92 },
+      { id: "raGuideModal", z: 85 },
+      { id: "authModal", z: 85 },
+      { id: "learnGuideDrawerBackdrop", z: 80 },
+      { id: "guideDrawer", z: 80 }
+    ];
+    var currentZ = 0;
+    for (var i = 0; i < layers.length; i++) {
+      if (layers[i].id === currentId) {
+        currentZ = layers[i].z;
+        break;
+      }
+    }
+    if (typeof document.querySelector === "function") {
+      var confirmAny = document.querySelector(".confirm-backdrop");
+      if (confirmAny && isDomElVisible(confirmAny) && 145 > currentZ) return true;
+    }
+    for (var j = 0; j < layers.length; j++) {
+      var l = layers[j];
+      if (l.id === currentId) continue;
+      if (l.z > currentZ && isOverlayOpen(l.id)) return true;
+    }
+    return false;
+  }
+
   function shouldTriggerSoftSignup(ctx, triggerKind) {
     var c = rememberCtx(ctx);
     if (!isGuestUser(c)) return false;
 
     if (typeof document !== "undefined") {
       if (document.body && document.body.classList.contains("exam-open")) return false;
-      var examOv = document.getElementById("examOverlay");
-      if (examOv && !examOv.classList.contains("hidden")) return false;
-      var authOv = document.getElementById("authModal");
-      if (authOv && !authOv.classList.contains("hidden")) return false;
-      var guideOv = document.getElementById("guideDrawer");
-      if (guideOv && !guideOv.classList.contains("hidden")) return false;
-      var lockInOv = document.getElementById("lockInModal");
-      if (lockInOv && !lockInOv.classList.contains("hidden")) return false;
-      if (document.querySelector('.recorder[data-state="recording"]')) return false;
+      if (
+        isOverlayOpen("examOverlay") ||
+        isOverlayOpen("authModal") ||
+        isOverlayOpen("guideDrawer") ||
+        isOverlayOpen("lockInModal") ||
+        isOverlayOpen("pteCycleBackdrop") ||
+        isOverlayOpen("raGuideModal") ||
+        isOverlayOpen("learnGuideDrawerBackdrop") ||
+        isOverlayOpen("confirmBackdrop") ||
+        isOverlayOpen("bugReportModal") ||
+        isOverlayOpen("adminBugDetailModal") ||
+        isOverlayOpen("bugSnipOverlay")
+      ) return false;
+      if (typeof document.querySelector === "function") {
+        var confirmOv = document.querySelector(".confirm-backdrop");
+        if (confirmOv && isDomElVisible(confirmOv)) return false;
+        if (document.querySelector('.recorder[data-state="recording"]')) return false;
+      }
     }
 
     if (global.SyfourAudioEngine && typeof global.SyfourAudioEngine.isRecording === "function" && global.SyfourAudioEngine.isRecording()) {
@@ -2053,8 +2125,10 @@
         if (ev.target === wrap) closeGuideDrawer();
       });
       document.addEventListener("keydown", function (ev) {
-        if (ev.key === "Escape" && !wrap.classList.contains("hidden")) {
+        if (ev.key === "Escape" && !ev.defaultPrevented && !wrap.classList.contains("hidden")) {
+          if (hasHigherOverlayOpen("guideDrawer")) return;
           ev.preventDefault();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
           closeGuideDrawer();
         }
       });
@@ -2184,7 +2258,7 @@
     var d = (c.state && c.state.dashboard) || {};
     var cr = d.continuousReadiness || {};
     var streak = typeof cr.streakDays === "number" ? cr.streakDays : (d.studyStreakDays || 0);
-    var xpTotal = typeof cr.xpTotal === "number" ? cr.xpTotal : (d.xpTotal || 0);
+    var xpTotal = Math.max(typeof cr.xpTotal === "number" ? cr.xpTotal : 0, typeof d.xpTotal === "number" ? d.xpTotal : 0);
     var level = typeof cr.level === "number" ? cr.level : Math.max(1, Math.floor(xpTotal / 100) + 1);
     var levelTitle = cr.levelTitle || (level === 1 ? "Getting Started" : "Steady Builder");
     var xpInto = typeof cr.xpIntoLevel === "number" ? cr.xpIntoLevel : (xpTotal % 100);
@@ -3274,8 +3348,10 @@
         if (ev.target === modal) closeLockInModal(ctx);
       });
       document.addEventListener("keydown", function (ev) {
-        if (ev.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+        if (ev.key === "Escape" && !ev.defaultPrevented && modal && !modal.classList.contains("hidden")) {
+          if (hasHigherOverlayOpen("lockInModal")) return;
           ev.preventDefault();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
           closeLockInModal(ctx);
         }
       });
@@ -3290,10 +3366,16 @@
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.add("hidden");
     try {
-      if (_lockInReturnFocus && typeof _lockInReturnFocus.focus === "function") _lockInReturnFocus.focus();
+      if (_lockInReturnFocus && _lockInReturnFocus.isConnected !== false && typeof _lockInReturnFocus.focus === "function") {
+        _lockInReturnFocus.focus();
+      } else {
+        var mainEl = document.getElementById("main");
+        if (mainEl && typeof mainEl.focus === "function") mainEl.focus();
+      }
     } catch (_e) {}
-    if (_lockInState.submittedAny) {
+    if (_lockInState.submittedAny || _lockInState.needsHomeRefresh) {
       _lockInState.submittedAny = false;
+      _lockInState.needsHomeRefresh = false;
       syncShellChrome(c);
       if (!c.state || !c.state.view || c.state.view === "home") {
         renderHome(null, c);
@@ -3328,7 +3410,10 @@
       }
     }
 
-    var xpAwarded = res && typeof res.xpAwarded === "number" ? res.xpAwarded : fallbackXp;
+    var defaultXp = typeof fallbackXp === "number" ? fallbackXp : 25;
+    var xpAwarded = res && typeof res.xpEarned === "number"
+      ? res.xpEarned
+      : (res && typeof res.xpAwarded === "number" ? res.xpAwarded : defaultXp);
     if (res && res.continuousReadiness && typeof res.continuousReadiness === "object") {
       d.continuousReadiness = d.readiness = res.continuousReadiness;
       if (typeof res.continuousReadiness.xpTotal === "number") d.xpTotal = res.continuousReadiness.xpTotal;
@@ -3412,7 +3497,12 @@
 
     var feedbackHtml = "";
     if (res) {
-      var xpAwarded = typeof res.xpAwarded === "number" ? res.xpAwarded : 25;
+      var xpAwarded = typeof res.xpEarned === "number"
+        ? res.xpEarned
+        : (typeof res.xpAwarded === "number" ? res.xpAwarded : 25);
+      var xpChipHtml = xpAwarded > 0
+        ? '<span class="chip chip-violet">+' + escHtml(xpAwarded) + " XP</span>"
+        : '<span class="chip chip-neutral">Already recorded · +0 XP</span>';
       var caughtList = Array.isArray(res.caughtMisconceptions) ? res.caughtMisconceptions : [];
       var fbHeading = res.isCorrect ? "Right!" : "Watch out for this trap";
       var fbFallback = res.isCorrect
@@ -3422,7 +3512,7 @@
         '<div class="pte-lockin-feedback' + (res.isCorrect ? "" : " is-trap") + '" role="status" aria-live="polite">' +
           '<div class="pte-lockin-fb-head">' +
             '<span class="pte-lockin-fb-title">' + escHtml(fbHeading) + "</span>" +
-            '<span class="chip chip-violet">+' + escHtml(xpAwarded) + " XP</span>" +
+            xpChipHtml +
           "</div>" +
           '<p class="pte-lockin-fb-body">' + escHtml(res.explanation || fbFallback) + "</p>" +
           (caughtList.length > 0
@@ -3451,7 +3541,7 @@
           '<div class="pte-lockin-meta">' +
             '<span class="chip chip-blue">' + escHtml(horizonText) + "</span>" +
             '<span class="chip chip-violet">' + escHtml(proofText) + "</span>" +
-            '<span class="chip chip-gold">+25 XP</span>' +
+            (!res ? '<span class="chip chip-gold">+25 XP</span>' : "") +
             (totalDueNow > 0 && !res ? '<span class="chip chip-neutral">' + totalDueNow + " due</span>" : "") +
           "</div>" +
           '<h2 class="modal-title" id="lockInModalTitle">' + escHtml(skillTitle) + "</h2>" +
@@ -3506,7 +3596,9 @@
               payload.confidence = _lockInState.selectedConfidence;
             }
             var resOut = await callApi(c, "/api/learn/submit-check", payload);
-            var xpEarned = resOut && typeof resOut.xpAwarded === "number" ? resOut.xpAwarded : 25;
+            var xpEarned = resOut && typeof resOut.xpEarned === "number"
+              ? resOut.xpEarned
+              : (resOut && typeof resOut.xpAwarded === "number" ? resOut.xpAwarded : 25);
             var remainingQueue = applyCheckSubmissionToDashboard(c, active, resOut, xpEarned);
             _lockInState.submittedAny = true;
             _lockInState.completedCount += 1;
@@ -3518,9 +3610,11 @@
               rightOptionId: (resOut && resOut.rightOptionId) || "",
               explanation: (resOut && resOut.explanation) || "",
               caughtMisconceptions: (resOut && Array.isArray(resOut.caughtMisconceptions)) ? resOut.caughtMisconceptions : [],
+              xpEarned: xpEarned,
               xpAwarded: xpEarned
             };
-            showToast(c, (_lockInState.result.isCorrect ? "Right! +" : "Check reviewed! +") + xpEarned + " XP", _lockInState.result.isCorrect ? "ok" : "info");
+            var xpToastSuffix = xpEarned > 0 ? ("+" + xpEarned + " XP") : "already recorded (+0 XP)";
+            showToast(c, (_lockInState.result.isCorrect ? "Right! " : "Check reviewed! ") + xpToastSuffix, _lockInState.result.isCorrect ? "ok" : "info");
             renderLockInModalBody(c);
           } catch (err) {
             showToast(c, "Couldn't submit check: " + (err && err.message ? err.message : "try again"), "err");
@@ -3559,13 +3653,14 @@
     if (!modal) return;
 
     _lockInState.submittedAny = false;
+    _lockInState.needsHomeRefresh = false;
     _lockInState.completedCount = 0;
     _lockInState.xpEarnedSession = 0;
 
     var refreshPromise = callApi(c, "/api/learn/due-checks?learnerId=" + encodeURIComponent(getLearnerId(c)))
       .then(function (res) {
         var fresh = extractChecksFromResponse(res);
-        if (fresh && fresh.length > 0) {
+        if (Array.isArray(fresh)) {
           if (c.state && c.state.dashboard) {
             c.state.dashboard.dueUnderstandingChecks = fresh.slice();
             if (c.state.dashboard.rootIntelligence && typeof c.state.dashboard.rootIntelligence === "object") {
@@ -3584,11 +3679,29 @@
       if (fetched && fetched.length > 0) checks = fetched;
     } else {
       refreshPromise.then(function (fresh) {
-        if (!fresh || fresh.length === 0) return;
-        if (_lockInState.result || _lockInState.submitting || _lockInState.selectedChoiceId) return;
+        if (!Array.isArray(fresh)) return;
+        if (
+          _lockInState.result ||
+          _lockInState.submitting ||
+          _lockInState.selectedChoiceId !== null ||
+          _lockInState.selectedConfidence !== null ||
+          _lockInState.submittedAny ||
+          _lockInState.completedCount > 0
+        ) return;
+        if (modal.classList.contains("hidden")) return;
+        if (fresh.length === 0) {
+          setActiveLockInCheck(null, []);
+          _lockInState.needsHomeRefresh = true;
+          renderLockInModalBody(c);
+          syncShellChrome(c);
+          if (!c.state || !c.state.view || c.state.view === "home") {
+            renderHome(null, c);
+          }
+          return;
+        }
         var curIds = _lockInState.queue.map(function (q) { return q.id; }).join("|");
         var freshIds = fresh.map(function (q) { return q.id; }).join("|");
-        if (freshIds && freshIds !== curIds && !modal.classList.contains("hidden")) {
+        if (freshIds && freshIds !== curIds) {
           setActiveLockInCheck(fresh[0], fresh);
           renderLockInModalBody(c);
         }
@@ -4459,17 +4572,14 @@
           "</div>" +
 
           '<div class="card" id="profileSecPrivacy">' +
-            '<div class="card-header">' +
-              "<div>" +
-                '<div class="card-title">Learning Science &amp; Privacy</div>' +
-                '<div class="card-subtitle">Control optional anonymous research sharing</div>' +
-              "</div>" +
+            '<div class="card-head-row" style="margin-bottom:14px;">' +
+              '<div><h2 class="card-title">Learning Science &amp; Privacy</h2><p class="card-sub">Control optional anonymous research sharing.</p></div>' +
             "</div>" +
             '<label class="nepali-opt-row pte-consent-card" for="profResearchConsent">' +
               '<input type="checkbox" id="profResearchConsent" ' + (draft.researchConsent ? "checked" : "") + " />" +
               "<div>" +
                 "<strong>Help Improve Syfour Learning Science (Optional Anonymous Study)</strong>" +
-                "<span>Allow Syfour to include your anonymous study timing, spacing intervals, and teaching-format comparisons (attested learning-science research). Unchecked by default; toggle anytime.</span>" +
+                "<small>Allow Syfour to include your anonymous study timing, spacing intervals, and teaching-format comparisons (attested learning-science research). Unchecked by default; toggle anytime.</small>" +
               "</div>" +
             "</label>" +
           "</div>" +

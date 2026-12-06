@@ -474,13 +474,14 @@
       ".wp-auto-tag{font-family:var(--font-display);font-size:10.5px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;}",
       ".wp-heard-line{font-size:13px;color:#dbeafe;margin-bottom:10px;}",
       ".ra-retry-box{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);font-size:12.5px;color:#e2ebfa;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}",
-      ".pte-stand-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-family:var(--font-display);font-size:11px;font-weight:800;line-height:1.25;border:1.5px solid transparent;white-space:nowrap;}",
-      ".pte-stand-pill.is-held{background:var(--emerald-soft);color:var(--emerald-ink);border-color:var(--emerald-line);}",
-      ".pte-stand-pill.is-ontrack{background:var(--blue-soft);color:var(--blue-hover);border-color:var(--blue-line);}",
-      ".pte-stand-pill.is-tocheck{background:var(--gold-soft);color:var(--gold-ink);border-color:var(--gold-line);}",
-      ".pte-stand-pill.is-learning{background:var(--violet-soft);color:var(--violet-ink);border-color:var(--violet-line);}",
-      ".pte-stand-pill.is-new{background:var(--fill);color:var(--muted);border-color:var(--line);}",
-      ".pte-firstmove-hint{display:inline-flex;align-items:center;gap:5px;margin-top:9px;padding:4px 10px;border-radius:10px;background:var(--violet-soft);border:1.5px solid var(--violet-line);color:var(--violet-ink);font-family:var(--font-display);font-size:11.5px;font-weight:800;line-height:1.3;text-align:left;}",
+      ".pte-stand-pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:4px 10px;border-radius:999px;font-family:var(--font-display);font-size:11.5px;font-weight:800;line-height:1.2;border:1.5px solid var(--border);background:var(--fill);color:var(--ink-soft);white-space:nowrap;flex-shrink:0;}",
+      ".pte-stand-pill.is-held{background:linear-gradient(135deg,#059669 0%,#047857 100%);color:#ffffff;border-color:#065f46;}",
+      ".pte-stand-pill.is-ontrack{background:var(--emerald-soft);color:#065f46;border-color:var(--emerald-line);}",
+      ".pte-stand-pill.is-tocheck{background:var(--blue-soft);color:var(--blue-hover);border-color:var(--blue-line);}",
+      ".pte-stand-pill.is-learning{background:var(--gold-soft);color:var(--gold-ink);border-color:var(--gold-line);}",
+      ".pte-stand-pill.is-unsteady{background:var(--coral-soft);color:var(--coral-ink);border-color:var(--coral-line);}",
+      ".pte-stand-pill.is-new{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;}",
+      ".pte-firstmove-hint{display:inline-flex;align-items:center;gap:5px;margin-top:9px;padding:4px 10px;border-radius:10px;background:var(--violet-soft);border:1.5px solid var(--violet-line);color:var(--violet-ink);font-family:var(--font-display);font-size:11.5px;font-weight:800;line-height:1.3;text-align:left;max-width:100%;}",
       "button.pte-firstmove-hint{cursor:pointer;transition:background 130ms ease,border-color 130ms ease;}",
       "button.pte-firstmove-hint:hover{background:#e9e0ff;border-color:var(--violet);}",
       ".pte-core-trick-btn{background:linear-gradient(135deg,#f3eeff 0%,#e0eeff 100%);border:2px solid var(--violet-line);color:var(--violet-ink);height:38px;padding:0 12px;border-radius:11px;font-family:var(--font-display);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;cursor:pointer;transition:transform 90ms ease,border-color 140ms ease,box-shadow 140ms ease;}",
@@ -492,8 +493,8 @@
       ".pte-firstmove-dismiss{width:28px;height:28px;border-radius:9px;border:1.5px solid var(--line);background:rgba(255,255,255,0.85);color:var(--muted);font-size:16px;line-height:1;display:inline-grid;place-items:center;cursor:pointer;}",
       ".pte-firstmove-dismiss:hover{color:var(--ink);border-color:var(--border);background:#ffffff;}",
       ".pte-trap-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--coral-soft);border:1.5px solid var(--coral-line);color:var(--coral-ink);font-family:var(--font-display);font-size:11.5px;font-weight:800;}",
-      ".pte-cycle-backdrop{position:fixed;inset:0;z-index:90;background:rgba(20,32,56,0.52);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:grid;place-items:center;padding:18px;overflow-y:auto;}",
-      ".pte-cycle-modal{width:100%;max-width:740px;max-height:calc(100vh - 36px);overflow-y:auto;background:var(--surface);border:2px solid var(--border);border-radius:24px;box-shadow:0 24px 64px rgba(20,32,56,0.3);padding:24px 26px;display:flex;flex-direction:column;gap:16px;animation:popBounce 180ms var(--ease-out);}",
+      ".pte-cycle-backdrop{position:fixed;inset:0;z-index:95;background:rgba(20,32,56,0.5);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;}",
+      ".pte-cycle-modal{width:100%;max-width:720px;max-height:calc(100dvh - 32px);overflow-y:auto;background:var(--surface);border:2px solid var(--border);border-radius:24px;box-shadow:0 24px 64px rgba(20,32,56,0.28);padding:24px 26px;display:flex;flex-direction:column;gap:16px;animation:popBounce 180ms var(--ease-out);}",
       ".pte-cycle-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}",
       ".pte-cycle-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}",
       ".pte-cycle-step-pill{display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:13px;border:2px solid var(--line);background:var(--surface-tint);color:var(--muted);font-family:var(--font-display);font-size:12px;font-weight:800;text-align:left;cursor:pointer;transition:border-color 120ms ease,background 120ms ease;}",
@@ -528,14 +529,16 @@
       ".pte-cycle-checklist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.5;}",
       ".pte-cycle-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1.5px solid var(--line);}",
       ".pte-cert-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}",
-      ".pte-cert-bar{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 9px;border-radius:13px;background:var(--surface-tint);border:1.5px solid var(--line);}",
-      ".pte-cert-label{font-family:var(--font-display);font-size:11.5px;font-weight:800;color:var(--muted);margin-right:2px;}",
-      ".pte-cert-chip{padding:4px 10px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink-soft);font-family:var(--font-display);font-size:11.5px;font-weight:700;cursor:pointer;transition:background 120ms ease,border-color 120ms ease,color 120ms ease;}",
+      ".card > .pte-cert-wrap{margin-top:14px;}",
+      ".pte-cert-bar{margin-top:14px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface-tint);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}",
+      ".pte-cert-wrap .pte-cert-bar{margin-top:0;}",
+      ".pte-cert-label{font-family:var(--font-display);font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-right:2px;}",
+      ".pte-cert-chip{min-height:34px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--border);background:#ffffff;color:var(--ink-soft);font-family:var(--font-display);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background 120ms ease,border-color 120ms ease,color 120ms ease;}",
       ".pte-cert-chip:hover{border-color:var(--blue);color:var(--blue-hover);background:var(--blue-soft);}",
-      ".pte-cert-chip.is-active{background:var(--blue);border-color:var(--blue-hover);color:#ffffff;box-shadow:0 2px 6px rgba(37,99,235,0.22);}",
-      ".pte-cert-toggle{background:transparent;border:1.5px dashed var(--border);border-radius:999px;padding:4px 10px;font-family:var(--font-display);font-size:11.5px;font-weight:700;color:var(--muted);cursor:pointer;}",
+      ".pte-cert-chip.is-active{background:#142038;border-color:#142038;color:#ffffff;box-shadow:0 2px 8px rgba(20,32,56,0.22);}",
+      ".pte-cert-toggle{background:transparent;border:1.5px dashed var(--border);border-radius:999px;padding:5px 11px;font-family:var(--font-display);font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;}",
       ".pte-cert-toggle:hover{border-color:var(--blue);color:var(--blue-hover);}",
-      "@media (max-width:720px){.pte-cycle-backdrop{place-items:end center;padding:0;}.pte-cycle-modal{max-width:100%;max-height:calc(100dvh - 16px);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));}.pte-cycle-steps{grid-template-columns:1fr;}.pte-cycle-contrast{grid-template-columns:1fr;}}",
+      "@media (max-width:720px){.pte-cycle-backdrop{align-items:flex-end;padding:0;}.pte-cycle-modal{max-width:100%;max-height:calc(100dvh - 16px);border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));}.pte-cycle-steps{grid-template-columns:1fr;}.pte-cycle-contrast{grid-template-columns:1fr;}}",
       "@media (max-width:600px){.ra-key-grid{grid-template-columns:1fr;}}"
     ].join("\n");
     if (document.head.firstChild) {
@@ -747,10 +750,13 @@
     if (skill.standing === "on_track") {
       return { label: "On Track", cls: "is-ontrack" };
     }
+    if (skill.standing === "unsteady" || skill.status === "needs_another_look") {
+      return { label: "Unsteady", cls: "is-unsteady" };
+    }
     if (skill.standing === "to_check" || skill.dueNow) {
       return { label: "Check Due", cls: "is-tocheck" };
     }
-    if (skill.status === "learning" || skill.status === "needs_another_look" || skill.standing === "unsteady" || skill.status === "learned") {
+    if (skill.status === "learning" || skill.status === "practised" || skill.status === "learned" || Number(skill.attempts || 0) > 0) {
       return { label: "Learning", cls: "is-learning" };
     }
     return { label: "New", cls: "is-new" };
@@ -811,6 +817,13 @@
     };
   }
 
+  function formatCertaintyToggleLabel(val) {
+    if (typeof val !== "number" || !isFinite(val)) return "";
+    if (val <= 0.4) return "Not sure";
+    if (val <= 0.8) return "Fairly sure";
+    return "Quite sure";
+  }
+
   function renderConfidenceBarHtml(ui, sessionId, opts) {
     var o = opts || {};
     var tr = ensureItemTracking(ui, sessionId, (ui.itemTracking && ui.itemTracking[sessionId] && ui.itemTracking[sessionId].itemKey) || sessionId);
@@ -831,7 +844,7 @@
       return (
         '<div class="pte-cert-wrap" data-cert-wrap="' + esc(sessionId) + '">' +
           '<button type="button" class="pte-cert-toggle js-cert-toggle" data-cert-session="' + esc(sessionId) + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
-            (typeof selected === "number" ? "Certainty: " + selected : (isOpen ? "Hide certainty" : "Rate certainty (optional)")) +
+            (typeof selected === "number" ? "Certainty: " + formatCertaintyToggleLabel(selected) : (isOpen ? "Hide certainty" : "Rate certainty (optional)")) +
           '</button>' +
           '<div class="pte-cert-bar' + (isOpen ? "" : " hidden") + '" role="group" aria-label="Answer certainty">' +
             '<span class="pte-cert-label">How sure?</span>' +
@@ -870,7 +883,7 @@
       }
       if (toggleBtn) {
         var open = bar && !bar.classList.contains("hidden");
-        toggleBtn.textContent = typeof sel === "number" ? ("Certainty: " + sel) : (open ? "Hide certainty" : "Rate certainty (optional)");
+        toggleBtn.textContent = typeof sel === "number" ? ("Certainty: " + formatCertaintyToggleLabel(sel)) : (open ? "Hide certainty" : "Rate certainty (optional)");
         toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
       }
     }
@@ -968,7 +981,10 @@
     var payload = Object.assign({}, rawRes || {});
     if (!payload.questionType && fallbackQuestionType) payload.questionType = fallbackQuestionType;
     if (!payload.sessionId && sessionId) payload.sessionId = sessionId;
-    if (payload.xpAwarded == null && typeof fallbackXp === "number") payload.xpAwarded = fallbackXp;
+    if (payload.xpAwarded == null) {
+      if (typeof payload.xpEarned === "number") payload.xpAwarded = payload.xpEarned;
+      else if (typeof fallbackXp === "number") payload.xpAwarded = fallbackXp;
+    }
     try {
       ctx.onPracticeScored(payload);
     } catch (_) {}
@@ -1534,6 +1550,27 @@
   }
 
   var _portalCloseCb = null;
+  var _portalReturnFocus = null;
+
+  function savePortalReturnFocus() {
+    if (typeof document === "undefined") return;
+    var portal = document.getElementById("syfourLearnPortal");
+    var ae = document.activeElement;
+    if (ae && ae !== document.body && (!portal || !portal.contains(ae))) {
+      _portalReturnFocus = ae;
+    }
+  }
+
+  function focusPortalDialog(portal) {
+    if (!portal) return;
+    var target = portal.querySelector('[role="dialog"], .pte-cycle-modal, .modal-card, .guide-drawer');
+    if (target) {
+      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      try { target.focus({ preventScroll: true }); } catch (_) {
+        try { target.focus(); } catch (_2) {}
+      }
+    }
+  }
 
   function closePortal() {
     _activeCycleToken += 1;
@@ -1548,11 +1585,19 @@
     if (typeof cb === "function") {
       try { cb(); } catch (_) {}
     }
+    var ret = _portalReturnFocus;
+    _portalReturnFocus = null;
+    if (ret && typeof ret.focus === "function" && typeof document !== "undefined" && document.body && document.body.contains(ret)) {
+      try { ret.focus({ preventScroll: true }); } catch (_) {
+        try { ret.focus(); } catch (_2) {}
+      }
+    }
   }
 
   function openCoreTrickModal(ctx, sessionId, opts) {
     var portal = getPortal();
     if (!portal) return;
+    savePortalReturnFocus();
     var o = opts || {};
     var canonicalSid = normalizeSessionId(sessionId) || String(sessionId || "read-aloud");
     var meta = getSessionMeta(canonicalSid);
@@ -1583,7 +1628,7 @@
 
     function renderCycleLoading() {
       portal.innerHTML =
-        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle" tabindex="-1">' +
           '<div class="pte-cycle-modal">' +
             '<div class="pte-cycle-head">' +
               '<div>' +
@@ -1599,11 +1644,12 @@
           '</div>' +
         '</div>';
       wireShellHandlers();
+      focusPortalDialog(portal);
     }
 
     function renderCycleFallback(errMsg) {
       portal.innerHTML =
-        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+        '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle" tabindex="-1">' +
           '<div class="pte-cycle-modal">' +
             '<div class="pte-cycle-head">' +
               '<div>' +
@@ -1626,6 +1672,7 @@
           '</div>' +
         '</div>';
       wireShellHandlers();
+      focusPortalDialog(portal);
       var retryBtn = portal.querySelector(".js-cycle-retry");
       if (retryBtn) {
         retryBtn.addEventListener("click", function () {
@@ -1789,7 +1836,7 @@
               cls += " is-selected";
             }
             return (
-              '<button type="button" class="' + cls + ' js-hinge-opt" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (cycleState.hingeChoiceId === opt.id ? "true" : "false") + '">' +
+              '<button type="button" class="' + cls + ' js-hinge-opt" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (cycleState.hingeChoiceId === opt.id ? "true" : "false") + '"' + (cycleState.cycleResult ? " disabled" : "") + '>' +
                 '<span class="pte-cycle-opt-key">' + esc(opt.id) + '</span>' +
                 '<span>' + esc(opt.text) + '</span>' +
               '</button>'
@@ -1882,14 +1929,16 @@
 
         var resultFeedbackHtml = "";
         if (cr) {
-          var xpAwarded = typeof cr.xpAwarded === "number" ? cr.xpAwarded : 30;
+          var xpAwarded = (typeof cr.xpEarned === "number" ? cr.xpEarned : (typeof cr.xpAwarded === "number" ? cr.xpAwarded : 30));
           resultFeedbackHtml =
             '<div class="celebrate-banner">' +
               '<div>' +
-                '<div style="font-family:var(--font-display);font-size:17px;font-weight:800;color:var(--emerald-ink)">Core Trick Complete! +' + xpAwarded + ' XP</div>' +
+                '<div style="font-family:var(--font-display);font-size:17px;font-weight:800;color:var(--emerald-ink)">Core Trick Complete!' + (xpAwarded > 0 ? ' +' + xpAwarded + ' XP' : '') + '</div>' +
                 '<div class="muted" style="font-size:13px">You are ready to apply this rule inside live studio practice.</div>' +
               '</div>' +
-              '<span class="chip chip-ok">+' + xpAwarded + ' XP Earned</span>' +
+              (xpAwarded > 0
+                ? '<span class="chip chip-ok">+' + xpAwarded + ' XP Earned</span>'
+                : '<span class="chip chip-neutral">Completed</span>') +
             '</div>' +
             '<div class="coach-callout ' + (cr.fadedCorrect ? "callout-ok" : "callout-err") + '">' +
               '<strong>' + (cr.fadedCorrect ? "Final Step Spot On!" : "Final Step Answer: " + esc(cr.fadedRightOptionId || "")) + '</strong><br/>' +
@@ -1952,7 +2001,7 @@
           var isLocked = sd.num > cycleState.maxUnlockedStep;
           var cls = "pte-cycle-step-pill" + (isActive ? " is-active" : "") + (isDone && !isActive ? " is-done" : "") + (isLocked ? " is-locked" : "");
           return (
-            '<button type="button" class="' + cls + ' js-cycle-step-tab" data-step="' + sd.num + '"' + (isLocked ? " disabled" : "") + '>' +
+            '<button type="button" role="tab" aria-selected="' + (isActive ? "true" : "false") + '" class="' + cls + ' js-cycle-step-tab" data-step="' + sd.num + '"' + (isLocked ? " disabled" : "") + '>' +
               '<span class="pte-cycle-step-num">' + (isDone && !isActive ? "&#10003;" : sd.num) + '</span>' +
               '<span>' + esc(sd.label) + '</span>' +
             '</button>'
@@ -1963,7 +2012,7 @@
         var activeSkill = getRootSkillForSession(ctx, canonicalSid);
 
         portal.innerHTML =
-          '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle">' +
+          '<div class="pte-cycle-backdrop" id="pteCycleBackdrop" role="dialog" aria-modal="true" aria-labelledby="pteCycleTitle" tabindex="-1">' +
             '<div class="pte-cycle-modal">' +
               '<div class="pte-cycle-head">' +
                 '<div>' +
@@ -1982,6 +2031,7 @@
           '</div>';
 
         wireShellHandlers();
+        focusPortalDialog(portal);
 
         Array.prototype.forEach.call(portal.querySelectorAll(".js-cycle-step-tab"), function (b) {
           b.addEventListener("click", function () {
@@ -2162,17 +2212,17 @@
                   dash.xpTotal = res.xpTotal;
                   if (dash.continuousReadiness) dash.continuousReadiness.xpTotal = res.xpTotal;
                 } else if (!ctx || typeof ctx.onPracticeScored !== "function") {
-                  var fallbackAdd = (res && typeof res.xpAwarded === "number") ? res.xpAwarded : 30;
+                  var fallbackAdd = res ? (typeof res.xpEarned === "number" ? res.xpEarned : (typeof res.xpAwarded === "number" ? res.xpAwarded : 30)) : 30;
                   dash.xpTotal = (Number(dash.xpTotal) || 0) + fallbackAdd;
                   if (dash.continuousReadiness) dash.continuousReadiness.xpTotal = dash.xpTotal;
                 }
               }
-              var xpEarned = (res && typeof res.xpAwarded === "number") ? res.xpAwarded : 30;
+              var xpEarned = res ? (typeof res.xpEarned === "number" ? res.xpEarned : (typeof res.xpAwarded === "number" ? res.xpAwarded : 30)) : 30;
               emitPracticeScored(ctx, res, canonicalSid, meta.questionType, xpEarned);
               if (ctx && typeof ctx.syncShellChrome === "function") {
                 try { ctx.syncShellChrome(); } catch (_) {}
               }
-              callToast(ctx, "Core Trick completed! +" + xpEarned + " XP", "ok");
+              callToast(ctx, xpEarned > 0 ? ("Core Trick completed! +" + xpEarned + " XP") : "Core Trick completed!", "ok");
             } catch (err) {
               callToast(ctx, (err && err.message) || "Could not save Core Trick progress.", "error");
             } finally {
@@ -2215,11 +2265,12 @@
   function openReadAloudGuideModal(ctx, lesson) {
     var portal = getPortal();
     if (!portal) return;
+    savePortalReturnFocus();
     var demoClip = (lesson && lesson.id) || "ra-renewable";
     var accent = ensureLearnUiState(ctx).accent || "en-AU";
 
     portal.innerHTML =
-      '<div class="modal-backdrop" id="raGuideModal" role="dialog" aria-modal="true" aria-labelledby="raGuideTitle">' +
+      '<div class="modal-backdrop" id="raGuideModal" role="dialog" aria-modal="true" aria-labelledby="raGuideTitle" tabindex="-1">' +
         '<div class="modal-card" style="max-width:560px">' +
           '<div class="modal-head">' +
             '<div>' +
@@ -2307,11 +2358,13 @@
         },
       });
     });
+    focusPortalDialog(portal);
   }
 
   function openSessionGuideDrawer(sessionId, itemData) {
     var portal = getPortal();
     if (!portal) return;
+    savePortalReturnFocus();
     var meta = getSessionMeta(sessionId);
     var bodyHtml = "";
 
@@ -2359,7 +2412,7 @@
     }
 
     portal.innerHTML =
-      '<div class="guide-drawer-backdrop" id="learnGuideDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="learnGuideTitle">' +
+      '<div class="guide-drawer-backdrop" id="learnGuideDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="learnGuideTitle" tabindex="-1">' +
         '<aside class="guide-drawer">' +
           '<div class="guide-drawer-head">' +
             '<div>' +
@@ -2382,6 +2435,7 @@
     backdrop.addEventListener("click", function (ev) {
       if (ev.target === backdrop) closePortal();
     });
+    focusPortalDialog(portal);
   }
 
   /* --------------------------------------------------------------------------
@@ -6021,12 +6075,28 @@
     return renderSession(container, ctx, active);
   }
 
+  function isHigherOverlayVisible() {
+    if (typeof document === "undefined") return false;
+    var ids = ["confirmBackdrop", "bugSnipOverlay", "bugReportModal", "adminBugDetailModal", "authModal"];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && !el.classList.contains("hidden") && !el.hidden) return true;
+    }
+    var cb = document.querySelector(".confirm-backdrop");
+    if (cb && !cb.classList.contains("hidden") && !cb.hidden) return true;
+    return false;
+  }
+
   // Close portals on Escape key cleanly
   if (typeof document !== "undefined") {
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape") {
+        if (ev.defaultPrevented || isHigherOverlayVisible()) return;
         var portal = document.getElementById("syfourLearnPortal");
-        if (portal && portal.innerHTML) closePortal();
+        if (portal && portal.innerHTML) {
+          ev.preventDefault();
+          closePortal();
+        }
       }
     });
   }
