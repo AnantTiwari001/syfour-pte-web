@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
   <style>.skip-link{position:fixed;top:-200px;left:8px;z-index:200}.skip-link:focus,.skip-link:focus-visible{top:8px}</style>
-  <link rel="stylesheet" href="/assets/styles.css?v=v2-live-7" />
+  <link rel="stylesheet" href="/assets/styles.css?v=v2-live-8" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -169,9 +169,14 @@
   <div id="examOverlay" class="exam-fullscreen hidden" role="dialog" aria-modal="true" aria-label="PTE Academic Exam Runner">
     <header class="exam-topbar" id="examTopbar">
       <div class="exam-topbar-slots" id="examTopbarContent"></div>
-      <button type="button" class="exam-bug-btn" id="btnExamBug" title="Report a bug" aria-label="Report a bug">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
-      </button>
+      <div class="exam-topbar-actions">
+        <button type="button" class="exam-bug-btn exam-freeze-btn" id="btnExamFreeze" title="Freeze exam timers & audio" aria-label="Freeze exam timers and audio" aria-pressed="false">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <button type="button" class="exam-bug-btn" id="btnExamBug" title="Freeze & report a bug" aria-label="Freeze and report a bug">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+        </button>
+      </div>
     </header>
     <div class="exam-progress-bar" aria-hidden="true"><div class="exam-progress-fill" id="examProgressFill"></div></div>
     <div class="exam-stage" id="examStage">
@@ -274,8 +279,21 @@
     </aside>
   </div>
 
-  <!-- Subtle Icon-Only Floating Bug Report Button (hidden during exams via body.exam-open) -->
-  <button type="button" class="bug-fab no-print" id="btnOpenBugModal" title="Report a bug" aria-label="Report a bug" data-tooltip="Report a bug">
+  <!-- Floating Freeze Banner (shown whenever page timers & audio are frozen) -->
+  <div id="pageFreezeBanner" class="page-freeze-banner hidden no-print" role="status" aria-live="polite">
+    <span class="page-freeze-dot" aria-hidden="true"></span>
+    <span class="page-freeze-text"><strong>Page frozen</strong> — timers &amp; audio paused</span>
+    <div class="page-freeze-actions">
+      <button type="button" class="btn btn-secondary btn-xs" id="btnBannerReportBug">Report bug</button>
+      <button type="button" class="btn btn-primary btn-xs" id="btnBannerResume">Resume</button>
+    </div>
+  </div>
+
+  <!-- Floating Freeze Page + Report Bug Buttons (hidden during exams via body.exam-open; exam topbar has its own) -->
+  <button type="button" class="bug-fab freeze-fab no-print" id="btnTogglePageFreeze" title="Freeze timers & audio" aria-label="Freeze timers and audio" aria-pressed="false" data-tooltip="Freeze page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+  </button>
+  <button type="button" class="bug-fab no-print" id="btnOpenBugModal" title="Freeze & report a bug" aria-label="Freeze and report a bug" data-tooltip="Freeze & report bug">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
   </button>
 
@@ -290,6 +308,10 @@
         <button type="button" class="btn btn-ghost btn-icon icon-close-btn" id="btnCloseBugModal" aria-label="Close">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
+      </div>
+      <div class="bug-freeze-bar" id="bugFreezeBar">
+        <span class="bug-freeze-status" id="bugFreezeStatusText">&#10052; Page &amp; timers frozen while reporting</span>
+        <button type="button" class="btn btn-ghost btn-xs" id="btnBugToggleFreeze">Unfreeze</button>
       </div>
       <div class="stack-sm">
         <div>
@@ -374,11 +396,11 @@
   <div id="toastHost" aria-live="polite" aria-atomic="true"></div>
 
   <script>window.SYFOUR_PTE_CONFIG = { apiBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/functions/v1/pte-prep", audioBase: "https://ybvgcmikudvsfxnpewwc.supabase.co/storage/v1/object/public/pte-prep-audio" };</script>
-  <script src="/assets/telemetry.js?v=v2-live-7"></script>
-  <script src="/assets/audio-engine.js?v=v2-live-7"></script>
-  <script src="/assets/ui-home-profile.js?v=v2-live-7"></script>
-  <script src="/assets/ui-learn.js?v=v2-live-7"></script>
-  <script src="/assets/ui-exams-progress.js?v=v2-live-7"></script>
-  <script src="/assets/app.js?v=v2-live-7"></script>
+  <script src="/assets/telemetry.js?v=v2-live-8"></script>
+  <script src="/assets/audio-engine.js?v=v2-live-8"></script>
+  <script src="/assets/ui-home-profile.js?v=v2-live-8"></script>
+  <script src="/assets/ui-learn.js?v=v2-live-8"></script>
+  <script src="/assets/ui-exams-progress.js?v=v2-live-8"></script>
+  <script src="/assets/app.js?v=v2-live-8"></script>
 </body>
 </html>

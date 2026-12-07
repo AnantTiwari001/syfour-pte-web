@@ -821,7 +821,7 @@
 
     const origBody = document.body.cloneNode(true);
     // Strip hidden modals, overlays, scripts, external image URLs, and redactions
-    origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #adminBugDetailModal, #toastHost, .hidden").forEach((n) => n.remove());
+    origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #adminBugDetailModal, #pageFreezeBanner, #btnTogglePageFreeze, #toastHost, .hidden").forEach((n) => n.remove());
     origBody.querySelectorAll("img").forEach((im) => {
       const s = im.getAttribute("src") || "";
       if (s && !s.startsWith("data:")) im.removeAttribute("src");
@@ -1090,12 +1090,86 @@
     };
   }
 
+  let pageFrozen = false;
+  let pageFrozenManually = false;
+  let pageFrozenPausedAudio = false;
+
+  function syncFreezeUi() {
+    const banner = document.getElementById("pageFreezeBanner");
+    const fab = document.getElementById("btnTogglePageFreeze");
+    const examBtn = document.getElementById("btnExamFreeze");
+    const bugBar = document.getElementById("bugFreezeBar");
+    const bugTxt = document.getElementById("bugFreezeStatusText");
+    const bugToggle = document.getElementById("btnBugToggleFreeze");
+    const bugOpen = isElVisible("bugReportModal") || isElVisible("bugSnipOverlay");
+
+    if (banner) banner.classList.toggle("hidden", !pageFrozen || bugOpen);
+    [fab, examBtn].forEach((b) => {
+      if (!b) return;
+      b.classList.toggle("is-frozen", pageFrozen);
+      b.setAttribute("aria-pressed", pageFrozen ? "true" : "false");
+      b.title = pageFrozen ? "Resume timers & audio" : "Freeze timers & audio";
+      b.setAttribute("aria-label", pageFrozen ? "Resume timers and audio" : "Freeze timers and audio");
+      if (b === fab) b.setAttribute("data-tooltip", pageFrozen ? "Resume page" : "Freeze page");
+    });
+    if (bugBar) bugBar.classList.toggle("is-unfrozen", !pageFrozen);
+    if (bugTxt) {
+      bugTxt.textContent = pageFrozen
+        ? "❄ Page & timers frozen while reporting"
+        : "▶ Page & timers running live";
+    }
+    if (bugToggle) bugToggle.textContent = pageFrozen ? "Unfreeze" : "Freeze page";
+  }
+
+  function setPageFrozen(nextFrozen, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const want = Boolean(nextFrozen);
+    if (want) {
+      if (!pageFrozen) {
+        pageFrozen = true;
+        window.__syfourPageFrozen = true;
+        document.body.classList.add("page-frozen");
+        try { window.SyfourViewsExamsProgress?.setExamFrozen?.(true); } catch {}
+        try {
+          const eng = window.SyfourAudioEngine;
+          const st = eng?.getState?.();
+          if (st && (st.status === "playing" || st.state === "playing")) {
+            pageFrozenPausedAudio = true;
+            eng.pause?.();
+          } else {
+            pageFrozenPausedAudio = false;
+          }
+        } catch { pageFrozenPausedAudio = false; }
+      }
+      if (o.manual) pageFrozenManually = true;
+    } else {
+      pageFrozen = false;
+      pageFrozenManually = false;
+      window.__syfourPageFrozen = false;
+      document.body.classList.remove("page-frozen");
+      try { window.SyfourViewsExamsProgress?.setExamFrozen?.(false); } catch {}
+      if (pageFrozenPausedAudio) {
+        pageFrozenPausedAudio = false;
+        try { window.SyfourAudioEngine?.resume?.(); } catch {}
+      }
+    }
+    syncFreezeUi();
+  }
+
+  function togglePageFreeze() {
+    setPageFrozen(!pageFrozen, { manual: !pageFrozen });
+    toast(pageFrozen ? "Page frozen — timers & audio paused." : "Page resumed.", "info");
+  }
+
   function openBugModal(details) {
     const modal = document.getElementById("bugReportModal");
     if (!modal) return;
     pendingBugCtx = details && typeof details === "object" ? details : null;
+    if (!pendingBugCtx) pendingBugCtx = {};
+    pendingBugCtx._wasManuallyFrozen = pageFrozenManually;
     bugReturnFocus = document.activeElement;
     bugScreenshot = null;
+    setPageFrozen(true, { source: "bug_modal" });
     renderBugScreenshotPreview();
     renderBugContextPreview();
     const noteInp = document.getElementById("bugNoteInput");
@@ -1103,6 +1177,7 @@
     if (noteInp) noteInp.value = "";
     if (statusEl) { statusEl.textContent = ""; statusEl.className = "modal-status"; }
     modal.classList.remove("hidden");
+    syncFreezeUi();
     if (noteInp) setTimeout(() => { try { noteInp.focus(); } catch {} }, 30);
   }
 
@@ -1111,11 +1186,17 @@
     document.getElementById("bugSnipOverlay")?.classList.add("hidden");
     document.getElementById("bugSnipBox")?.classList.add("hidden");
     const modal = document.getElementById("bugReportModal");
-    const cb = pendingBugCtx && typeof pendingBugCtx.onClose === "function" ? pendingBugCtx.onClose : null;
+    const prevCtx = pendingBugCtx;
+    const cb = prevCtx && typeof prevCtx.onClose === "function" ? prevCtx.onClose : null;
     pendingBugCtx = null;
     bugScreenshot = null;
     renderBugScreenshotPreview();
     if (modal && !modal.classList.contains("hidden")) modal.classList.add("hidden");
+    if (pageFrozen && !pageFrozenManually && !(prevCtx && prevCtx._wasManuallyFrozen)) {
+      setPageFrozen(false);
+    } else {
+      syncFreezeUi();
+    }
     if (cb) { try { cb(); } catch {} }
     try { bugReturnFocus?.focus(); } catch {}
     bugReturnFocus = null;
@@ -1124,6 +1205,26 @@
   function wireBugModal() {
     const modal = document.getElementById("bugReportModal");
     document.getElementById("btnOpenBugModal")?.addEventListener("click", () => openBugModal(null));
+    document.getElementById("btnTogglePageFreeze")?.addEventListener("click", togglePageFreeze);
+    document.getElementById("btnExamFreeze")?.addEventListener("click", togglePageFreeze);
+    document.getElementById("btnBannerResume")?.addEventListener("click", () => {
+      setPageFrozen(false);
+      toast("Page resumed.", "info");
+    });
+    document.getElementById("btnBannerReportBug")?.addEventListener("click", () => {
+      if (window.SyfourViewsExamsProgress?.isExamOpen?.()) {
+        document.getElementById("btnExamBug")?.click();
+      } else {
+        openBugModal(null);
+      }
+    });
+    document.getElementById("btnBugToggleFreeze")?.addEventListener("click", () => {
+      if (pageFrozen) {
+        setPageFrozen(false);
+      } else {
+        setPageFrozen(true, { manual: true });
+      }
+    });
     document.getElementById("btnCloseBugModal")?.addEventListener("click", closeBugModal);
     document.getElementById("btnCancelBugModal")?.addEventListener("click", closeBugModal);
     document.getElementById("btnSelectBugArea")?.addEventListener("click", startBugAreaSelection);

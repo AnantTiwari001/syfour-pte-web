@@ -2428,6 +2428,16 @@
       // 50ms real-time adaptive noise-floor VAD & live acoustic telemetry loop
       rec.vadTimer = setInterval(function () {
         if (myRecToken !== recordingToken || rec.status !== "recording") return;
+        if (global.__syfourPageFrozen) {
+          rec.startMs += 50;
+          if (rec.mediaRecorder && rec.mediaRecorder.state === "recording" && typeof rec.mediaRecorder.pause === "function") {
+            try { rec.mediaRecorder.pause(); } catch (_e) {}
+          }
+          return;
+        }
+        if (rec.mediaRecorder && rec.mediaRecorder.state === "paused" && typeof rec.mediaRecorder.resume === "function") {
+          try { rec.mediaRecorder.resume(); } catch (_e) {}
+        }
 
         var vad = rec.vad;
         var elapsedMs = Date.now() - rec.startMs;

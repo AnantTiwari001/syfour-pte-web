@@ -1190,15 +1190,15 @@
             itemId: cur ? cur.item.id : null,
             questionType: cur ? cur.item.type : null,
             phase: _exam ? _exam.phase : null,
-            onClose: function () { if (_exam && !_exam.pauseDialogOpen) _exam.paused = false; }
+            onClose: function () { if (_exam && !_exam.pauseDialogOpen && !_exam.frozen) _exam.paused = false; }
           });
         } else {
           var fallbackTrigger = document.getElementById('btnOpenBugModal');
           if (fallbackTrigger) fallbackTrigger.click();
-          var cancelBug = document.getElementById('btnCancelBug');
+          var cancelBug = document.getElementById('btnCancelBugModal');
           if (cancelBug) {
             var unpauseOnce = function () {
-              if (_exam && !_exam.pauseDialogOpen) _exam.paused = false;
+              if (_exam && !_exam.pauseDialogOpen && !_exam.frozen) _exam.paused = false;
               cancelBug.removeEventListener('click', unpauseOnce);
             };
             cancelBug.addEventListener('click', unpauseOnce);
@@ -1284,6 +1284,20 @@
 
   function pauseExam() {
     if (_exam) _exam.paused = true;
+  }
+
+  function setExamFrozen(frozen) {
+    if (!_exam || _exam.closing) return false;
+    if (frozen) {
+      _exam.frozen = true;
+      _exam.paused = true;
+      return true;
+    }
+    _exam.frozen = false;
+    if (!_exam.pauseDialogOpen && _exam.phase !== 'transition' && _exam.phase !== 'scoring') {
+      _exam.paused = false;
+    }
+    return false;
   }
 
   function closeExamOverlay() {
@@ -1420,7 +1434,8 @@
     if (!_exam || _exam.pauseDialogOpen) return;
     _exam.pauseDialogOpen = true;
     _exam.paused = true;
-    var wasPlaying = root.SyfourAudioEngine && root.SyfourAudioEngine.getState && root.SyfourAudioEngine.getState().state === 'playing';
+    var engSt = root.SyfourAudioEngine && root.SyfourAudioEngine.getState ? root.SyfourAudioEngine.getState() : null;
+    var wasPlaying = Boolean(engSt && (engSt.status === 'playing' || engSt.state === 'playing'));
     if (wasPlaying) {
       try { root.SyfourAudioEngine.pause(); } catch (_) {}
     }
@@ -4973,6 +4988,7 @@
     closeExamOverlay: closeExamOverlay,
     isExamOpen: isExamOpen,
     pauseExam: pauseExam,
+    setExamFrozen: setExamFrozen,
     downloadShareCardPng: downloadShareCardPng,
     loadAdminRootLab: loadAdminRootLab,
     renderAdminRootLab: renderAdminRootLab,

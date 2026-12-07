@@ -1488,6 +1488,7 @@
       hintEl.textContent = "Scan key details — recording starts automatically when timer reaches 0.";
       if (prepBtn) prepBtn.textContent = "Speak now";
       prepTimer = setInterval(function () {
+        if (global.__syfourPageFrozen) return;
         prepLeft -= 1;
         if (prepLeft <= 0) {
           clearPrepTimer();
