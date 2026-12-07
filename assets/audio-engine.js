@@ -421,6 +421,10 @@
       var cleanLen = tokens[k].toLowerCase().replace(/[^a-z0-9]/g, "").length;
       weights[k] = 0.30 + syl * 0.85 + cleanLen * 0.05;
       minDurs[k] = clamp(syl * 14, 12, 42);
+      if (tokens[k].indexOf("-") !== -1) {
+        weights[k] += 0.65;
+        minDurs[k] += 6;
+      }
     }
 
     if (!(peak > 1e-9)) {
@@ -530,6 +534,37 @@
     }
 
     // 6. Dynamic programming over boundaries k = 1..n
+    var punctRe = /[,;:—–.?!]$/;
+    function computeBoundaryCost(k, c) {
+      if (k === n) return 0;
+      var silBonus = silLen[c] >= 7 ? -Math.min(0.85, (silLen[c] - 5) * 0.10) : 0;
+      var prevHasPunct = punctRe.test(tokens[k - 1]);
+      if (prevHasPunct && silLen[c] >= 10) {
+        silBonus -= 1.8;
+      } else if (!prevHasPunct && silLen[c] >= 14) {
+        if ((k >= 2 && punctRe.test(tokens[k - 2])) || punctRe.test(tokens[k])) {
+          silBonus += 0.95;
+        }
+      }
+      var plosivePenalty = 0;
+      if (silLen[c] >= 1 && silLen[c] <= 6) {
+        var leftMax = 0;
+        var lStart = Math.max(0, c - 5);
+        for (var lj = lStart; lj < c; lj += 1) {
+          if (norm[lj] > leftMax) leftMax = norm[lj];
+        }
+        var rightMax = 0;
+        var rEnd = Math.min(len - 1, c + 5);
+        for (var rj = c + 1; rj <= rEnd; rj += 1) {
+          if (norm[rj] > rightMax) rightMax = norm[rj];
+        }
+        if (rightMax >= 0.28 && leftMax >= 0.16) {
+          plosivePenalty = 0.85;
+        }
+      }
+      return norm[c] * 3.0 + silBonus + plosivePenalty;
+    }
+
     var dp = new Array(n + 1);
     dp[0] = [{ f: s0, cost: 0, prev: -1 }];
 
@@ -568,8 +603,7 @@
       var cur = [];
       for (var ci = 0; ci < cands.length; ci += 1) {
         var c = cands[ci];
-        var silBonus = (k < n && silLen[c] >= 7) ? -Math.min(0.85, (silLen[c] - 5) * 0.10) : 0;
-        var vCost = k === n ? 0 : norm[c] * 3.0 + silBonus;
+        var vCost = computeBoundaryCost(k, c);
         var drift = k === n ? 0 : Math.pow((c - preds[k]) / 42, 2) * 0.25;
 
         var bestCost = Infinity;
@@ -601,8 +635,7 @@
         }
         for (var ci = 0; ci < fbCands.length; ci += 1) {
           var c = fbCands[ci];
-          var silBonus = (k < n && silLen[c] >= 7) ? -Math.min(0.85, (silLen[c] - 5) * 0.10) : 0;
-          var vCost = k === n ? 0 : norm[c] * 3.0 + silBonus;
+          var vCost = computeBoundaryCost(k, c);
           var drift = k === n ? 0 : Math.pow((c - preds[k]) / 42, 2) * 0.25;
           var bestCost = Infinity;
           var bestPrev = -1;
@@ -684,6 +717,13 @@
     return out;
   }
 
+  function resolveFreshSameOriginTimingsUrl(timingsUrl) {
+    var loc = typeof location !== "undefined" ? location : (global && global.location ? global.location : null);
+    if (!loc || !/^https?:$/i.test(String(loc.protocol || ""))) return null;
+    var m = String(timingsUrl || "").match(/\/pte-prep-audio\/([^/?#]+\.timings\.json)(?:\?.*)?$/i);
+    return m ? "/assets/audio/" + m[1] + "?v=v2-live-11" : null;
+  }
+
   function normalizeTimingsPayload(raw, fallbackDurationMs) {
     if (!raw || typeof raw !== "object") return null;
     var rawWords = Array.isArray(raw.words) ? raw.words : Array.isArray(raw) ? raw : null;
@@ -714,6 +754,7 @@
       durationMs: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : Math.max(maxEnd, Math.round(fallbackDurationMs || 0)),
       words: words,
       speakerTurns: Array.isArray(raw.speakerTurns) ? raw.speakerTurns : undefined,
+      aligned: typeof raw.aligned === "string" ? raw.aligned : null,
       source: "manifest"
     };
   }
@@ -1015,6 +1056,7 @@
     function loadManifest(customUrl) {
       if (manifestData && !customUrl) return Promise.resolve(manifestData);
       if (manifestPromise && !customUrl) return manifestPromise;
+      if (typeof fetch !== "function") return Promise.resolve(null);
       var target = customUrl || config.manifestUrl || (config.audioBase + "/manifest.json");
       var p = fetch(target, { cache: "default" })
         .then(function (res) {
@@ -1059,7 +1101,7 @@
     function resolveClipUrl(clipIdOrUrl, accent) {
       var input = String(clipIdOrUrl || "").trim();
       if (!input) {
-        return { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false };
+        return { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false, accentMatched: true };
       }
       if (isDirectUrl(input)) {
         var timingsGuess = /\.(?:mp3|wav|ogg|m4a)(?:\?.*)?$/i.test(input)
@@ -1071,7 +1113,8 @@
           fallbackUrl: /\.mp3(?:\?.*)?$/i.test(input) ? input.replace(/\.mp3(\?.*)?$/i, ".wav$1") : null,
           timingsUrl: timingsGuess,
           inManifest: false,
-          knownMissing: false
+          knownMissing: false,
+          accentMatched: true
         };
       }
 
@@ -1085,10 +1128,14 @@
             fallbackUrl: null,
             timingsUrl: null,
             inManifest: false,
-            knownMissing: true
+            knownMissing: true,
+            accentMatched: true
           };
         }
-        var variant = accent && entry.accents && entry.accents[accent] ? entry.accents[accent] : null;
+        var hasVariant = Boolean(accent && entry.accents && entry.accents[accent]);
+        var variant = hasVariant ? entry.accents[accent] : null;
+        var entryAccent = entry.accent || "en-AU";
+        var accentMatched = Boolean(hasVariant || !accent || accent === entryAccent);
         var primaryFile = (variant && (variant.mp3 || variant.wav)) || entry.mp3 || entry.wav || null;
         var secondaryFile =
           variant && variant.mp3 && variant.wav
@@ -1102,6 +1149,8 @@
           url: joinAudioPath(primaryFile),
           fallbackUrl: joinAudioPath(secondaryFile),
           timingsUrl: joinAudioPath(timingsFile),
+          clipAccent: hasVariant ? accent : entryAccent,
+          accentMatched: accentMatched,
           inManifest: Boolean(primaryFile),
           knownMissing: !primaryFile
         };
@@ -1115,7 +1164,8 @@
         fallbackUrl: config.audioBase + "/" + encoded + ".wav",
         timingsUrl: config.audioBase + "/" + encoded + ".timings.json",
         inManifest: false,
-        knownMissing: false
+        knownMissing: false,
+        accentMatched: true
       };
     }
 
@@ -1295,6 +1345,21 @@
       };
     }
 
+    function fetchAndNormalizeTimings(url, fallbackDurationMs) {
+      if (typeof fetch !== "function") return Promise.resolve(null);
+      return fetch(url, { cache: "default" })
+        .then(function (res) {
+          if (!res || !res.ok) return null;
+          return res.json();
+        })
+        .then(function (json) {
+          return normalizeTimingsPayload(json, fallbackDurationMs);
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
     /**
      * Load word-boundary timings JSON (cached in Map). If missing/404, gracefully builds
      * fallback active-speech-energy word spans from `fallbackAudioBuffer` + `fallbackText`.
@@ -1313,16 +1378,16 @@
       if (timingsUrl) {
         var req = timingsInFlight.get(timingsUrl);
         if (!req) {
-          req = fetch(timingsUrl, { cache: "default" })
-            .then(function (res) {
-              if (!res.ok) return null;
-              return res.json();
-            })
-            .then(function (json) {
-              var normalized = normalizeTimingsPayload(
-                json,
-                fallbackAudioBuffer ? fallbackAudioBuffer.duration * 1000 : 0
-              );
+          var fallbackDurMs = fallbackAudioBuffer ? fallbackAudioBuffer.duration * 1000 : 0;
+          var sameOriginUrl = resolveFreshSameOriginTimingsUrl(timingsUrl);
+          req = (sameOriginUrl
+            ? fetchAndNormalizeTimings(sameOriginUrl, fallbackDurMs).then(function (norm) {
+                if (norm) return norm;
+                return fetchAndNormalizeTimings(timingsUrl, fallbackDurMs);
+              })
+            : fetchAndNormalizeTimings(timingsUrl, fallbackDurMs)
+          )
+            .then(function (normalized) {
               timingsCache.set(timingsUrl, normalized);
               return normalized;
             })
@@ -1793,24 +1858,44 @@
         return myId !== playbackId || ac.signal.aborted;
       };
 
-      // If manifest.json is already loading in-flight, wait briefly so we resolve exact paths upfront
-      if (!manifestData && manifestPromise && opts.clipId && !opts.url) {
-        await Promise.race([
-          manifestPromise,
-          new Promise(function (r) { setTimeout(r, 150); })
-        ]);
-        if (isStale()) return { status: "cancelled" };
+      // If manifest.json is not loaded yet, wait briefly so we resolve exact paths & multi-accent eligibility upfront
+      if (!manifestData && opts.clipId) {
+        if (opts.accent && opts.ttsEnabled !== false && opts.text) {
+          await Promise.race([
+            loadManifest(),
+            new Promise(function (r) { setTimeout(r, 450); })
+          ]);
+          if (isStale()) return { status: "cancelled" };
+        } else if (manifestPromise && !opts.url) {
+          await Promise.race([
+            manifestPromise,
+            new Promise(function (r) { setTimeout(r, 150); })
+          ]);
+          if (isStale()) return { status: "cancelled" };
+        }
       }
 
       var resolved = opts.url
         ? resolveClipUrl(opts.url, opts.accent)
         : opts.clipId
           ? resolveClipUrl(opts.clipId, opts.accent)
-          : { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false };
+          : { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false, accentMatched: true };
+
+      var mEntry = opts.clipId ? getManifestEntry(opts.clipId) : null;
+      var needsLiveAccentTts = Boolean(
+        !opts.audioBuffer &&
+        opts.clipId &&
+        opts.accent &&
+        opts.ttsEnabled !== false &&
+        opts.text &&
+        mEntry &&
+        !(mEntry.accents && mEntry.accents[opts.accent]) &&
+        (mEntry.accent || "en-AU") !== opts.accent
+      );
 
       var primaryUrl = resolved.url;
       var fallbackUrl = opts.fallbackUrl !== undefined ? opts.fallbackUrl : resolved.fallbackUrl;
-      var timingsUrl = opts.timingsUrl !== undefined ? opts.timingsUrl : resolved.timingsUrl;
+      var timingsUrl = needsLiveAccentTts ? null : (opts.timingsUrl !== undefined ? opts.timingsUrl : resolved.timingsUrl);
 
       activeCallbacks = {
         onStateChange: opts.onStateChange,
@@ -1827,7 +1912,7 @@
 
       state.status = "loading";
       state.clipId = opts.clipId || resolved.clipId || null;
-      state.url = primaryUrl || null;
+      state.url = needsLiveAccentTts ? null : (primaryUrl || null);
       state.offsetSec = Number.isFinite(Number(opts.startOffsetSec)) ? Math.max(0, Number(opts.startOffsetSec)) : 0;
       state.durationSec = 0;
       state.rate = clamp(Number(opts.rate != null ? opts.rate : state.rate || 1.0), 0.5, 2.0);
@@ -1840,11 +1925,14 @@
       notifyState();
 
       if (typeof opts.onLoading === "function") {
-        try { opts.onLoading("Loading audio…"); } catch (_e) {}
+        try {
+          opts.onLoading(needsLiveAccentTts ? ("Loading " + opts.accent + " voice…") : "Loading audio…");
+        } catch (_e) {}
       }
 
-      // Kick off timings JSON fetch in parallel with audio load (zero added latency!)
-      var timingsPromise = timingsUrl ? loadTimings(timingsUrl) : Promise.resolve(null);
+      // Kick off timings JSON fetch in parallel with audio load (zero added latency!);
+      // skip static timings when generating live TTS for an alternate accent.
+      var timingsPromise = (!needsLiveAccentTts && timingsUrl) ? loadTimings(timingsUrl) : Promise.resolve(null);
 
       // Ensure AudioContext is unlocked
       var unlocked = await unlockAudio();
@@ -1863,18 +1951,59 @@
 
       var buffer = null;
       var static404 = Boolean(resolved.knownMissing);
+      var triedLiveAccentTts = false;
+
+      var loadStaticBuffer = async function () {
+        if (!primaryUrl) return null;
+        var cachedBuf = cacheGet(primaryUrl) || (fallbackUrl ? cacheGet(fallbackUrl) : null);
+        if (cachedBuf) return cachedBuf;
+        try {
+          return await fetchAndDecodeUrl(primaryUrl, ac.signal);
+        } catch (err) {
+          if (isStale()) return null;
+          if (isAutoplayBlockedError(err)) throw err;
+          if (err && err.status === 404) {
+            static404 = true;
+          }
+          if (fallbackUrl && fallbackUrl !== primaryUrl) {
+            try {
+              var fbBuf = await fetchAndDecodeUrl(fallbackUrl, ac.signal);
+              if (fbBuf) {
+                cacheSet(primaryUrl, fbBuf);
+                static404 = false;
+              }
+              return fbBuf;
+            } catch (err2) {
+              if (isStale()) return null;
+              if (isAutoplayBlockedError(err2)) throw err2;
+              if (err2 && err2.status === 404) static404 = true;
+            }
+          }
+        }
+        return null;
+      };
 
       try {
         // 1. Direct AudioBuffer passed in (e.g., user's own recorded buffer)
         if (opts.audioBuffer) {
           buffer = opts.audioBuffer;
         }
-        // 2. Static pre-generated audio (LRU cache -> GET compressed MP3 -> optional WAV fallback, ZERO HEAD probes)
-        else if (primaryUrl) {
-          buffer = cacheGet(primaryUrl) || (fallbackUrl ? cacheGet(fallbackUrl) : null);
-          if (!buffer) {
+        // 2a. Multi-accent live TTS first for 1-accent studio clips when learner selected another accent
+        else if (needsLiveAccentTts) {
+          triedLiveAccentTts = true;
+          try {
+            buffer = await fetchLiveTtsBuffer(opts, ac.signal);
+          } catch (_ttsErr) {
+            if (isStale()) return { status: "cancelled" };
+            buffer = null;
+          }
+          if (isStale()) return { status: "cancelled" };
+
+          // Only if live TTS fails (offline/error), gracefully fall back to loading primaryUrl
+          if (!buffer && primaryUrl) {
+            state.url = primaryUrl;
             try {
-              buffer = await fetchAndDecodeUrl(primaryUrl, ac.signal);
+              buffer = await loadStaticBuffer();
             } catch (err) {
               if (isStale()) return { status: "cancelled" };
               if (isAutoplayBlockedError(err)) {
@@ -1886,21 +2015,23 @@
                 }
                 return { status: "blocked" };
               }
-              if (err && err.status === 404) {
-                static404 = true;
+            }
+          }
+        }
+        // 2b. Static pre-generated audio (LRU cache -> GET compressed MP3 -> optional WAV fallback, ZERO HEAD probes)
+        else if (primaryUrl) {
+          try {
+            buffer = await loadStaticBuffer();
+          } catch (err) {
+            if (isStale()) return { status: "cancelled" };
+            if (isAutoplayBlockedError(err)) {
+              state.status = "idle";
+              state.error = "autoplay_blocked";
+              notifyState();
+              if (typeof opts.onBlocked === "function") {
+                try { opts.onBlocked(err); } catch (_e) {}
               }
-              if (fallbackUrl && fallbackUrl !== primaryUrl) {
-                try {
-                  buffer = await fetchAndDecodeUrl(fallbackUrl, ac.signal);
-                  if (buffer) {
-                    cacheSet(primaryUrl, buffer);
-                    static404 = false;
-                  }
-                } catch (err2) {
-                  if (isStale()) return { status: "cancelled" };
-                  if (err2 && err2.status === 404) static404 = true;
-                }
-              }
+              return { status: "blocked" };
             }
           }
         }
@@ -1908,7 +2039,7 @@
 
         // 3. Fallback live /api/tts ONLY when static URL 404s or no static URL exists (cached in LRU!)
         var allowTts = opts.ttsEnabled !== false;
-        if (!buffer && allowTts && opts.text && (!primaryUrl || static404)) {
+        if (!buffer && !triedLiveAccentTts && allowTts && opts.text && (!primaryUrl || static404)) {
           if (typeof opts.onLoading === "function") {
             try { opts.onLoading("Generating audio…"); } catch (_e) {}
           }
@@ -1959,25 +2090,33 @@
         state.timings = loadedTimings;
         state.durationSec = buffer.duration;
 
-        var wordTokens =
-          state.timings && Array.isArray(state.timings.words) && state.timings.words.length > 0
-            ? state.timings.words
-                .map(function (item) {
-                  return item && item.w != null ? String(item.w).trim() : "";
-                })
-                .filter(Boolean)
-            : opts.text
-              ? tokenizeWords(opts.text)
-              : null;
-        if (wordTokens && wordTokens.length > 0 && activeBuffer && typeof activeBuffer.getChannelData === "function") {
-          var alignedWords = alignWordsToBuffer(activeBuffer, wordTokens);
-          if (alignedWords && alignedWords.length === wordTokens.length) {
-            state.timings = {
-              durationMs: Math.round(activeBuffer.duration * 1000),
-              words: alignedWords,
-              speakerTurns: state.timings && state.timings.speakerTurns ? state.timings.speakerTurns : undefined,
-              source: "dp"
-            };
+        var hasTrustedAlignedTimings = Boolean(
+          state.timings &&
+          (state.timings.aligned === "whisper" || state.timings.aligned === "forced") &&
+          Array.isArray(state.timings.words) &&
+          state.timings.words.length > 0
+        );
+        if (!hasTrustedAlignedTimings) {
+          var wordTokens =
+            state.timings && Array.isArray(state.timings.words) && state.timings.words.length > 0
+              ? state.timings.words
+                  .map(function (item) {
+                    return item && item.w != null ? String(item.w).trim() : "";
+                  })
+                  .filter(Boolean)
+              : opts.text
+                ? tokenizeWords(opts.text)
+                : null;
+          if (wordTokens && wordTokens.length > 0 && activeBuffer && typeof activeBuffer.getChannelData === "function") {
+            var alignedWords = alignWordsToBuffer(activeBuffer, wordTokens);
+            if (alignedWords && alignedWords.length === wordTokens.length) {
+              state.timings = {
+                durationMs: Math.round(activeBuffer.duration * 1000),
+                words: alignedWords,
+                speakerTurns: state.timings && state.timings.speakerTurns ? state.timings.speakerTurns : undefined,
+                source: "dp"
+              };
+            }
           }
         }
 
@@ -2212,8 +2351,8 @@
       }
 
       var clampedRate = clamp(Number(rate != null ? rate : 1.0), 0.5, 2.0);
-      var padBefore = opts.padBeforeSec != null && Number.isFinite(Number(opts.padBeforeSec)) ? Number(opts.padBeforeSec) : 0.008;
-      var padAfter = opts.padAfterSec != null && Number.isFinite(Number(opts.padAfterSec)) ? Number(opts.padAfterSec) : 0.028;
+      var padBefore = opts.padBeforeSec != null && Number.isFinite(Number(opts.padBeforeSec)) ? Number(opts.padBeforeSec) : 0.018;
+      var padAfter = opts.padAfterSec != null && Number.isFinite(Number(opts.padAfterSec)) ? Number(opts.padAfterSec) : 0.035;
       var sSec = Math.max(0, (Number(startMs) || 0) / 1000 - padBefore);
       var eSec = Math.min(audioBuffer.duration, (Number(endMs) || 0) / 1000 + padAfter);
       if (eSec <= sSec + 0.04) {
@@ -2276,7 +2415,7 @@
     }
 
     /**
-     * Instantly slice [startMs - 8ms, endMs + 28ms] from a preloaded passage AudioBuffer
+     * Instantly slice [startMs - 18ms, endMs + 35ms] from a preloaded passage AudioBuffer
      * with a 10ms anti-click linear gain ramp. Zero extra network bytes, <10ms latency!
      */
     async function playWordSlice(urlOrClipOrBuffer, startMs, endMs, rate, options) {

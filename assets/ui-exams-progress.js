@@ -217,8 +217,22 @@
     return num + ' ' + (num === 1 ? singular : (pluralWord || singular + 's'));
   }
 
+  function resolveTemplateBlankIndex(tpl, numStr) {
+    var hasZero = /___0___/.test(String(tpl || ''));
+    var n = Number(numStr);
+    return hasZero ? Math.max(0, n) : Math.max(0, n - 1);
+  }
+
+  function humanizeBlanks(str) {
+    var raw = String(str || '');
+    return esc(raw).replace(/___(\d+)___/g, function (_, numStr) {
+      var idx = resolveTemplateBlankIndex(raw, numStr);
+      return '<span class="chip chip-neutral" style="padding:1px 8px;font-size:12px;">[Blank ' + (idx + 1) + ']</span>';
+    });
+  }
+
   function fmtBlanks(str) {
-    return esc(str || '').replace(/___(\d+)___/g, '<span class="chip chip-neutral" style="padding:1px 8px;font-size:12px;">[$1]</span>');
+    return humanizeBlanks(str);
   }
 
   function icon(name, cls) {
@@ -1463,7 +1477,7 @@
     }
 
     confirmDialog(ctx, {
-      title: 'Pause & leave exam?',
+      title: 'Save & exit exam?',
       body: 'Your completed answers and remaining section timers are saved. All countdowns stay paused while this window is open.',
       confirmLabel: 'Save & Exit',
       cancelLabel: 'Continue Exam'
@@ -1507,7 +1521,7 @@
     if (hasWrite) rules.push('Writing tasks show a single live word & sentence guide; keep normal capitalization (ALL CAPS scores 0 on Form).');
     if (hasRead) rules.push('Reading uses one shared Part 2 clock and moves forward only once you click Next.');
     if (hasListen) rules.push('Listening clips play once only. Your Listening timer waits until audio starts playing.');
-    if (!rules.length) rules.push('Questions move forward cleanly once answered; use Pause anytime if you need a break.');
+    if (!rules.length) rules.push('Questions move forward cleanly once answered; use Exit anytime to save and take a break.');
     return rules;
   }
 
@@ -2355,7 +2369,7 @@
       }
       slot.innerHTML =
         '<div class="exam-top-left">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btnExamPause">' + icon('pause') + '<span>Pause</span></button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btnExamPause" title="Save progress and exit exam" aria-label="Save and exit exam">' + icon('x') + '<span>Exit</span></button>' +
           '<span class="exam-part-pill">Part ' + esc(String(spec.part || 1)) + ' &middot; ' + esc(spec.partName || 'Section') + '</span>' +
         '</div>' +
         '<div class="exam-top-center"><strong>Question ' + (idx + 1) + ' of ' + items.length + '</strong></div>' +
@@ -2702,9 +2716,9 @@
       var ans = Array.isArray(_exam.currentAnswer) ? _exam.currentAnswer : [];
       var bankWords = Array.isArray(item.wordBank) ? item.wordBank : [];
       var tplHtml = esc(item.blankTemplate || '').replace(/___(\d+)___/g, function (_, numStr) {
-        var idx = Number(numStr) - 1;
+        var idx = resolveTemplateBlankIndex(item.blankTemplate, numStr);
         var word = ans[idx] || '';
-        return '<button type="button" class="rfib-blank' + (word ? ' filled' : '') + '" data-blank-idx="' + idx + '"' + disabledAttr + '>' + (word ? esc(word) : ('Blank ' + numStr)) + '</button>';
+        return '<button type="button" class="rfib-blank' + (word ? ' filled' : '') + '" data-blank-idx="' + idx + '"' + disabledAttr + '>' + (word ? esc(word) : ('Blank ' + (idx + 1))) + '</button>';
       });
       var bankHtml = bankWords.map(function (w, wi) {
         var isUsed = ans.indexOf(w) >= 0;
@@ -2725,18 +2739,23 @@
     if (item.type === 'reading_writing_fib' || item.type === 'listening_fib') {
       var fAns = Array.isArray(_exam.currentAnswer) ? _exam.currentAnswer : [];
       var fHtml = esc(item.blankTemplate || '').replace(/___(\d+)___/g, function (_, numStr) {
-        var idx = Number(numStr) - 1;
+        var idx = resolveTemplateBlankIndex(item.blankTemplate, numStr);
         var val = fAns[idx] || '';
-        if (item.type === 'reading_writing_fib' && item.blankDropdowns && Array.isArray(item.blankDropdowns[idx])) {
-          var opts = '<option value="">Choose...</option>' + item.blankDropdowns[idx].map(function (o) {
+        if (item.type === 'reading_writing_fib') {
+          var dropdownList = (item.blankDropdowns && Array.isArray(item.blankDropdowns[idx])) ? item.blankDropdowns[idx] : [];
+          var opts = '<option value="">Choose...</option>' + dropdownList.map(function (o) {
             return '<option value="' + esc(o) + '"' + (val === o ? ' selected' : '') + '>' + esc(o) + '</option>';
           }).join('');
-          return '<select class="blank-inline-select" data-fblank="' + idx + '"' + disabledAttr + '>' + opts + '</select>';
+          return '<select class="blank-inline-select" data-fblank="' + idx + '" aria-label="Blank ' + (idx + 1) + '"' + disabledAttr + '>' + opts + '</select>';
         }
-        return '<input type="text" class="blank-inline-input" data-fblank="' + idx + '" value="' + esc(val) + '" placeholder="Type word ' + numStr + '"' + disabledAttr + '/>';
+        return '<input type="text" class="blank-inline-input" data-fblank="' + idx + '" value="' + esc(val) + '" placeholder="Blank ' + (idx + 1) + '" aria-label="Blank ' + (idx + 1) + '"' + disabledAttr + '/>';
       });
+      var fibHelperHtml = item.type === 'reading_writing_fib'
+        ? '<p class="card-sub" style="margin:6px 0 0;">Official PTE format: select the best word from each dropdown menu in the passage.</p>'
+        : '<p class="card-sub" style="margin:6px 0 0;">Official PTE format: type each missing word you hear in the audio.</p>';
+      var fibAudioHtml = audioHeader ? '<div style="margin-top:12px;">' + audioHeader + '</div>' : '';
 
-      inner.innerHTML = lockBanner + '<div class="exam-box">' + taskHeading + audioHeader +
+      inner.innerHTML = lockBanner + '<div class="exam-box">' + taskHeading + fibHelperHtml + fibAudioHtml +
         '<div class="passage-card" style="margin-top:14px;line-height:2.15;">' + fHtml + '</div>' +
       '</div>';
       updatePhasePillDom();

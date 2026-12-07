@@ -337,6 +337,366 @@
     "originality-check",
   ];
 
+  var STUDIO_TAUGHT_STORAGE_PREFIX = "syfour_pte_taught_";
+
+  var STUDIO_TEACH_BRIEFS = {
+    "read-aloud": {
+      whatItTests: "Pronunciation clarity, natural phrase rhythm, and accurate word reading under time pressure (Speaking + Reading).",
+      steps: [
+        {
+          title: "Chunk phrases before speaking",
+          tip: "Use the silent prep beat to group 4-6 words by meaning and mark brief comma/period breath pauses.",
+        },
+        {
+          title: "Release final consonants cleanly",
+          tip: "Articulate word endings like -s, -ts, -ed, and -d clearly without over-separating words or speaking robotically.",
+        },
+        {
+          title: "Keep steady pace & never backtrack",
+          tip: "Aim for 130-160 WPM. If you stumble on a word, keep moving smoothly—self-correcting breaks fluency marks.",
+        },
+      ],
+      workedExample: {
+        prompt: "Passage cue: 'Renewable micro-grids help remote districts cut diesel imports by forty percent.'",
+        strongMove: "Group 'Renewable micro-grids | help remote districts | cut diesel imports by forty percent' with crisp 's'/'ts' endings at a steady pace.",
+        commonTrap: "Rushing through 'micro-grids' or dropping the final -s on 'districts' and 'imports', or pausing mid-phrase.",
+      },
+      coachVoiceText: "Welcome to Read Aloud. This task scores your Speaking clarity and Reading fluency together. Before you record, quickly scan the passage and group words into natural 4 to 6 word phrases at commas and periods. Second, keep final consonants like S, T, and E-D endings clear so the microphone hears every word cleanly. Third, read at a steady conversational pace and never go back to fix a slip. Tap Start Practice when you are ready.",
+    },
+    "repeat-sentence": {
+      whatItTests: "Auditory working memory, exact word-sequence recall, and natural stress/intonation (Listening + Speaking).",
+      steps: [
+        {
+          title: "Listen for meaning chunks, not single words",
+          tip: "Split the sentence mentally into Subject + Action + Detail (2-3 visual chunks) while the voice speaks.",
+        },
+        {
+          title: "Repeat immediately at the prompt tone",
+          tip: "Start speaking within 1 second of the prompt ending so working memory does not decay.",
+        },
+        {
+          title: "Keep endings and articles intact",
+          tip: "Hold onto small glue words ('the', 'a', 'in', 'to') and plural -s / past -ed endings—never add extra filler.",
+        },
+      ],
+      workedExample: {
+        prompt: "Audio cue (10 words): 'The campus library extends evening study hours during final exams.'",
+        strongMove: "Chunk into [The campus library] [extends evening study hours] [during final exams] and echo the speaker's rhythm immediately.",
+        commonTrap: "Trying to memorize letters silently, hesitating 3 seconds before starting, or dropping 'extends' -> 'extend'.",
+      },
+      coachVoiceText: "Here is the 3-step method for Repeat Sentence. Do not try to memorize individual words one by one. Instead, picture the sentence in two or three meaning chunks—who did what, and where or when. As soon as the audio finishes, start speaking right away with the same smooth intonation. Keep small grammar words like the, in, and plural S endings accurate, and keep flowing forward even if you miss one detail. Tap Start Practice to try your first sentence.",
+    },
+    "describe-image": {
+      whatItTests: "Spoken fluency, oral pronunciation, and real visual data coverage in 40 seconds (Speaking).",
+      steps: [
+        {
+          title: "Open with what the visual actually compares",
+          tip: "Name the chart title, axes/categories, and units directly in 1 short sentence—skip memorized generic openers.",
+        },
+        {
+          title: "Report 2-3 specific numbers & contrasts",
+          tip: "State the highest value, lowest value, or sharpest rise/drop using actual figures from the graphic.",
+        },
+        {
+          title: "Close with 1 clear takeaway in 25-35s",
+          tip: "Deliver one concrete conclusion and stop cleanly before the 40-second timer ends—zero repetition.",
+        },
+      ],
+      workedExample: {
+        prompt: "Bar chart comparing Solar vs. Wind output (2020-2024) where Solar rises from 18% to 42%.",
+        strongMove: "'This bar chart compares solar and wind power shares from 2020 to 2024. Solar more than doubled from 18% to a peak of 42%, while wind stayed steady near 25%. Overall, solar drove the main growth.'",
+        commonTrap: "Reciting a scripted filler like 'This image gives a lot of information about...' without naming real figures or trends.",
+      },
+      coachVoiceText: "Let's master Describe Image in three crisp steps. First, use your 25 seconds of prep to identify what the chart compares and spot the highest and lowest figures. Second, skip robotic template sentences and state the topic directly, followed by two or three real numbers or contrasts. Third, wrap up with one clear takeaway between 25 and 35 seconds so you finish confidently without rambling. Tap Start Practice to inspect your first chart.",
+    },
+    "retell-lecture": {
+      whatItTests: "Academic listening comprehension, cause-and-effect synthesis, and fluent spoken summary (Listening + Speaking).",
+      steps: [
+        {
+          title: "Use the 3-column noteboard while listening",
+          tip: "Jot short noun-verb keywords in Core Topic, Key Findings, and Takeaway instead of writing full sentences.",
+        },
+        {
+          title: "Link ideas with cause and contrast",
+          tip: "Explain why a finding happened or what problem a solution solves rather than listing isolated nouns.",
+        },
+        {
+          title: "Speak cleanly for 28-36 seconds",
+          tip: "Start promptly after the beep, speak in your own natural words, and end cleanly once your takeaway is stated.",
+        },
+      ],
+      workedExample: {
+        prompt: "Lecture on urban tree canopies lowering street temperatures by 3 degrees and cutting cooling bills.",
+        strongMove: "'The speaker explains how street tree canopies cool cities by shading asphalt, lowering local temperatures by 3 degrees and reducing summer electricity demand.'",
+        commonTrap: "Reading disjointed nouns ('trees, heat, asphalt, electricity') from a template frame with long silent gaps.",
+      },
+      coachVoiceText: "For Retell Lecture, active note-taking beats memorized scripts every time. While listening, jot three to five short keywords in each column: the core topic, two specific findings or examples, and the final takeaway. When it is your turn to speak, connect those notes using natural cause-and-effect links—explain what happens and why it matters. Aim for 30 to 35 seconds of steady speech with zero long pauses. Ready? Tap Start Practice.",
+    },
+    "respond-to-situation": {
+      whatItTests: "Pragmatic register, socially appropriate tone, and practical problem-solving speech (Speaking).",
+      steps: [
+        {
+          title: "Spot who the listener is first",
+          tip: "Address a professor or shift manager respectfully, and speak warmly and directly to a classmate or teammate.",
+        },
+        {
+          title: "Acknowledge the issue + propose 1 next step",
+          tip: "State the purpose in the first 5 seconds, give a brief reason, and offer a clear concrete solution.",
+        },
+        {
+          title: "Sound like a real person in 20-35s",
+          tip: "Use natural greetings ('Hi Professor Patel...' or 'Hey Sam...') instead of stiff scripted essay openings.",
+        },
+      ],
+      workedExample: {
+        prompt: "You need a 2-day lab report extension from your professor due to an unexpected clinic appointment.",
+        strongMove: "'Good afternoon, Professor Lee. I have an urgent clinic appointment tomorrow morning, so could I please submit my lab report by Thursday afternoon instead?'",
+        commonTrap: "Using casual slang with faculty, skipping the listener greeting, or repeating generic apologies for 30 seconds.",
+      },
+      coachVoiceText: "In Respond to a Situation, your top goal is matching your tone to the listener. Check who you are talking to before you begin: polite and respectful for a professor or manager, warm and straightforward for a classmate. Start with a natural greeting, state the situation clearly in one sentence, and propose a practical solution or request. Keep your response concise, natural, and around 20 to 35 seconds. Tap Start Practice to begin.",
+    },
+    "summarize-group-discussion": {
+      whatItTests: "Multi-speaker tracking, viewpoint attribution, and structured oral synthesis (Listening + Speaking).",
+      steps: [
+        {
+          title: "Track each speaker in its own column",
+          tip: "Write each person's main point or concern in their column so viewpoints never get mixed up.",
+        },
+        {
+          title: "Credit speakers explicitly by name or role",
+          tip: "Use natural attribution ('Maya favored..., whereas Dr. Chen raised concerns about...') as you speak.",
+        },
+        {
+          title: "Synthesize agreement + open tension",
+          tip: "Highlight where the group agreed, where they differed, and the final compromise in your own words.",
+        },
+      ],
+      workedExample: {
+        prompt: "3 speakers debate extending library hours: Student favors 24/7 access, Manager worries about staffing, Dean proposes a pilot.",
+        strongMove: "'The group discussed extending library hours. The student requested late-night access, the manager cited staffing costs, and the dean proposed a two-week exam pilot.'",
+        commonTrap: "Summarizing only one speaker or using single-speaker lecture filler without attributing who said what.",
+      },
+      coachVoiceText: "Summarize Group Discussion tests whether you can follow three voices and report who said what. Use the three-column noteboard to jot each speaker's core position or concern while you listen. When recording, start with the shared topic, then clearly credit each speaker by name or role, and end with what the group agreed on or left undecided. Clear speaker attribution unlocks top content marks. Tap Start Practice to try your first discussion.",
+    },
+    "answer-short-question": {
+      whatItTests: "Fast spoken listening comprehension and crisp 1-3 word vocabulary recall (Listening + Speaking).",
+      steps: [
+        {
+          title: "Focus on the final question word & category",
+          tip: "Listen for cue words like 'who', 'where', 'device', 'season', or 'unit'—the answer is almost always 1-3 common words.",
+        },
+        {
+          title: "Answer immediately in 1-3 words",
+          tip: "Say the exact word or short noun phrase within 1-2 seconds of the audio ending—do not speak a full essay.",
+        },
+        {
+          title: "Never stay silent on an unsure item",
+          tip: "Give your best concise guess rather than hesitating past the mic cutoff.",
+        },
+      ],
+      workedExample: {
+        prompt: "Audio: 'What instrument do doctors use to measure a patient's body temperature?'",
+        strongMove: "Answer crisply in 1-2 words right away: 'A thermometer.'",
+        commonTrap: "Waiting too long while overthinking, or speaking a long hesitant sentence that triggers early silence cutoff.",
+      },
+      coachVoiceText: "Answer Short Question is rapid-fire recall. Listen carefully to the last few words of the question to catch the exact category, such as a tool, profession, place, or number. As soon as the audio finishes, answer immediately in just one to three crisp words—never add extra explanations. If you are not 100 percent sure, give your quickest logical guess right away so the mic captures your response. Tap Start Practice to start your streak.",
+    },
+    "summarize-written-text": {
+      whatItTests: "Reading compression, complex single-sentence syntax, and strict 5-75 word form rules (Reading + Writing).",
+      steps: [
+        {
+          title: "Extract 1 main claim + 2 supporting points",
+          tip: "Find the passage thesis and two concrete reasons/outcomes—skip minor statistics and side anecdotes.",
+        },
+        {
+          title: "Combine into ONE grammatical sentence (5-75w)",
+          tip: "Link clauses cleanly with 'because', 'although', 'which', or ', and' while aiming for 25-45 clear words.",
+        },
+        {
+          title: "Audit punctuation before submitting",
+          tip: "Verify exactly one capital start, zero mid-response periods, and one final period inside the 5-75 word window.",
+        },
+      ],
+      workedExample: {
+        prompt: "Passage explains urban gardens cool blocks, grow fresh produce, and build neighborhood ties despite water limits.",
+        strongMove: "'Although watering demands require careful management, urban community gardens help neighborhoods lower street heat, grow fresh produce, and strengthen social ties.'",
+        commonTrap: "Writing two sentences separated by a period (automatic 0 form score) or exceeding 75 words.",
+      },
+      coachVoiceText: "In Summarize Written Text, form rules are strict: your entire summary must be one single sentence between 5 and 75 words. Step one, identify the main idea plus two key supporting reasons or effects. Step two, join them smoothly using connectors like although, because, or while, aiming for 25 to 45 clean words. Step three, check that you have zero periods in the middle and exactly one period at the very end. Tap Start Practice when ready.",
+    },
+    "write-essay": {
+      whatItTests: "Clear argumentative structure, original topic vocabulary, grammar, and 200-300 word control (Writing).",
+      steps: [
+        {
+          title: "Take a direct position in 4 clean paragraphs",
+          tip: "Plan Intro (thesis), Body 1 (reason + example), Body 2 (second angle/counter + example), and brief Conclusion.",
+        },
+        {
+          title: "Use real topic terms instead of boilerplate",
+          tip: "Avoid memorized cliché sentences ('Every coin has two sides...'); argue using concrete words from the prompt.",
+        },
+        {
+          title: "Land squarely in the 200-300 word sweet spot",
+          tip: "Reserve the last 2 minutes to verify word count (200-300w), subject-verb agreement, and spelling.",
+        },
+      ],
+      workedExample: {
+        prompt: "Should universities require paid internships before graduation?",
+        strongMove: "'Mandatory internships sharpen job readiness only when placements are paid and equitably matched rather than burdening working students.'",
+        commonTrap: "Pasting memorized generic essay intros or falling below 200 words / exceeding 300 words with rushed errors.",
+      },
+      coachVoiceText: "Write Essay rewards clear reasoning and authentic language over memorized templates. Start with a 2-minute plan: a direct thesis in the introduction, two well-developed body paragraphs with specific examples, and a concise conclusion. Use real vocabulary from the prompt topic rather than generic filler sentences, and aim right in the 200 to 300 word sweet spot. Save two minutes at the end to proofread spelling and verb agreement. Tap Start Practice to draft.",
+    },
+    "fill-in-blanks": {
+      whatItTests: "Academic collocations, post-blank prepositions, and grammatical word-form accuracy (Reading + Writing).",
+      steps: [
+        {
+          title: "Read 3 words before & after every gap",
+          tip: "Prepositions ('rely on', 'immune to') and verb/noun neighbors lock down the right choice faster than vague meaning.",
+        },
+        {
+          title: "Match part of speech & tense agreement",
+          tip: "Check whether the sentence needs a noun, verb, adjective, or adverb, plus singular/plural or -ed/-ing form.",
+        },
+        {
+          title: "Re-read the completed sentence aloud mentally",
+          tip: "Verify tone and natural academic collocation across the whole sentence before moving on.",
+        },
+      ],
+      workedExample: {
+        prompt: "'Early warning sensors can ___ coastal towns from sudden storm surges.' (options: protect / prevent / defend / avoid)",
+        strongMove: "Spot '___ ... from': 'protect [someone] from' fits both grammar and meaning, while 'prevent' takes '[event] from happening' and 'avoid' takes no 'from'.",
+        commonTrap: "Picking a loose synonym ('avoid' or 'prevent') without checking the preposition 'from' after the object.",
+      },
+      coachVoiceText: "For Reading Fill in the Blanks, never rely on loose dictionary meaning alone. Always look at the three words right before and right after the gap. Prepositions like from, to, or on, along with verb and noun collocations, immediately eliminate trap options. Second, check the exact part of speech—noun, verb, adjective, or adverb—plus singular or plural agreement. Third, re-read the whole sentence to confirm it sounds natural. Tap Start Practice to solve the blanks.",
+    },
+    "reorder-paragraphs": {
+      whatItTests: "Paragraph cohesion, pronoun antecedents, and logical claim-to-evidence sequencing (Reading).",
+      steps: [
+        {
+          title: "Find the standalone topic sentence first",
+          tip: "Box 1 introduces the subject cleanly with zero unresolved openings like 'This', 'These', 'However', or 'Therefore'.",
+        },
+        {
+          title: "Lock adjacent pairs via pronouns & nouns",
+          tip: "PTE awards marks per correct adjacent pair—link 'a new battery' -> 'this system', or problem -> solution -> result.",
+        },
+        {
+          title: "Verify timeline & transition continuity",
+          tip: "Check chronological markers ('Initially', 'By 2022', 'As a result') across all 4-5 boxes from top to bottom.",
+        },
+      ],
+      workedExample: {
+        prompt: "Box A starts with 'However, these delays...' and Box B introduces 'Port congestion rose sharply in 2021.'",
+        strongMove: "Place standalone Box B first, then follow with Box A because 'these delays' refers directly back to 'Port congestion'.",
+        commonTrap: "Placing a box starting with 'This', 'They', or 'However' at Position 1 before its noun has been introduced.",
+      },
+      coachVoiceText: "Reorder Paragraphs is scored by correct adjacent pairs, so focus on strong two-box links. First, locate the independent topic sentence that can stand alone without words like this, these, or however. Second, pair pronouns and repeated nouns—when one box introduces a concept and the next says this approach, lock them together. Third, verify time clues and cause-and-effect flow from first to last. Tap Start Practice to order your first chain.",
+    },
+    "write-from-dictation": {
+      whatItTests: "Exact auditory word recognition, inflection accuracy (-s / -ed), and spelling under Listening + Writing.",
+      steps: [
+        {
+          title: "Catch the meaning & sentence structure first",
+          tip: "Listen once to the full thought before panicking over spelling; anchor subject, verb, and prepositions.",
+        },
+        {
+          title: "Verify every -s, -ed, and article ('a'/'the')",
+          tip: "Each exact word scores +1 across Listening and Writing—most lost points come from dropped plural -s or -ed endings.",
+        },
+        {
+          title: "Audit tricky academic spellings word-by-word",
+          tip: "Re-read what you typed against grammar rules (e.g., plural verb agreement) to catch typos before checking.",
+        },
+      ],
+      workedExample: {
+        prompt: "Audio: 'Regional planners expanded underground reservoirs before seasonal droughts arrived.'",
+        strongMove: "Check plural 'planners', past '-ed' on 'expanded'/'arrived', plural 'reservoirs', and spelling of 'seasonal'.",
+        commonTrap: "Writing 'planer' or 'expand' / 'reservoir'—losing points on single-letter typos or dropped inflections.",
+      },
+      coachVoiceText: "Write from Dictation is one of the highest-impact tasks in PTE Academic because every exact word adds to both Listening and Writing. Listen for the full grammatical meaning first so small words like a, the, and in stay anchored. As you type, double-check plural S endings, past tense E-D endings, and tricky academic spellings. Reviewing grammar agreement for ten seconds before submitting saves huge marks. Tap Start Practice to begin.",
+    },
+  };
+
+  var EXTRA_TEACH_BRIEFS = {
+    "summarize-spoken-text": {
+      whatItTests: "Academic lecture comprehension, concise paraphrasing, and strict 50-70 word form accuracy (Listening + Writing).",
+      steps: [
+        {
+          title: "Note topic + 2 concrete findings + outcome",
+          tip: "Capture core nouns, cause-effect links, and conclusions while listening—never transcribe full sentences verbatim.",
+        },
+        {
+          title: "Write 2-3 clear sentences in 50-70 words",
+          tip: "Landing squarely in 50-70 words earns full form points while leaving zero room for fluff.",
+        },
+        {
+          title: "Check spelling, grammar, and word meter",
+          tip: "Trim extra adjectives if over 70 words or add the lecture conclusion if under 50 words.",
+        },
+      ],
+      workedExample: {
+        prompt: "Lecture on stone check-dams slowing early snowmelt to recharge mountain aquifers.",
+        strongMove: "Summarize the problem (early snowmelt drying summer canals), the failure of concrete dams, and the permeable stone dam solution in ~58 words.",
+        commonTrap: "Copying fragmented phrases word-for-word or writing under 50 / over 70 words.",
+      },
+      coachVoiceText: "Summarize Spoken Text rewards clear compression inside the 50 to 70 word sweet spot. While listening, jot down the main issue, two specific reasons or findings, and the speaker's conclusion. Write two or three complete, natural sentences summarizing those points in your own words, and watch the live word meter to stay between 50 and 70 words. Save a moment to check spelling and verb tense. Tap Start Practice when ready.",
+    },
+  };
+
+  function getTeachBrief(sessionId) {
+    var canonical = normalizeSessionId(sessionId) || String(sessionId || "").trim().toLowerCase();
+    return STUDIO_TEACH_BRIEFS[canonical] || EXTRA_TEACH_BRIEFS[canonical] || null;
+  }
+
+  function normalizeDiffStatus(st) {
+    var s = String(st == null ? "" : st).trim().toLowerCase();
+    if (s === "matched" || s === "ok") return "ok";
+    if (s === "spelling_near_miss" || s === "near") return "near";
+    if (s === "extra") return "extra";
+    return "miss";
+  }
+
+  function renderDiffLegendHtml() {
+    return (
+      '<div class="wfd-diff-legend" aria-label="Word comparison legend">' +
+        '<span class="chip diff-ok">&#10003; Exact match</span>' +
+        '<span class="chip diff-near">~ Near spelling</span>' +
+        '<span class="chip diff-miss">&#10007; Missed word</span>' +
+        '<span class="chip diff-extra">+ Extra word</span>' +
+      '</div>'
+    );
+  }
+
+  function renderCoachingSummaryHtml(rightText, lostText, nextFixText) {
+    return (
+      '<div class="coaching-summary-grid" aria-label="Step 3 Coaching Summary">' +
+        '<div class="coaching-summary-box"><strong>What you got right</strong><div>' + esc(rightText || "Attempt recorded cleanly.") + '</div></div>' +
+        '<div class="coaching-summary-box"><strong>Where marks were lost</strong><div>' + esc(lostText || "Review the word/item details above.") + '</div></div>' +
+        '<div class="coaching-summary-box"><strong>Next fix</strong><div>' + esc(nextFixText || "Apply this adjustment on the next item.") + '</div></div>' +
+      '</div>'
+    );
+  }
+
+  function getEffectiveStudioPhase(ctx, ui, sessionId, hasActiveResult) {
+    var canonical = normalizeSessionId(sessionId) || String(sessionId || "").trim().toLowerCase();
+    if (canonical === "originality-check") return "practice";
+    if (hasActiveResult) return "practice";
+    if (ui && ui.studioPhase) {
+      if (ui.studioPhase[canonical] === "practice") return "practice";
+      if (ui.studioPhase[canonical] === "teach") return "teach";
+    }
+    var taughtSaved = false;
+    try {
+      taughtSaved = Boolean(global.localStorage && global.localStorage.getItem(STUDIO_TAUGHT_STORAGE_PREFIX + canonical) === "1");
+    } catch (_) {}
+    if (taughtSaved) return "practice";
+    var skill = getRootSkillForSession(ctx, canonical);
+    if (skill && skill.cycleCompleted) return "practice";
+    var firstMove = (skill && skill.firstMove && skill.firstMove.move) || "instruction_first";
+    return firstMove === "instruction_first" ? "teach" : "practice";
+  }
+
   // Runtime teardown hooks so audio / timers / popovers clean up cleanly between renders
   var _cleanupFns = [];
   var _manifestRequested = false;
@@ -449,6 +809,26 @@
       ".session-step-pill.done{border-color:var(--emerald);background:var(--emerald);color:#ffffff;}",
       ".session-xp-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--gold-soft);border:1.5px solid var(--gold-line);color:var(--gold-ink);font-family:var(--font-display);font-size:12px;font-weight:800;white-space:nowrap;}",
       ".session-xp-pill.earned{background:var(--emerald-soft);border-color:var(--emerald-line);color:var(--emerald-ink);}",
+      ".session-workspace.is-teach-phase > :not(.session-topbar):not(.learn-phase-bar):not(.learn-teach-stage){display:none !important;}",
+      ".learn-phase-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:6px;border-radius:16px;background:var(--surface);border:2px solid var(--line);box-shadow:0 3px 0 #dce6f7;}",
+      ".learn-phase-step{min-height:42px;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-radius:12px;border:2px solid transparent;background:transparent;color:var(--muted);font-family:var(--font-display);font-size:13px;font-weight:800;cursor:pointer;text-align:center;}",
+      ".learn-phase-step.is-active{background:var(--blue-soft);border-color:var(--blue);color:var(--blue-hover);}",
+      ".learn-phase-step.is-done{background:var(--emerald-soft);border-color:var(--emerald-line);color:var(--emerald-ink);}",
+      ".learn-phase-step.is-ready{background:var(--violet-soft);border-color:var(--violet-line);color:var(--violet-ink);}",
+      ".learn-teach-stage{background:linear-gradient(165deg,#ffffff 0%,#f5f9ff 65%,#f5f3ff 100%);border:2px solid #bfd6fa;border-radius:24px;padding:24px 26px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:18px;}",
+      ".teach-stage-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;}",
+      ".teach-step-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}",
+      ".teach-step-card{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;}",
+      ".teach-step-num{width:28px;height:28px;border-radius:999px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#ffffff;font-family:var(--font-display);font-size:13px;font-weight:800;display:inline-grid;place-items:center;}",
+      ".teach-worked-box{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:15px 17px;display:flex;flex-direction:column;gap:12px;}",
+      ".teach-worked-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}",
+      ".teach-worked-good{background:var(--emerald-soft);border:1.5px solid var(--emerald-line);border-radius:13px;padding:12px 14px;font-size:13px;}",
+      ".teach-worked-trap{background:var(--coral-soft);border:1.5px solid var(--coral-line);border-radius:13px;padding:12px 14px;font-size:13px;}",
+      ".teach-stage-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1.5px solid var(--line);}",
+      ".wfd-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px;}",
+      ".wfd-compare-box{background:var(--surface-tint);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;}",
+      ".coaching-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;}",
+      ".coaching-summary-box{background:var(--surface-tint);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;}",
       ".ctrl-loop{width:108px;min-width:108px;justify-content:center;flex-shrink:0;}",
       ".ctrl-guides{width:130px;min-width:130px;justify-content:center;flex-shrink:0;}",
       ".ctrl-speed{width:76px;min-width:76px;justify-content:center;flex-shrink:0;}",
@@ -539,7 +919,7 @@
       ".pte-cert-chip.is-active{background:#142038;border-color:#142038;color:#ffffff;box-shadow:0 2px 8px rgba(20,32,56,0.22);}",
       ".pte-cert-toggle{background:transparent;border:1.5px dashed var(--border);border-radius:999px;padding:5px 11px;font-family:var(--font-display);font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;}",
       ".pte-cert-toggle:hover{border-color:var(--blue);color:var(--blue-hover);}",
-      "@media (max-width:720px){.pte-cycle-backdrop{align-items:flex-end;padding:0;}.pte-cycle-modal{max-width:100%;max-height:calc(100dvh - 16px);border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));}.pte-cycle-steps{grid-template-columns:1fr;}.pte-cycle-contrast{grid-template-columns:1fr;}}",
+      "@media (max-width:720px){.learn-phase-bar,.teach-step-grid,.teach-worked-cols,.wfd-compare-grid,.coaching-summary-grid{grid-template-columns:1fr;}.pte-cycle-backdrop{align-items:flex-end;padding:0;}.pte-cycle-modal{max-width:100%;max-height:calc(100dvh - 16px);border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));}.pte-cycle-steps{grid-template-columns:1fr;}.pte-cycle-contrast{grid-template-columns:1fr;}}",
       "@media (max-width:600px){.ra-key-grid{grid-template-columns:1fr;}}"
     ].join("\n");
     if (document.head.firstChild) {
@@ -554,14 +934,23 @@
   }
 
   function ensureManifestLoaded() {
-    if (_manifestRequested) return;
     _manifestRequested = true;
     var eng = getAudioEngine();
-    if (eng && typeof eng.loadManifest === "function") {
+    if (!eng) return Promise.resolve(null);
+    if (typeof eng.getManifest === "function") {
       try {
-        eng.loadManifest().catch(function () { return null; });
+        var existing = eng.getManifest();
+        if (existing) return Promise.resolve(existing);
       } catch (_) {}
     }
+    if (typeof eng.loadManifest === "function") {
+      try {
+        return Promise.resolve(eng.loadManifest()).catch(function () { return null; });
+      } catch (_) {
+        return Promise.resolve(null);
+      }
+    }
+    return Promise.resolve(null);
   }
 
   function normalizeSessionId(rawId) {
@@ -645,6 +1034,7 @@
       loop: false,
       guidesOn: true,
       raViewMode: "both",
+      studioPhase: {},       // { [sessionId]: "teach" | "practice" }
       sessionSteps: {},      // { [sessionId]: { stepIndex, completedSteps: [], earnedXp, lastResult, guestDone } }
       dismissedFirstMove: {},
       itemTracking: {},
@@ -1130,23 +1520,27 @@
   function preloadAndPrefetch(clipId, nextClipId, accent) {
     var eng = getAudioEngine();
     if (!eng) return;
-    ensureManifestLoaded();
-    var res = resolveClip(clipId, accent);
-    try {
-      if (typeof eng.preload === "function") {
-        eng.preload({
-          clipId: clipId,
-          url: res.url,
-          fallbackUrl: res.fallbackUrl,
-          accent: accent,
-        }).catch(function () { return null; });
+    Promise.resolve(ensureManifestLoaded()).then(function () {
+      var res = resolveClip(clipId, accent);
+      if (res && res.accentMatched !== false && !res.knownMissing && res.url && typeof eng.preload === "function") {
+        try {
+          eng.preload({
+            clipId: clipId,
+            url: res.url,
+            fallbackUrl: res.fallbackUrl,
+            accent: accent,
+          }).catch(function () { return null; });
+        } catch (_) {}
       }
-    } catch (_) {}
-    if (nextClipId && typeof eng.prefetchNext === "function") {
-      try {
-        eng.prefetchNext(nextClipId, { accent: accent });
-      } catch (_) {}
-    }
+      if (nextClipId && typeof eng.prefetchNext === "function") {
+        var nextRes = resolveClip(nextClipId, accent);
+        if (!nextRes || (nextRes.accentMatched !== false && !nextRes.knownMissing)) {
+          try {
+            eng.prefetchNext(nextClipId, { accent: accent });
+          } catch (_) {}
+        }
+      }
+    }).catch(function () {});
   }
 
   function stopUserTakePlayback() {
@@ -1219,8 +1613,8 @@
 
     function updateUi(st) {
       if (!mounted || !box || !hostEl.contains(box)) return;
-      var sameClip = st && st.clipId === opts.clipId;
-      if (!sameClip) {
+      var isCurrent = Boolean(st && ((opts.clipId && st.clipId === opts.clipId) || (!opts.clipId && opts.url && st.url === opts.url)));
+      if (!isCurrent) {
         isPlayingThis = false;
         isPausedThis = false;
         box.setAttribute("data-state", "idle");
@@ -1237,8 +1631,11 @@
       isPausedThis = st.status === "paused";
       box.setAttribute("data-state", st.status || "idle");
       if (st.status === "loading") {
+        var accentLbl = ACCENT_LABELS[opts.accent] || "";
+        var loadingLbl = accentLbl ? ("Loading " + accentLbl + " voice…") : "Loading voice…";
         btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
-        lbl.textContent = "Loading audio...";
+        btn.setAttribute("aria-label", loadingLbl);
+        lbl.textContent = loadingLbl;
       } else if (st.status === "playing") {
         btn.innerHTML = svgIcon("pause");
         btn.setAttribute("aria-label", pauseLabel);
@@ -1275,7 +1672,7 @@
       });
       if (typeof eng.getState === "function") {
         var curInitSt = eng.getState();
-        if (curInitSt && curInitSt.clipId === opts.clipId && (curInitSt.status === "playing" || curInitSt.status === "paused")) {
+        if (curInitSt && opts.clipId && curInitSt.clipId === opts.clipId && (curInitSt.status === "loading" || curInitSt.status === "playing" || curInitSt.status === "paused")) {
           updateUi(curInitSt);
         }
       }
@@ -1283,13 +1680,19 @@
       registerCleanup(function () { mounted = false; });
     }
 
-    if (eng && typeof eng.preload === "function" && opts.clipId) {
-      var initResolved = resolveClip(opts.clipId, opts.accent);
-      eng.preload({
-        clipId: opts.clipId,
-        url: initResolved.url,
-        fallbackUrl: initResolved.fallbackUrl,
-        accent: opts.accent,
+    if (eng && typeof eng.preload === "function" && opts.clipId && !opts.ttsOnly) {
+      Promise.resolve(ensureManifestLoaded()).then(function () {
+        if (!mounted || !hostEl.contains(box)) return null;
+        var initResolved = resolveClip(opts.clipId, opts.accent);
+        if (!initResolved || initResolved.accentMatched === false || initResolved.knownMissing || !initResolved.url) {
+          return null;
+        }
+        return eng.preload({
+          clipId: opts.clipId,
+          url: initResolved.url,
+          fallbackUrl: initResolved.fallbackUrl,
+          accent: opts.accent,
+        });
       }).then(function (buf) {
         if (!mounted || !hostEl.contains(box) || !buf || !(buf.duration > 0)) return;
         preloadedDurSec = buf.duration;
@@ -1306,18 +1709,28 @@
         if (typeof opts.onUnavailable === "function") opts.onUnavailable();
         return;
       }
-      var resolved = resolveClip(opts.clipId, opts.accent);
+      if (opts.clipId && !opts.ttsOnly && typeof eng.getManifest === "function" && !eng.getManifest() && typeof eng.loadManifest === "function") {
+        await Promise.race([
+          ensureManifestLoaded(),
+          new Promise(function (r) { setTimeout(r, 450); }),
+        ]);
+      }
+      var resolved = opts.ttsOnly
+        ? { url: undefined, fallbackUrl: undefined, timingsUrl: undefined, accentMatched: false }
+        : resolveClip(opts.clipId || opts.url, opts.accent);
+      var skipStaticUrl = Boolean(opts.ttsOnly || (opts.clipId && resolved && resolved.accentMatched === false));
       try {
         await eng.playPassage({
           clipId: opts.clipId,
-          url: resolved.url,
-          fallbackUrl: resolved.fallbackUrl,
-          timingsUrl: resolved.timingsUrl,
+          url: skipStaticUrl ? undefined : resolved.url,
+          fallbackUrl: skipStaticUrl ? undefined : resolved.fallbackUrl,
+          timingsUrl: skipStaticUrl ? undefined : resolved.timingsUrl,
           accent: opts.accent,
           text: opts.text || "",
           rate: opts.rate || 1.0,
           loop: Boolean(opts.loop),
-          allowBrowserTtsFallback: false,
+          ttsEnabled: opts.ttsEnabled !== false,
+          allowBrowserTtsFallback: Boolean(opts.allowBrowserTtsFallback),
           onStart: opts.onStart,
           onWordChange: opts.onWordChange,
           onProgress: function (frac, cur, dur) {
@@ -2573,10 +2986,78 @@
     );
   }
 
+  function renderPhaseBarHtml(phase, hasResult, taughtBefore) {
+    var teachCls = "learn-phase-step js-phase-teach" + (phase === "teach" ? " is-active" : (taughtBefore || hasResult ? " is-done" : ""));
+    var practiceCls = "learn-phase-step js-phase-practice" + (phase === "practice" ? " is-active" : (hasResult ? " is-done" : ""));
+    var fbCls = "learn-phase-step js-phase-feedback" + (hasResult ? " is-ready" : "");
+    return (
+      '<nav class="learn-phase-bar" data-effective-phase="' + esc(phase) + '" aria-label="3-step learning flow">' +
+        '<button type="button" class="' + teachCls + '" aria-current="' + (phase === "teach" ? "step" : "false") + '">' +
+          '<span class="learn-phase-num">1</span>' +
+          '<span>1. Learn the Method</span>' +
+        '</button>' +
+        '<button type="button" class="' + practiceCls + '" aria-current="' + (phase === "practice" ? "step" : "false") + '">' +
+          '<span class="learn-phase-num">2</span>' +
+          '<span>2. Practice Question</span>' +
+        '</button>' +
+        '<button type="button" class="' + fbCls + '" aria-current="false">' +
+          '<span class="learn-phase-num">3</span>' +
+          '<span>3. Feedback &amp; Fixes</span>' +
+        '</button>' +
+      '</nav>'
+    );
+  }
+
+  function renderTeachStageHtml(ctx, ui, sessionId) {
+    var canonical = normalizeSessionId(sessionId) || String(sessionId || "read-aloud");
+    var brief = getTeachBrief(canonical);
+    if (!brief) return "";
+    var meta = getSessionMeta(canonical);
+    var stepsHtml = (brief.steps || []).map(function (st, idx) {
+      return (
+        '<div class="teach-step-card">' +
+          '<span class="teach-step-num" aria-hidden="true">' + (idx + 1) + '</span>' +
+          '<div class="teach-step-title">' + esc(st.title || ("Step " + (idx + 1))) + '</div>' +
+          '<p class="teach-step-tip">' + esc(st.tip || "") + '</p>' +
+        '</div>'
+      );
+    }).join("");
+    var we = brief.workedExample || {};
+    return (
+      '<section class="learn-teach-stage" aria-label="Step 1: Learn the Method">' +
+        '<div class="teach-stage-head">' +
+          '<div>' +
+            '<span class="chip chip-violet">Step 1 of 3 &middot; Learn Before You Practice</span>' +
+            '<h2 style="margin:8px 0 4px;font-family:var(--font-display);font-size:21px;font-weight:800;color:var(--ink)">How to score high on ' + esc(meta.title) + '</h2>' +
+            '<p class="muted" style="margin:0;font-size:13.5px;line-height:1.5">' + esc(brief.whatItTests || meta.shortDescription) + '</p>' +
+          '</div>' +
+          '<button type="button" class="btn btn-secondary btn-sm js-start-practice">Skip to Practice &rarr;</button>' +
+        '</div>' +
+        '<div class="teach-audio-wrap">' +
+          '<div class="teach-audio-kicker"><span>&#127911;</span> <strong>35s Spoken Coach Walkthrough</strong> <span class="muted">(' + esc(ACCENT_FULL_LABELS[ui.accent] || ui.accent || "en-AU") + ')</span></div>' +
+          '<div id="teachCoachAudioHost"></div>' +
+        '</div>' +
+        '<div class="teach-step-grid">' + stepsHtml + '</div>' +
+        '<div class="teach-worked-box">' +
+          '<div class="teach-worked-prompt"><strong>Worked Example:</strong> ' + esc(we.prompt || "") + '</div>' +
+          '<div class="teach-worked-cols">' +
+            '<div class="teach-worked-good"><strong>&#10003; How to score high</strong><p style="margin:4px 0 0">' + esc(we.strongMove || "") + '</p></div>' +
+            '<div class="teach-worked-trap"><strong>&#10007; Common mistake to avoid</strong><p style="margin:4px 0 0">' + esc(we.commonTrap || "") + '</p></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="teach-stage-foot">' +
+          '<button type="button" class="btn btn-soft js-open-core-trick" data-action="open-core-trick" data-session="' + esc(canonical) + '">Interactive 2-Min Quiz</button>' +
+          '<button type="button" class="btn btn-primary js-start-practice">Got It &mdash; Start Practice Question &rarr;</button>' +
+        '</div>' +
+      '</section>'
+    );
+  }
+
   function renderSessionTopbar(container, ctx, sessionId, itemMeta) {
     var ui = ensureLearnUiState(ctx);
-    var meta = getSessionMeta(sessionId);
-    var prog = getSessionProgress(ui, sessionId);
+    var canonical = normalizeSessionId(sessionId) || String(sessionId || "read-aloud");
+    var meta = getSessionMeta(canonical);
+    var prog = getSessionProgress(ui, canonical);
     var backFromAdHome = isGuestAdHomeFlow(ctx);
     var backLabel = backFromAdHome ? "Home" : "Back to Learn";
 
@@ -2592,7 +3073,7 @@
     }
 
     var controlsHtml =
-      '<button type="button" class="ctrl-btn pte-core-trick-btn js-open-core-trick" data-action="open-core-trick" data-session="' + esc(sessionId) + '">' +
+      '<button type="button" class="ctrl-btn pte-core-trick-btn js-open-core-trick" data-action="open-core-trick" data-session="' + esc(canonical) + '">' +
         '<span aria-hidden="true">&#10022;</span> <span>Core Trick &amp; Example (2m)</span>' +
       '</button>';
     if (meta.hasAudio) {
@@ -2612,7 +3093,7 @@
         '</button>';
     }
     if (meta.hasGuides) {
-      if (sessionId === "read-aloud") {
+      if (canonical === "read-aloud") {
         var raMode = (ui.raViewMode === "both" || ui.raViewMode === "guided" || ui.raViewMode === "clean")
           ? ui.raViewMode
           : (ui.guidesOn === false ? "clean" : "both");
@@ -2632,6 +3113,23 @@
     }
     controlsHtml += '<button type="button" class="ctrl-btn ctrl-help js-ctrl-help" aria-label="Open session guide" title="Session guide">?</button>';
 
+    var hasResult = Boolean(itemMeta && itemMeta.hasResult);
+    var brief = getTeachBrief(canonical);
+    var phase = getEffectiveStudioPhase(ctx, ui, canonical, hasResult);
+    var taughtBefore = false;
+    try {
+      taughtBefore = Boolean(global.localStorage && global.localStorage.getItem(STUDIO_TAUGHT_STORAGE_PREFIX + canonical) === "1");
+    } catch (_) {}
+    var skill = getRootSkillForSession(ctx, canonical);
+    if (skill && skill.cycleCompleted) taughtBefore = true;
+
+    var phaseBarHtml = brief && canonical !== "originality-check"
+      ? renderPhaseBarHtml(phase, hasResult, taughtBefore)
+      : "";
+    var teachStageHtml = brief && canonical !== "originality-check" && phase === "teach"
+      ? renderTeachStageHtml(ctx, ui, canonical)
+      : "";
+
     var html =
       '<div class="session-topbar">' +
         '<div class="session-topbar-left">' +
@@ -2647,7 +3145,9 @@
         '</div>' +
         '<div class="session-controls">' + controlsHtml + '</div>' +
       '</div>' +
-      renderFirstMoveBannerHtml(ctx, ui, sessionId);
+      phaseBarHtml +
+      teachStageHtml +
+      renderFirstMoveBannerHtml(ctx, ui, canonical);
 
     return html;
   }
@@ -2655,6 +3155,177 @@
   function wireSessionTopbar(root, container, ctx, sessionId, handlers) {
     var ui = ensureLearnUiState(ctx);
     var eng = getAudioEngine();
+    var canonical = normalizeSessionId(sessionId) || String(sessionId || "read-aloud");
+    var brief = getTeachBrief(canonical);
+    var coachClipId = "teach-coach-" + canonical;
+    var coachPlayerMounted = false;
+
+    if (!ui.studioPhase) ui.studioPhase = {};
+
+    function mountTeachCoachAudio() {
+      if (!root || !brief || !brief.coachVoiceText) return;
+      var host = root.querySelector("#teachCoachAudioHost");
+      if (!host) return;
+      coachPlayerMounted = true;
+      var accLbl = ACCENT_LABELS[ui.accent] || "AU";
+      mountAudioPlayer(host, {
+        clipId: coachClipId,
+        ttsOnly: true,
+        ttsEnabled: true,
+        accent: ui.accent,
+        text: brief.coachVoiceText,
+        rate: ui.speed || 1.0,
+        playLabel: "Listen to 35s Coach Walkthrough (" + accLbl + ")",
+        playingLabel: "Listening to coach (" + accLbl + ")",
+        pauseLabel: "Pause coach",
+        resumeLabel: "Resume coach",
+        onUnavailable: function () {
+          callToast(ctx, "Coach audio walkthrough unavailable offline — review the 3 steps below.", "info");
+        },
+      });
+    }
+
+    function stopCoachAudioIfActive() {
+      if (!coachPlayerMounted) return;
+      coachPlayerMounted = false;
+      if (eng && typeof eng.stop === "function") {
+        var st = typeof eng.getState === "function" ? eng.getState() : null;
+        if (!st || !st.clipId || st.clipId === coachClipId) {
+          try { eng.stop(); } catch (_) {}
+        }
+      }
+    }
+
+    function syncPhaseBarActive(activeKey) {
+      var bar = root && root.querySelector(".learn-phase-bar");
+      if (!bar) return;
+      bar.setAttribute("data-effective-phase", activeKey === "teach" ? "teach" : "practice");
+      var teachBtn = bar.querySelector(".js-phase-teach");
+      var practiceBtn = bar.querySelector(".js-phase-practice");
+      var feedbackBtn = bar.querySelector(".js-phase-feedback");
+      var hasFeedback = Boolean(root.querySelector(".js-feedback-card"));
+      if (teachBtn) {
+        teachBtn.classList.toggle("is-active", activeKey === "teach");
+        teachBtn.classList.toggle("is-done", activeKey !== "teach");
+        teachBtn.setAttribute("aria-current", activeKey === "teach" ? "step" : "false");
+      }
+      if (practiceBtn) {
+        practiceBtn.classList.toggle("is-active", activeKey === "practice");
+        practiceBtn.classList.toggle("is-done", hasFeedback && activeKey !== "practice");
+        practiceBtn.setAttribute("aria-current", activeKey === "practice" ? "step" : "false");
+      }
+      if (feedbackBtn) {
+        feedbackBtn.classList.toggle("is-ready", hasFeedback);
+        feedbackBtn.classList.toggle("is-active", activeKey === "feedback");
+        feedbackBtn.setAttribute("aria-current", activeKey === "feedback" ? "step" : "false");
+      }
+    }
+
+    function wireTeachStageButtons(stageEl) {
+      if (!stageEl) return;
+      Array.prototype.forEach.call(stageEl.querySelectorAll(".js-start-practice"), function (btn) {
+        btn.addEventListener("click", function () {
+          enterPracticePhase(false);
+        });
+      });
+      Array.prototype.forEach.call(stageEl.querySelectorAll(".js-open-core-trick"), function (ctBtn) {
+        ctBtn.addEventListener("click", function () {
+          var targetSid = ctBtn.getAttribute("data-session") || canonical;
+          openCoreTrickModal(ctx, targetSid, { container: container });
+        });
+      });
+    }
+
+    function enterPracticePhase(focusFeedback) {
+      ui.studioPhase[canonical] = "practice";
+      try {
+        global.localStorage && global.localStorage.setItem(STUDIO_TAUGHT_STORAGE_PREFIX + canonical, "1");
+      } catch (_) {}
+      stopCoachAudioIfActive();
+      if (root) {
+        root.classList.remove("is-teach-phase");
+        var stageEl = root.querySelector(".learn-teach-stage");
+        if (stageEl && stageEl.parentNode) stageEl.parentNode.removeChild(stageEl);
+      }
+      var fbCard = root ? root.querySelector(".js-feedback-card") : null;
+      if (focusFeedback) {
+        if (fbCard) {
+          syncPhaseBarActive("feedback");
+          if (typeof fbCard.scrollIntoView === "function") {
+            try { fbCard.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) { fbCard.scrollIntoView(); }
+          }
+        } else {
+          syncPhaseBarActive("practice");
+          callToast(ctx, "Complete and check this practice question first to view Step 3 coaching feedback.", "info");
+        }
+      } else {
+        syncPhaseBarActive("practice");
+      }
+    }
+
+    function enterTeachPhase() {
+      if (!root || !brief || canonical === "originality-check") return;
+      ui.studioPhase[canonical] = "teach";
+      if (eng && typeof eng.stop === "function") {
+        var st = typeof eng.getState === "function" ? eng.getState() : null;
+        if (st && st.clipId && st.clipId !== coachClipId) {
+          try { eng.stop(); } catch (_) {}
+        }
+      }
+      root.classList.add("is-teach-phase");
+      var existingStage = root.querySelector(".learn-teach-stage");
+      if (!existingStage) {
+        var phaseBarEl = root.querySelector(".learn-phase-bar");
+        var stageHtml = renderTeachStageHtml(ctx, ui, canonical);
+        if (phaseBarEl && typeof phaseBarEl.insertAdjacentHTML === "function") {
+          phaseBarEl.insertAdjacentHTML("afterend", stageHtml);
+        } else {
+          var tmp = document.createElement("div");
+          tmp.innerHTML = stageHtml;
+          var newNode = tmp.firstElementChild;
+          if (newNode) {
+            if (phaseBarEl && phaseBarEl.parentNode) {
+              phaseBarEl.parentNode.insertBefore(newNode, phaseBarEl.nextSibling);
+            } else {
+              root.appendChild(newNode);
+            }
+          }
+        }
+        existingStage = root.querySelector(".learn-teach-stage");
+        wireTeachStageButtons(existingStage);
+      }
+      syncPhaseBarActive("teach");
+      mountTeachCoachAudio();
+    }
+
+    var phaseBar = root ? root.querySelector(".learn-phase-bar") : null;
+    var initialPhase = phaseBar ? (phaseBar.getAttribute("data-effective-phase") || "practice") : getEffectiveStudioPhase(ctx, ui, canonical, Boolean(root && root.querySelector(".js-feedback-card")));
+    if (root && brief && canonical !== "originality-check") {
+      root.classList.toggle("is-teach-phase", initialPhase === "teach");
+      if (initialPhase === "teach") {
+        mountTeachCoachAudio();
+      }
+    }
+
+    if (phaseBar) {
+      var teachTab = phaseBar.querySelector(".js-phase-teach");
+      var practiceTab = phaseBar.querySelector(".js-phase-practice");
+      var feedbackTab = phaseBar.querySelector(".js-phase-feedback");
+      if (teachTab) teachTab.addEventListener("click", enterTeachPhase);
+      if (practiceTab) practiceTab.addEventListener("click", function () { enterPracticePhase(false); });
+      if (feedbackTab) feedbackTab.addEventListener("click", function () { enterPracticePhase(true); });
+    }
+
+    if (root) {
+      var initialStage = root.querySelector(".learn-teach-stage");
+      if (initialStage) {
+        Array.prototype.forEach.call(initialStage.querySelectorAll(".js-start-practice"), function (btn) {
+          btn.addEventListener("click", function () {
+            enterPracticePhase(false);
+          });
+        });
+      }
+    }
 
     var backBtn = root.querySelector(".js-session-back");
     if (backBtn) {
@@ -2669,7 +3340,7 @@
 
     Array.prototype.forEach.call(root.querySelectorAll(".js-open-core-trick"), function (ctBtn) {
       ctBtn.addEventListener("click", function () {
-        var targetSid = ctBtn.getAttribute("data-session") || sessionId;
+        var targetSid = ctBtn.getAttribute("data-session") || canonical;
         openCoreTrickModal(ctx, targetSid, { container: container });
       });
     });
@@ -2678,7 +3349,7 @@
     if (dismissBtn) {
       dismissBtn.addEventListener("click", function () {
         if (!ui.dismissedFirstMove) ui.dismissedFirstMove = {};
-        ui.dismissedFirstMove[sessionId] = true;
+        ui.dismissedFirstMove[canonical] = true;
         var bannerEl = root.querySelector(".pte-firstmove-banner");
         if (bannerEl && bannerEl.parentNode) bannerEl.parentNode.removeChild(bannerEl);
       });
@@ -2723,7 +3394,7 @@
     var guidesBtn = root.querySelector(".js-ctrl-guides");
     if (guidesBtn) {
       guidesBtn.addEventListener("click", function () {
-        if (sessionId === "read-aloud") {
+        if (canonical === "read-aloud") {
           var modeOrder = ["both", "guided", "clean"];
           var curMode = (ui.raViewMode === "both" || ui.raViewMode === "guided" || ui.raViewMode === "clean") ? ui.raViewMode : "both";
           var nextMode = modeOrder[(modeOrder.indexOf(curMode) + 1) % modeOrder.length];
@@ -2750,7 +3421,7 @@
         if (handlers && typeof handlers.onHelp === "function") {
           handlers.onHelp();
         } else {
-          openSessionGuideDrawer(sessionId, handlers && handlers.itemData);
+          openSessionGuideDrawer(canonical, handlers && handlers.itemData);
         }
       });
     }
@@ -3197,6 +3868,7 @@
 
     var tokens = buildRaTokens(lesson);
     var wordList = tokens.map(function (t) { return t.word; });
+    var raMaxRecSec = clamp(Math.ceil((Math.max(8, tokens.length) * 0.62 + 5) / 5) * 5, 15, 40);
     var prog = getSessionProgress(ui, "read-aloud");
     var result = ui.raResult && ui.raResult.lessonId === lesson.id ? ui.raResult : null;
     var scoredWords = (result && result.result && result.result.reading && Array.isArray(result.result.reading.words))
@@ -3212,10 +3884,22 @@
     var cachedTimings = null;
     var preloadedBuf = null;
     var alignedBufferWords = null;
+    var timingsLoadPromise = null;
+
+    function hasTrustedAlignedTimings(t) {
+      return Boolean(t && (t.aligned === "whisper" || t.aligned === "forced") && Array.isArray(t.words) && t.words.length > 0);
+    }
 
     function ensureAlignedBufferWords(buf) {
       if (!buf) return null;
       preloadedBuf = buf;
+      if (hasTrustedAlignedTimings(cachedTimings)) {
+        return null;
+      }
+      var curEngSt = eng && typeof eng.getState === "function" ? eng.getState() : null;
+      if (curEngSt && curEngSt.clipId === lesson.id && hasTrustedAlignedTimings(curEngSt.timings)) {
+        return null;
+      }
       if (Array.isArray(alignedBufferWords) && alignedBufferWords.length === tokens.length) {
         return alignedBufferWords;
       }
@@ -3236,31 +3920,70 @@
       return null;
     }
 
-    if (eng && typeof eng.preload === "function") {
-      eng.preload({
-        clipId: lesson.id,
-        url: resolved.url,
-        fallbackUrl: resolved.fallbackUrl,
-        accent: ui.accent,
-      }).then(function (buf) {
-        if (!wsAlive || !buf) return;
-        ensureAlignedBufferWords(buf);
-      }).catch(function () {});
-    }
+    var needManifestWait = Boolean(eng && typeof eng.getManifest === "function" && !eng.getManifest() && typeof eng.loadManifest === "function");
 
     if (eng && typeof eng.loadTimings === "function") {
-      eng.loadTimings(resolved.timingsUrl, null, lesson.plainText).then(function (t) {
-        if (wsAlive) cachedTimings = t;
+      var startTimingsLoad = function () {
+        var curRes = resolveClip(lesson.id, ui.accent);
+        resolved = curRes;
+        if (curRes && curRes.accentMatched === false) return Promise.resolve(null);
+        var tUrl = curRes && curRes.timingsUrl;
+        if (!tUrl) return Promise.resolve(null);
+        return Promise.resolve(eng.loadTimings(tUrl, null, lesson.plainText)).then(function (t) {
+          if (wsAlive && t) cachedTimings = t;
+          return t || null;
+        }).catch(function () { return null; });
+      };
+      timingsLoadPromise = needManifestWait
+        ? Promise.resolve(ensureManifestLoaded()).then(startTimingsLoad)
+        : startTimingsLoad();
+    }
+
+    if (eng && typeof eng.preload === "function") {
+      var startRaPreload = function () {
+        var curRes = resolveClip(lesson.id, ui.accent);
+        resolved = curRes;
+        if (!curRes || curRes.accentMatched === false || curRes.knownMissing || !curRes.url) {
+          return Promise.resolve(null);
+        }
+        return eng.preload({
+          clipId: lesson.id,
+          url: curRes.url,
+          fallbackUrl: curRes.fallbackUrl,
+          accent: ui.accent,
+        });
+      };
+      var preloadProm = needManifestWait
+        ? Promise.resolve(ensureManifestLoaded()).then(startRaPreload)
+        : startRaPreload();
+      preloadProm.then(function (buf) {
+        if (!wsAlive || !buf) return;
+        preloadedBuf = buf;
+        if (hasTrustedAlignedTimings(cachedTimings)) return;
+        if (timingsLoadPromise && !cachedTimings) {
+          timingsLoadPromise.then(function () {
+            if (wsAlive && !hasTrustedAlignedTimings(cachedTimings)) {
+              ensureAlignedBufferWords(buf);
+            }
+          }).catch(function () {
+            if (wsAlive) ensureAlignedBufferWords(buf);
+          });
+        } else {
+          ensureAlignedBufferWords(buf);
+        }
       }).catch(function () {});
     }
 
     function getWordTiming(wordIndex) {
-      if (Array.isArray(alignedBufferWords) && alignedBufferWords[wordIndex]) {
-        return alignedBufferWords[wordIndex];
+      if (cachedTimings && (cachedTimings.aligned === "whisper" || cachedTimings.aligned === "forced") && Array.isArray(cachedTimings.words) && cachedTimings.words[wordIndex]) {
+        return cachedTimings.words[wordIndex];
       }
       var engSt = eng && typeof eng.getState === "function" ? eng.getState() : null;
       if (engSt && engSt.clipId === lesson.id && engSt.timings && Array.isArray(engSt.timings.words) && engSt.timings.words[wordIndex]) {
         return engSt.timings.words[wordIndex];
+      }
+      if (Array.isArray(alignedBufferWords) && alignedBufferWords[wordIndex]) {
+        return alignedBufferWords[wordIndex];
       }
       if (cachedTimings && Array.isArray(cachedTimings.words) && cachedTimings.words[wordIndex]) {
         return cachedTimings.words[wordIndex];
@@ -3350,9 +4073,10 @@
       var acc = r.reading && typeof r.reading.accuracy === "number" ? Math.round(r.reading.accuracy * (r.reading.accuracy <= 1 ? 100 : 1)) : null;
       var pteScore = r.pteScore || (r.graded && r.graded.overall) || null;
       feedbackHtml =
-        '<div class="card" style="padding:18px 20px">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+        '<div class="card js-feedback-card" style="padding:18px 20px">' +
+          '<div class="feedback-step-head">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               (pteScore ? '<span class="chip chip-blue">Estimated Read Aloud ~' + Math.round(pteScore) + '/90</span>' : '') +
               (acc !== null ? '<span class="chip chip-ok">' + acc + '% word accuracy</span>' : '') +
               (wpm ? '<span class="chip chip-neutral">' + Math.round(wpm) + ' WPM &middot; ' + esc(r.pacing || "Steady") + '</span>' : '') +
@@ -3377,6 +4101,7 @@
       stepIndex: idx % 5,
       totalSteps: 5,
       subtitle: "Passage " + (idx + 1) + " of " + pool.length + " · " + (lesson.focusTag || "Clarity & Pacing"),
+      hasResult: Boolean(result),
     });
 
     container.innerHTML =
@@ -3397,8 +4122,8 @@
           '<div class="ra-dock-audio" id="raDockPlayer"></div>' +
           '<div class="ra-dock-record">' +
             '<div class="level-bars" id="raLiveBars" aria-hidden="true" style="display:none"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
-            '<span class="rec-timer" id="raRecTimer" style="display:none">00:00 / 00:40</span>' +
-            '<button type="button" class="btn-dock-record" id="btnRaRecord">' + svgIcon("mic") + ' <span>Record passage</span></button>' +
+            '<span class="rec-timer" id="raRecTimer" style="display:none">00:00 / ' + fmtTimer(raMaxRecSec) + '</span>' +
+            '<button type="button" class="btn-dock-record" id="btnRaRecord">' + svgIcon("mic") + ' <span>Record passage (' + raMaxRecSec + 's)</span></button>' +
             (ui.raRec && ui.raRec.audioUrl ? '<button type="button" class="btn btn-secondary" id="btnRaYourTake">' + svgIcon("play") + ' <span>Your take</span></button>' : '') +
             (result ? '<button type="button" class="btn btn-primary" id="btnRaNext">Next passage ' + svgIcon("arrowRight") + '</button>' : '') +
           '</div>' +
@@ -3494,17 +4219,28 @@
       var mySeq = activeSliceSeq;
       var useRate = rate || 1.0;
       try {
-        var buf = typeof eng.preload === "function"
-          ? await eng.preload({
+        var timingsWait = (!cachedTimings && timingsLoadPromise)
+          ? timingsLoadPromise.catch(function () { return null; })
+          : Promise.resolve(cachedTimings);
+        var curRes = resolveClip(lesson.id, ui.accent);
+        resolved = curRes;
+        var skipStatic = Boolean(curRes && curRes.accentMatched === false);
+        var bufWait = (!skipStatic && typeof eng.preload === "function" && curRes && curRes.url)
+          ? eng.preload({
               clipId: lesson.id,
-              url: resolved.url,
-              fallbackUrl: resolved.fallbackUrl,
+              url: curRes.url,
+              fallbackUrl: curRes.fallbackUrl,
               accent: ui.accent,
             }).catch(function () { return preloadedBuf; })
-          : preloadedBuf;
+          : Promise.resolve(preloadedBuf);
+        var pair = await Promise.all([bufWait, timingsWait]);
+        var buf = pair[0];
         if (!wsAlive || mySeq !== activeSliceSeq) return;
-        if (buf && (!alignedBufferWords || !alignedBufferWords.length)) {
-          ensureAlignedBufferWords(buf);
+        if (buf) {
+          preloadedBuf = buf;
+          if (!hasTrustedAlignedTimings(cachedTimings) && (!alignedBufferWords || !alignedBufferWords.length)) {
+            ensureAlignedBufferWords(buf);
+          }
         }
         var t = getWordTiming(wIdx);
         var startMs = Math.max(0, Number(t.s) || 0);
@@ -3512,12 +4248,12 @@
         var durMs = Math.round((endMs - startMs) / useRate);
         highlightWord(wIdx, "is-speaking", durMs);
         if (typeof eng.playWordSlice === "function") {
-          await eng.playWordSlice(buf || resolved.url || lesson.id, startMs, endMs, useRate, {
-            fallbackUrl: resolved.fallbackUrl,
+          await eng.playWordSlice(buf || (!skipStatic && curRes && curRes.url) || lesson.id, startMs, endMs, useRate, {
+            fallbackUrl: skipStatic ? undefined : (curRes && curRes.fallbackUrl),
             clipId: lesson.id,
             accent: ui.accent,
-            padBeforeSec: 0.008,
-            padAfterSec: 0.028,
+            padBeforeSec: 0.018,
+            padAfterSec: 0.035,
           });
         }
         if (!wsAlive || mySeq !== activeSliceSeq) return;
@@ -3789,7 +4525,7 @@
             if (recBtn) {
               recBtn.classList.remove("is-recording", "is-saving");
               recBtn.disabled = false;
-              recBtn.innerHTML = svgIcon("mic") + " <span>Record passage</span>";
+              recBtn.innerHTML = svgIcon("mic") + " <span>Record passage (" + raMaxRecSec + "s)</span>";
             }
             callToast(ctx, (stopErr && stopErr.message) || "Could not save Read Aloud recording.", "error");
           }
@@ -3806,10 +4542,13 @@
           recBtn.classList.add("is-recording");
           recBtn.innerHTML = svgIcon("stop") + " <span>Stop &amp; score</span>";
           if (barsWrap) barsWrap.style.display = "inline-flex";
-          if (recTimer) recTimer.style.display = "inline";
+          if (recTimer) {
+            recTimer.textContent = "00:00 / " + fmtTimer(raMaxRecSec);
+            recTimer.style.display = "inline";
+          }
 
           await eng.startRecording({
-            maxDurationSec: 40,
+            maxDurationSec: raMaxRecSec,
             silenceAutoStopMs: 3500,
             initialSilenceAutoStopMs: 6500,
             onLevel: function (lvl) {
@@ -3819,7 +4558,7 @@
               }
             },
             onTick: function (elapsedSec, maxD) {
-              if (recTimer) recTimer.textContent = fmtTimer(elapsedSec) + " / " + fmtTimer(maxD || 40);
+              if (recTimer) recTimer.textContent = fmtTimer(elapsedSec) + " / " + fmtTimer(maxD || raMaxRecSec);
               // Gentle synced reading cursor during recording (~2.3 words/sec)
               var estWordIdx = Math.min(tokens.length - 1, Math.floor(elapsedSec * 2.35));
               highlightWord(estWordIdx, "is-active");
@@ -3837,7 +4576,7 @@
           raStopping = false;
           recBtn.disabled = false;
           recBtn.classList.remove("is-recording", "is-saving");
-          recBtn.innerHTML = svgIcon("mic") + " <span>Record passage</span>";
+          recBtn.innerHTML = svgIcon("mic") + " <span>Record passage (" + raMaxRecSec + "s)</span>";
           if (barsWrap) barsWrap.style.display = "none";
           if (recTimer) recTimer.style.display = "none";
           callToast(ctx, "Allow microphone permission to record Read Aloud.", "error");
@@ -3873,10 +4612,10 @@
     if (nextBtn) nextBtn.addEventListener("click", goNextPassage);
     wireGuestDivergence(ws, container, ctx, goNextPassage);
 
-    // Auto-open interactive Guide modal ONCE on first Read Aloud visit
+    // Auto-open interactive Guide modal ONCE on first Read Aloud practice visit
     var guideSeen = false;
     try { guideSeen = Boolean(global.localStorage && global.localStorage.getItem(RA_GUIDE_STORAGE_KEY)); } catch (_) {}
-    if (!guideSeen && !ui.raGuidesForcedClosed) {
+    if (!guideSeen && !ui.raGuidesForcedClosed && getEffectiveStudioPhase(ctx, ui, "read-aloud", Boolean(result)) === "practice") {
       ui.raGuidesForcedClosed = true;
       openReadAloudGuideModal(ctx, lesson);
     }
@@ -3922,15 +4661,36 @@
     if (result && result.result) {
       var r = result.result;
       var seq = Array.isArray(r.sequence) ? r.sequence : [];
+      var rsMissed = [];
+      var rsNear = [];
+      var rsExtra = [];
       var diffChips = seq.map(function (item) {
-        var st = String(item.status || "ok");
+        var st = normalizeDiffStatus(item.status);
         var cls = st === "ok" ? "diff-ok" : st === "near" ? "diff-near" : st === "extra" ? "diff-extra" : "diff-miss";
-        return '<span class="chip ' + cls + '">' + esc(item.word || item.submitted || "") + '</span>';
+        var label = st === "ok"
+          ? ("✓ " + (item.word || item.submitted || ""))
+          : st === "near"
+            ? ("~ " + (item.submitted ? (item.submitted + " → " + (item.word || "")) : (item.word || "")))
+            : st === "extra"
+              ? ("+ " + (item.submitted || item.word || ""))
+              : ("✗ " + (item.word || item.submitted || ""));
+        if (st === "miss" && (item.word || item.submitted)) rsMissed.push(item.word || item.submitted);
+        if (st === "near") rsNear.push((item.submitted ? item.submitted + " → " : "") + (item.word || ""));
+        if (st === "extra" && (item.submitted || item.word)) rsExtra.push(item.submitted || item.word);
+        return '<span class="chip ' + cls + '">' + esc(label) + '</span>';
       }).join("");
+      var rsRightTxt = (r.score || 0) + " of " + (r.maxScore || seq.length || step.wordCount) + " words repeated in exact sequence.";
+      var rsLostParts = [];
+      if (rsMissed.length) rsLostParts.push("Missed: " + rsMissed.slice(0, 4).join(", "));
+      if (rsNear.length) rsLostParts.push("Near: " + rsNear.slice(0, 3).join(", "));
+      if (rsExtra.length) rsLostParts.push("Extra: " + rsExtra.slice(0, 3).join(", "));
+      var rsLostTxt = rsLostParts.length ? rsLostParts.join(" · ") : "Clean recall with zero dropped or extra words.";
+      var rsFixTxt = result.bandTip || (rsMissed.length ? ("Group \"" + rsMissed.slice(0, 3).join(" ") + "\" inside its meaning chunk and start speaking immediately.") : "Step up to the next word-count tier.");
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-blue">' + (result.accuracyPct != null ? Math.round(result.accuracyPct) + '% exact recall' : (r.score + '/' + r.maxScore + ' words')) + '</span>' +
               (ui.rsRec && ui.rsRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-rs-play-yours">' + svgIcon("play") + ' <span>Your recording</span></button>' : '') +
             '</div>' +
@@ -3938,7 +4698,8 @@
           '</div>' +
           '<div style="margin-bottom:10px"><strong>Target:</strong> ' + esc(step.sentence) + '</div>' +
           '<div class="wfd-diff-row">' + diffChips + '</div>' +
-          (result.bandTip ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.bandTip) + '</div>' : '') +
+          renderDiffLegendHtml() +
+          renderCoachingSummaryHtml(rsRightTxt, rsLostTxt, rsFixTxt) +
         '</div>';
     }
 
@@ -3948,6 +4709,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: step.wordCount + "-word ladder · " + (step.label || "Academic recall"),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div class="card-head-row" style="margin-bottom:14px">' +
@@ -4116,9 +4878,12 @@
     if (result) {
       var ok = Boolean(result.correct);
       resultHtml =
-        '<div class="coach-callout ' + (ok ? "callout-ok" : "callout-err") + '" style="margin-top:14px">' +
+        '<div class="coach-callout js-feedback-card ' + (ok ? "callout-ok" : "callout-err") + '" style="margin-top:14px">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
-            '<strong>' + (ok ? "Spot on!" : "Expected: " + esc(result.expectedLabel || (drill.acceptedAnswers && drill.acceptedAnswers[0]) || "")) + '</strong>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
+              '<strong>' + (ok ? "Spot on!" : "Expected: " + esc(result.expectedLabel || (drill.acceptedAnswers && drill.acceptedAnswers[0]) || "")) + '</strong>' +
+            '</div>' +
             '<div style="display:flex;gap:8px">' +
               (ui.asqRec && ui.asqRec.audioUrl ? '<button type="button" class="btn btn-secondary btn-sm js-asq-play-yours">' + svgIcon("play") + ' <span>Your answer</span></button>' : '') +
               '<button type="button" class="btn btn-primary btn-sm js-asq-next">Next question ' + svgIcon("arrowRight") + '</button>' +
@@ -4135,6 +4900,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Question " + (idx + 1) + " of " + all.length + " · " + esc(drill.category || "General"),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div class="card-head-row" style="margin-bottom:14px">' +
@@ -4268,10 +5034,20 @@
         ? result.factChecks
         : (lab.factItems || []).map(function (f) { return { label: f.label, hit: false }; });
       var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
+      var diHits = checks.filter(function (fc) { return Boolean(fc.hit); }).map(function (fc) { return fc.label; });
+      var diMisses = checks.filter(function (fc) { return !fc.hit; }).map(function (fc) { return fc.label; });
+      var diRightTxt = diHits.length
+        ? ("Covered " + diHits.length + "/" + (result.totalFacts || checks.length) + " chart facts (" + diHits.slice(0, 2).join("; ") + ").")
+        : "Delivered a complete visual response.";
+      var diLostTxt = diMisses.length
+        ? ("Missed visual data: " + diMisses.slice(0, 2).join("; ") + (natPct < 80 ? "; scripted template phrasing (" + (100 - natPct) + "%)." : "."))
+        : (natPct < 80 ? ("Scripted phrasing lowered originality (" + natPct + "% natural).") : "All key chart facts covered naturally.");
+      var diFixTxt = result.feedback || (diMisses.length ? ("Name the exact figures for: " + diMisses[0] + ".") : "Keep your overview, peak contrast, and takeaway under 35 seconds.");
       factChecksHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-ok">' + (result.coveredCount || 0) + '/' + (result.totalFacts || checks.length) + ' key facts covered</span>' +
               '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
               (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
@@ -4286,7 +5062,7 @@
               return '<div class="fact-item' + (fc.hit ? " hit" : "") + '"><span>' + (fc.hit ? "&#10003;" : "&#9675;") + '</span><span>' + esc(fc.label) + '</span></div>';
             }).join("") +
           '</div>' +
-          (result.feedback ? '<div class="coach-callout" style="margin-top:12px">' + esc(result.feedback) + '</div>' : '') +
+          renderCoachingSummaryHtml(diRightTxt, diLostTxt, diFixTxt) +
           (lab.modelResponse
             ? '<details class="compare-panel"><summary class="compare-summary">Compare with high-scoring example</summary><div class="compare-body">' + esc(lab.modelResponse) + '</div></details>'
             : '') +
@@ -4299,6 +5075,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Chart " + (idx + 1) + " of " + labs.length + " · " + esc(lab.title),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + chartSwitcher + '</div></div>' +
@@ -4437,9 +5214,10 @@
       var ptList = Array.isArray(result.pointChecks) ? result.pointChecks : (result.keyPointResults || []);
       var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-ok">' + (result.coveredCount || 0) + '/' + (result.totalPoints || result.totalKeyPoints || ptList.length) + ' key points</span>' +
               '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
               (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
@@ -4467,6 +5245,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Lecture " + (idx + 1) + " of " + labs.length + " · " + esc(lab.discipline || "Academic"),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + switchHtml + '</div></div>' +
@@ -4632,9 +5411,10 @@
       var spChecks = Array.isArray(result.speakerChecks) ? result.speakerChecks : [];
       var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
               (result.wordCount ? '<span class="chip chip-neutral">' + result.wordCount + ' words</span>' : '') +
             '</div>' +
@@ -4660,6 +5440,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Discussion " + (idx + 1) + " of " + grids.length + " · 3-speaker noteboard",
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -4821,9 +5602,10 @@
     if (result) {
       var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip ' + (result.naturalGreetingHit ? "chip-ok" : "chip-warn") + '">' + (result.naturalGreetingHit ? "Natural opening & register &#10003;" : "Address " + esc(sc.audience) + " directly at the start") + '</span>' +
               '<span class="chip chip-blue">Natural phrasing ' + natPct + '%</span>' +
             '</div>' +
@@ -4845,6 +5627,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Scenario " + (idx + 1) + " of " + scenarios.length + " · Speaking to " + esc(sc.audience),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -4974,24 +5757,72 @@
     if (result && result.result) {
       var r = result.result;
       var seq = Array.isArray(r.sequence) ? r.sequence : [];
+      var nearList = Array.isArray(r.spellingNearMisses) ? r.spellingNearMisses : [];
+      var nearCount = nearList.length || (typeof r.spellingNearMisses === "number" ? r.spellingNearMisses : 0);
+      var wfdMissed = [];
+      var wfdExtra = [];
       var diffChips = seq.map(function (item) {
-        var st = String(item.status || "ok");
+        var st = normalizeDiffStatus(item.status);
         var cls = st === "ok" ? "diff-ok" : st === "near" ? "diff-near" : st === "extra" ? "diff-extra" : "diff-miss";
-        var label = item.word || item.submitted || "";
-        if (st === "near" && item.submitted) label = item.submitted + " -> " + item.word;
+        var label = st === "ok"
+          ? ("✓ " + (item.word || item.submitted || ""))
+          : st === "near"
+            ? ("~ " + (item.submitted ? (item.submitted + " → " + (item.word || "")) : (item.word || "")))
+            : st === "extra"
+              ? ("+ " + (item.submitted || item.word || ""))
+              : ("✗ " + (item.word || item.submitted || ""));
+        if (st === "miss" && (item.word || item.submitted)) wfdMissed.push(item.word || item.submitted);
+        if (st === "extra" && (item.submitted || item.word)) wfdExtra.push(item.submitted || item.word);
         return '<span class="chip ' + cls + '">' + esc(label) + '</span>';
       }).join("");
+      var writtenText = (result.submittedText != null && String(result.submittedText).trim())
+        ? String(result.submittedText)
+        : (result.responseText && String(result.responseText).trim())
+          ? String(result.responseText)
+          : "(empty)";
+      var wfdRightTxt = (r.score || 0) + " of " + (r.maxScore || seq.length) + " target words matched in exact order.";
+      var wfdLostParts = [];
+      if (nearCount > 0) {
+        var nearPairs = nearList.map(function (nm) {
+          if (typeof nm === "string") return nm;
+          return (nm.submitted || "?") + " → " + (nm.expected || nm.word || "?");
+        }).filter(Boolean);
+        wfdLostParts.push(nearCount + " near spelling" + (nearCount === 1 ? "" : "s") + (nearPairs.length ? " (" + nearPairs.slice(0, 3).join(", ") + ")" : ""));
+      }
+      if (wfdMissed.length) wfdLostParts.push("Missed: " + wfdMissed.slice(0, 4).join(", "));
+      if (wfdExtra.length) wfdLostParts.push("Extra: " + wfdExtra.slice(0, 3).join(", "));
+      var wfdLostTxt = wfdLostParts.length ? wfdLostParts.join(" · ") : "Zero errors — full exact word credit earned.";
+      var wfdFixTxt = nearCount > 0
+        ? ("Check spelling and -s/-ed endings on near-miss word(s): " + nearList.map(function (nm) { return typeof nm === "string" ? nm : (nm.expected || nm.word || ""); }).filter(Boolean).slice(0, 3).join(", ") + ".")
+        : wfdMissed.length
+          ? ("Replay the audio once and listen for unstressed words like \"" + wfdMissed.slice(0, 3).join('", "') + "\".")
+          : "Great accuracy — maintain careful plural -s and -ed checking on longer sentences.";
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-blue">' + (r.score || 0) + ' / ' + (r.maxScore || seq.length) + ' exact words</span>' +
-              (r.spellingNearMisses ? '<span class="chip chip-warn">' + r.spellingNearMisses + ' near spelling</span>' : '') +
+              (nearCount > 0 ? '<span class="chip chip-warn">' + nearCount + ' near spelling' + (nearCount === 1 ? '' : 's') + '</span>' : '') +
             '</div>' +
             '<button type="button" class="btn btn-primary btn-sm js-wfd-next">Next sentence ' + svgIcon("arrowRight") + '</button>' +
           '</div>' +
-          '<div style="margin-bottom:10px"><strong>Target sentence:</strong> ' + esc(drill.sentence) + '</div>' +
-          '<div class="wfd-diff-row">' + diffChips + '</div>' +
+          '<div class="wfd-compare-grid">' +
+            '<div class="wfd-compare-box is-target">' +
+              '<div class="wfd-compare-label">Correct Answer</div>' +
+              '<div class="wfd-compare-text">' + esc(drill.sentence) + '</div>' +
+            '</div>' +
+            '<div class="wfd-compare-box is-written">' +
+              '<div class="wfd-compare-label">What You Wrote</div>' +
+              '<div class="wfd-compare-text">' + esc(writtenText) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="wfd-diff-section">' +
+            '<div class="wfd-compare-label">Where Mistakes Happened (Word-by-Word)</div>' +
+            '<div class="wfd-diff-row">' + diffChips + '</div>' +
+            renderDiffLegendHtml() +
+          '</div>' +
+          renderCoachingSummaryHtml(wfdRightTxt, wfdLostTxt, wfdFixTxt) +
           (drill.trickyWords && drill.trickyWords.length
             ? '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><strong style="font-size:13px">Watch these spellings:</strong> ' +
                 drill.trickyWords.map(function (w) { return '<span class="chip chip-neutral">' + esc(w) + '</span>'; }).join("") +
@@ -5006,6 +5837,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Sentence " + (idx + 1) + " of " + drills.length + " · " + esc(drill.title || "Dictation"),
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div id="wfdAudioHost" style="margin-bottom:14px"></div>' +
@@ -5059,7 +5891,7 @@
           latencyMs: meta.latencyMs,
           confidence: meta.confidence,
         });
-        ui.wfdResult = Object.assign({ drillId: drill.id }, res);
+        ui.wfdResult = Object.assign({ drillId: drill.id, submittedText: val }, res);
         markSessionStepDone(ui, "write-from-dictation", idx, res.xpAwarded || 35);
         emitPracticeScored(ctx, res, "write-from-dictation", "write_from_dictation", 35);
         resetItemTracking(ui, "write-from-dictation", drill.id);
@@ -5172,9 +6004,10 @@
       var fg = result.formGate || {};
       var kps = Array.isArray(result.keyPoints) ? result.keyPoints : [];
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip ' + (fg.passed ? "chip-ok" : "chip-warn") + '">' + (fg.wordCount || wc) + ' words · ' + (fg.passed ? "In sweet spot ✓" : "Adjust length toward 50–70 words") + '</span>' +
               '<span class="chip chip-blue">' + (result.coveredCount || 0) + '/' + (result.totalKeyPoints || kps.length || 5) + ' key ideas</span>' +
             '</div>' +
@@ -5200,6 +6033,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Lecture " + (idx + 1) + " of " + lessons.length + " · Target 50–70 words",
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -5338,6 +6172,7 @@
       return stMap[b.index] && stMap[b.index].status === "correct";
     }).length;
     var allSolved = blanks.length > 0 && solvedCount === blanks.length;
+    var hasFibFeedback = blanks.some(function (b) { return Boolean(stMap[b.index]); });
 
     // Replace {{0}} and ___0___ tokens cleanly with inline anchored .fib-inline-wrap buttons + popover
     var templateParts = String(lesson.template || "").split(/(\{\{\d+\}\}|___\d+___)/g);
@@ -5404,6 +6239,16 @@
       return "";
     }).join("");
 
+    var fibFeedbackBlock = explanationsHtml
+      ? '<div class="js-feedback-card" style="margin-top:14px">' +
+          '<div class="feedback-step-head" style="margin-bottom:4px">' +
+            '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
+            '<span class="chip ' + (allSolved ? "chip-ok" : "chip-blue") + '">' + solvedCount + ' / ' + blanks.length + ' blanks verified</span>' +
+          '</div>' +
+          explanationsHtml +
+        '</div>'
+      : "";
+
     var tabsHtml = lessons.map(function (l, i) {
       return '<button type="button" class="seg-btn' + (i === idx ? " active" : "") + ' js-fib-tab" data-idx="' + i + '">' + (i + 1) + '. ' + esc(l.title) + '</button>';
     }).join("");
@@ -5414,6 +6259,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Passage " + (idx + 1) + " of " + lessons.length + " · " + solvedCount + "/" + blanks.length + " blanks solved",
+          hasResult: hasFibFeedback,
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -5426,7 +6272,7 @@
           '<div style="display:flex;justify-content:flex-end;margin-top:16px">' +
             (allSolved ? '<button type="button" class="btn btn-primary js-fib-next">Next passage ' + svgIcon("arrowRight") + '</button>' : '<span class="muted" style="font-size:13px">Click any gap above to choose the best academic collocation.</span>') +
           '</div>' +
-          explanationsHtml +
+          fibFeedbackBlock +
         '</div>' +
         (allSolved ? buildGuestDivergenceHtml(ctx, "fill-in-blanks", 35, "Next passage") : "") +
       '</div>';
@@ -5616,10 +6462,22 @@
     if (result && result.result) {
       var r = result.result;
       var checks = Array.isArray(result.pairChecks) ? result.pairChecks : [];
+      var ropOk = checks.filter(function (pc) { return Boolean(pc.correct); });
+      var ropBad = checks.filter(function (pc) { return !pc.correct; });
+      var ropRightTxt = (r.score || 0) + " of " + (r.maxScore || checks.length || Math.max(1, order.length - 1)) + " adjacent paragraph pairs connected accurately.";
+      var ropLostTxt = ropBad.length
+        ? ("Broken transition at " + ropBad.map(function (pc) { return "Position " + (pc.fromPosition || "?") + " → " + (pc.toPosition || "?"); }).join(", ") + ".")
+        : "Every adjacent pair linked in exact logical order.";
+      var ropFixTxt = ropBad.length
+        ? (ropBad[0].explanation || "Anchor the standalone topic box at Position 1, then link pronouns ('this', 'these') directly to their nouns.")
+        : "Strong discourse tracking — continue to the next paragraph chain.";
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
-            '<span class="chip ' + (r.score === r.maxScore ? "chip-ok" : "chip-blue") + '">' + (r.score || 0) + ' / ' + (r.maxScore || Math.max(1, order.length - 1)) + ' adjacent pairs connected</span>' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
+              '<span class="chip ' + (r.score === r.maxScore ? "chip-ok" : "chip-blue") + '">' + (r.score || 0) + ' / ' + (r.maxScore || Math.max(1, order.length - 1)) + ' adjacent pairs connected</span>' +
+            '</div>' +
             '<button type="button" class="btn btn-primary btn-sm js-rop-next">Next chain ' + svgIcon("arrowRight") + '</button>' +
           '</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">' +
@@ -5629,7 +6487,8 @@
               return '<span class="pair-connector ' + (pc.correct ? "ok" : "bad") + '">Position ' + fromP + ' &rarr; ' + toP + (pc.correct ? " &#10003;" : " &times;") + '</span>';
             }).join("") +
           '</div>' +
-          '<div class="stack-sm">' +
+          renderCoachingSummaryHtml(ropRightTxt, ropLostTxt, ropFixTxt) +
+          '<div class="stack-sm" style="margin-top:12px">' +
             checks.map(function (pc, pIdx) {
               var fromP = pc.fromPosition || (pIdx + 1);
               var toP = pc.toPosition || (pIdx + 2);
@@ -5645,6 +6504,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Chain " + (idx + 1) + " of " + lessons.length + " · Drag or tap arrows to order 1–" + order.length,
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -5804,9 +6664,12 @@
     if (result) {
       var fg = result.formGate || {};
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
-            '<span class="chip ' + (fg.passed ? "chip-ok" : "chip-warn") + '">' + (fg.wordCount || countWords(ui.swtText)) + ' words · ' + (fg.sentenceCount || 1) + ' sentence · ' + (fg.passed ? "Meets single-sentence target ✓" : "Needs single-sentence adjustment") + '</span>' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
+              '<span class="chip ' + (fg.passed ? "chip-ok" : "chip-warn") + '">' + (fg.wordCount || countWords(ui.swtText)) + ' words · ' + (fg.sentenceCount || 1) + ' sentence · ' + (fg.passed ? "Meets single-sentence target ✓" : "Needs single-sentence adjustment") + '</span>' +
+            '</div>' +
             '<button type="button" class="btn btn-primary btn-sm js-swt-next">Next passage ' + svgIcon("arrowRight") + '</button>' +
           '</div>' +
           (fg.reasons && fg.reasons.length ? '<div class="coach-callout ' + (fg.passed ? "callout-ok" : "callout-err") + '">' + esc(fg.reasons.join(" ")) + '</div>' : '') +
@@ -5822,6 +6685,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Passage " + (idx + 1) + " of " + lessons.length + " · Target: 1 sentence, 5–75 words",
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -5947,9 +6811,10 @@
       var concepts = Array.isArray(result.conceptChecks) ? result.conceptChecks : [];
       var natPct = result.templateDetection ? Math.max(0, 100 - Math.round(result.templateDetection.templatePct || 0)) : 100;
       resHtml =
-        '<div class="card">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<div class="card js-feedback-card">' +
+          '<div class="feedback-step-head">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<span class="chip chip-violet">Step 3 &middot; Coaching Feedback</span>' +
               '<span class="chip chip-blue">' + (result.wordCount || wc) + ' words · ' + (result.paragraphCount || 1) + ' paragraphs</span>' +
               '<span class="chip chip-ok">Natural phrasing ' + natPct + '%</span>' +
               (result.bandEstimate ? '<span class="chip chip-violet">Est. band ' + esc(result.bandEstimate) + '</span>' : '') +
@@ -5976,6 +6841,7 @@
           stepIndex: idx % 5,
           totalSteps: 5,
           subtitle: "Prompt " + (idx + 1) + " of " + labs.length + " · Target 200–300 words",
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + tabsHtml + '</div></div>' +
@@ -6157,7 +7023,7 @@
       var analyzedHtml = highlightFlaggedSpans(ui.origText, spans, selIdx, ui.origAppliedSpans);
 
       resHtml =
-        '<div class="card">' +
+        '<div class="card js-feedback-card">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
               '<span class="chip ' + (origPct >= 75 ? "chip-ok" : "chip-warn") + '">Original phrasing ' + origPct + '%</span>' +
@@ -6198,6 +7064,7 @@
           stepIndex: tasks.indexOf(currentMeta) % 5,
           totalSteps: 5,
           subtitle: "7 open-response tasks · Real-time phrasing & originality check",
+          hasResult: Boolean(result),
         }) +
         '<div class="card">' +
           '<div style="overflow-x:auto;padding-bottom:6px;margin-bottom:12px"><div class="segmented">' + taskPills + '</div></div>' +
@@ -6427,6 +7294,9 @@
     nodeForLearnSession: nodeForLearnSession,
     stopActiveAudioAndRecording: stopActiveAudioAndRecording,
     SESSION_META: SESSION_META,
+    STUDIO_TEACH_BRIEFS: STUDIO_TEACH_BRIEFS,
+    normalizeDiffStatus: normalizeDiffStatus,
+    getEffectiveStudioPhase: getEffectiveStudioPhase,
     SUPPORTED_SESSION_IDS: ALL_SESSION_ORDER.slice(),
   };
 })(typeof window !== "undefined" ? window : globalThis);

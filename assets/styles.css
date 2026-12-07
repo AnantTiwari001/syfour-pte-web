@@ -2281,6 +2281,309 @@ a { color: var(--blue); }
   flex-shrink: 0;
 }
 
+/* ---------- 3-Step Teach-First Flow & Structured Step 3 Feedback ---------- */
+.session-workspace.is-teach-phase > :not(.session-topbar):not(.learn-phase-bar):not(.learn-teach-stage) {
+  display: none !important;
+}
+
+.learn-phase-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: 0 3px 0 #dce6f7;
+}
+
+.learn-phase-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 75ms ease;
+}
+.learn-phase-step:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.learn-phase-step.is-active {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue-hover);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14);
+}
+.learn-phase-step.is-done {
+  background: var(--emerald-soft);
+  border-color: var(--emerald-line);
+  color: var(--emerald-ink);
+}
+.learn-phase-step.is-ready {
+  background: var(--violet-soft);
+  border-color: var(--violet-line);
+  color: var(--violet-ink);
+}
+.learn-phase-step.is-ready.is-active {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue-hover);
+}
+.learn-phase-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--ink-soft);
+  display: inline-grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.learn-phase-step.is-active .learn-phase-num {
+  background: var(--blue);
+  color: #ffffff;
+}
+.learn-phase-step.is-done .learn-phase-num {
+  background: var(--emerald);
+  color: #ffffff;
+}
+.learn-phase-step.is-ready .learn-phase-num {
+  background: var(--violet);
+  color: #ffffff;
+}
+
+.learn-teach-stage {
+  background: linear-gradient(165deg, #ffffff 0%, #f5f9ff 62%, #f5f3ff 100%);
+  border: 2px solid #bfd6fa;
+  border-radius: var(--radius-xl);
+  padding: 24px 26px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.teach-stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.teach-audio-wrap {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.teach-audio-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--ink);
+}
+.teach-step-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.teach-step-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 3px 0 #e2ebfa;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.teach-step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+}
+.teach-step-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.teach-step-tip {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.teach-worked-box {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 15px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.teach-worked-prompt {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  padding-bottom: 10px;
+  border-bottom: 1.5px dashed var(--line);
+}
+.teach-worked-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.teach-worked-good {
+  background: var(--emerald-soft);
+  border: 1.5px solid var(--emerald-line);
+  border-radius: 13px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.teach-worked-good strong { color: #065f46; }
+.teach-worked-trap {
+  background: var(--coral-soft);
+  border: 1.5px solid var(--coral-line);
+  border-radius: 13px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.teach-worked-trap strong { color: var(--coral-ink); }
+.teach-stage-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1.5px solid var(--line);
+}
+
+.feedback-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.wfd-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.wfd-compare-box {
+  background: var(--surface-tint);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.wfd-compare-box.is-target {
+  border-color: var(--emerald-line);
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+}
+.wfd-compare-box.is-written {
+  border-color: var(--blue-line);
+  background: linear-gradient(180deg, #ffffff 0%, #f0f6ff 100%);
+}
+.wfd-compare-label {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.wfd-compare-text {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.wfd-diff-section {
+  background: var(--surface-tint);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.wfd-diff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+}
+.wfd-diff-legend .chip {
+  font-size: 11.5px;
+  padding: 2px 9px;
+}
+.coaching-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.coaching-summary-box {
+  background: var(--surface-tint);
+  border: 1.5px solid var(--line);
+  border-radius: 13px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+.coaching-summary-box strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+
 /* ---------- Focused Read Aloud Editorial Stage ---------- */
 .ra-stage-card {
   position: relative;
@@ -6062,7 +6365,8 @@ button.pte-firstmove-hint:hover {
 .skill-cards-grid > *, .stack > *, .stack-sm > *, .card-head-row > *,
 .page-head > *, .readiness-grid > *, .plan-left > *, .mistake-left > *,
 .pte-solid-grid > *, .pte-rootlab-kpis > *, .pte-cycle-contrast > *,
-.pte-solid-bars > * {
+.pte-solid-bars > *, .learn-phase-bar > *, .teach-step-grid > *,
+.teach-worked-cols > *, .wfd-compare-grid > *, .coaching-summary-grid > * {
   min-width: 0;
 }
 
@@ -6119,7 +6423,11 @@ button.pte-firstmove-hint:hover {
   .sprint-phases,
   .essay-outline-grid,
   .pte-solid-grid,
-  .pte-cycle-contrast {
+  .pte-cycle-contrast,
+  .teach-step-grid,
+  .teach-worked-cols,
+  .wfd-compare-grid,
+  .coaching-summary-grid {
     grid-template-columns: 1fr;
   }
   .skill-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -6131,6 +6439,7 @@ button.pte-firstmove-hint:hover {
   .noteboard-col { border-right: none; border-bottom: 2px solid var(--line); }
   .noteboard-col:last-child { border-bottom: none; }
   .ra-stage-card { padding: 24px 20px; }
+  .learn-teach-stage { padding: 20px 18px; }
   .page-title { font-size: 25px; }
   .learn-hero-banner, .recommended-banner { padding: 22px 20px; }
   .learn-hero-cta-wrap { align-items: stretch; width: 100%; }
@@ -6162,6 +6471,10 @@ button.pte-firstmove-hint:hover {
 
   .session-topbar { padding: 11px 13px; }
   .session-controls { width: 100%; justify-content: flex-start; }
+  .learn-phase-bar { grid-template-columns: 1fr; }
+  .learn-phase-step { justify-content: flex-start; text-align: left; }
+  .learn-teach-stage { padding: 18px 15px; gap: 14px; }
+  .teach-stage-foot .btn { width: 100%; }
   .ra-main-dock { padding: 16px; }
   .ra-dock-record { width: 100%; justify-content: space-between; }
 
