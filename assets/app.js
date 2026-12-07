@@ -85,7 +85,7 @@
   const initialAccent = VALID_ACCENTS.includes(savedAccent) ? savedAccent : "en-AU";
 
   const state = {
-    view: "home", activeLearnSession: null, dashboard: null, learn: null, config: null,
+    view: "home", activeLearnSession: null, activeLearnSubroute: null, dashboard: null, learn: null, config: null,
     auth: loadSavedAuth(), authTab: "signin", learnerId: LEARNER_ID, isGuest: true,
     entryFlow: null, entryMode: null, guestExploreOrigin: null,
     accent: initialAccent, raAccent: initialAccent, wfdAccent: initialAccent,
@@ -492,24 +492,89 @@
   }
 
   // ---------- Routing, Ad-Link Sessions & View Lifecycle ----------
-  function normalizeSessionTarget(sessionOrGroup, taskOrOpts) {
+  const CANONICAL_LEARN_SUBROUTES = {
+    course: "course",
+    practice: "practice",
+    feed: "feed",
+    sprint: "sprint",
+    sprint_10m: "sprint",
+    "sprint-10m": "sprint",
+    topic: "topic"
+  };
+
+  const FALLBACK_STUDIO_SESSIONS = new Set([
+    "read-aloud", "repeat-sentence", "answer-short-question", "describe-image",
+    "retell-lecture", "summarize-group-discussion", "respond-to-situation",
+    "write-from-dictation", "summarize-spoken-text", "fill-in-blanks",
+    "reorder-paragraphs", "summarize-written-text", "write-essay", "originality-check"
+  ]);
+
+  function normalizeLearnSubroute(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith("?")) {
+      const q = trimmed.slice(1);
+      return /(?:^|&)sprint=10m(?:&|$)/i.test(q) ? `?${q.toLowerCase()}` : null;
+    }
+    const clean = trimmed.replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (!clean) return null;
+    if (CANONICAL_LEARN_SUBROUTES[clean]) return CANONICAL_LEARN_SUBROUTES[clean];
+    if (/^topic\/[a-z0-9_-]+$/i.test(clean)) return clean;
+    return null;
+  }
+
+  function resolveStudioSessionId(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    if (normalizeLearnSubroute(raw)) return null;
+    const clean = raw.trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (!clean) return null;
+    if (SESSION_ALIAS_MAP[clean]) return SESSION_ALIAS_MAP[clean];
+    const dashed = clean.replace(/_/g, "-");
+    if (SESSION_ALIAS_MAP[dashed]) return SESSION_ALIAS_MAP[dashed];
     const learn = window.SyfourViewsLearn;
+    if (learn?.normalizeSessionId) {
+      const hit = learn.normalizeSessionId(clean) || learn.normalizeSessionId(dashed);
+      return hit && !normalizeLearnSubroute(hit) ? hit : null;
+    }
+    return FALLBACK_STUDIO_SESSIONS.has(dashed) ? dashed : null;
+  }
+
+  function classifyLearnTarget(sessionOrSubroute, taskOrFocus) {
     const resolveOne = (raw) => {
-      if (!raw || typeof raw !== "string") return null;
-      const clean = raw.trim().toLowerCase();
-      if (SESSION_ALIAS_MAP[clean]) return SESSION_ALIAS_MAP[clean];
-      const dashed = clean.replace(/_/g, "-");
-      return learn?.normalizeSessionId ? (learn.normalizeSessionId(clean) || learn.normalizeSessionId(dashed)) : dashed;
+      const subroute = normalizeLearnSubroute(raw);
+      if (subroute) return { sessionId: null, subroute };
+      const studioId = resolveStudioSessionId(raw);
+      if (studioId) return { sessionId: studioId, subroute: null };
+      return null;
     };
-    if (typeof taskOrOpts === "string") {
-      const hit = resolveOne(taskOrOpts);
+    if (typeof taskOrFocus === "string") {
+      const hit = resolveOne(taskOrFocus);
       if (hit) return hit;
     }
-    return resolveOne(sessionOrGroup) || "read-aloud";
+    if (typeof sessionOrSubroute === "string") {
+      const hit = resolveOne(sessionOrSubroute);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function normalizeSessionTarget(sessionOrGroup, taskOrOpts) {
+    const classified = classifyLearnTarget(sessionOrGroup, taskOrOpts);
+    if (classified) return classified.subroute || classified.sessionId;
+    return "read-aloud";
   }
 
   function routeHash() {
-    if (state.view === "learn" && state.activeLearnSession) return `#/learn/${state.activeLearnSession}`;
+    if (state.view === "learn") {
+      if (state.activeLearnSession) return `#/learn/${state.activeLearnSession}`;
+      if (state.activeLearnSubroute) {
+        return state.activeLearnSubroute.startsWith("?")
+          ? `#/learn${state.activeLearnSubroute}`
+          : `#/learn/${state.activeLearnSubroute}`;
+      }
+      return "#/learn";
+    }
     if (state.view === "progress" && state.progressTab && state.progressTab !== "overview") return `#/progress/${state.progressTab}`;
     return `#/${state.view || "home"}`;
   }
@@ -526,7 +591,10 @@
     const ep = window.SyfourViewsExamsProgress;
     const v = state.view;
     if (v === "home") hp?.renderHome?.(document.getElementById("view-home"), ctx);
-    else if (v === "learn") learn?.renderLearn?.(document.getElementById("view-learn"), ctx);
+    else if (v === "learn") {
+      const subroute = state.activeLearnSession || state.activeLearnSubroute || "";
+      learn?.renderLearn?.(document.getElementById("view-learn"), ctx, subroute);
+    }
     else if (v === "exams") ep?.renderExams?.(document.getElementById("view-exams"), ctx);
     else if (v === "progress") ep?.renderProgress?.(document.getElementById("view-progress"), ctx);
     else if (v === "profile") hp?.renderProfile?.(document.getElementById("view-profile"), ctx);
@@ -544,10 +612,41 @@
     } else if (changed && !window.SyfourViewsExamsProgress?.isExamOpen?.()) {
       try { window.SyfourAudioEngine?.stop?.(); } catch {}
     }
+    if (!window.SyfourViewsExamsProgress?.isExamOpen?.()) {
+      try { window.SyfourAudioEngine?.releaseAllTransientAudio?.(); } catch {}
+      if (changed && typeof document !== "undefined") {
+        const prevSec = document.getElementById(`view-${state.view}`);
+        if (prevSec && typeof prevSec.querySelectorAll === "function") {
+          prevSec.querySelectorAll("audio").forEach((aud) => {
+            try { aud.pause?.(); } catch {}
+            try { aud.removeAttribute?.("src"); } catch {}
+            try { aud.load?.(); } catch {}
+          });
+        }
+      }
+    }
 
     if (targetView === "profile" && o.focus) state.profileFocusSection = o.focus;
     if (targetView === "progress" && o.tab && ["overview", "reports", "mistakes"].includes(o.tab)) state.progressTab = o.tab;
-    if (targetView === "learn" && o.sessionId) state.activeLearnSession = normalizeSessionTarget(o.sessionId, o.focus);
+    if (targetView === "learn") {
+      if (o.subroute) {
+        const classified = classifyLearnTarget(o.subroute, o.focus);
+        if (classified) {
+          state.activeLearnSession = classified.sessionId;
+          state.activeLearnSubroute = classified.subroute;
+        } else {
+          state.activeLearnSession = null;
+          state.activeLearnSubroute = String(o.subroute).trim().replace(/^\/+|\/+$/g, "").toLowerCase() || null;
+        }
+      } else if (o.sessionId) {
+        const classified = classifyLearnTarget(o.sessionId, o.focus) || { sessionId: "read-aloud", subroute: null };
+        state.activeLearnSession = classified.sessionId;
+        state.activeLearnSubroute = classified.subroute;
+      } else if (!o.fromHash && !o.preserveLearnSession) {
+        state.activeLearnSession = null;
+        state.activeLearnSubroute = null;
+      }
+    }
     state.view = targetView;
 
     document.querySelectorAll(".view-section").forEach((sec) => {
@@ -562,8 +661,8 @@
       else btn.removeAttribute("aria-current");
     });
 
-    renderCurrentView();
     if (!o.fromHash) syncHash(Boolean(o.replace));
+    renderCurrentView();
     if (changed || !o.keepScroll) { try { window.scrollTo({ top: 0, behavior: "instant" }); } catch {} }
     const titles = { home: "Home", learn: "Learn", exams: "Exams", progress: "Progress", profile: "Profile & Settings", onboarding: "Welcome Setup", admin: "Telemetry Insights" };
     document.title = `${titles[targetView] || "Syfour Prep"} · Syfour Prep PTE`;
@@ -571,19 +670,23 @@
 
   function openSession(sessionId, opts) {
     const o = opts && typeof opts === "object" ? opts : {};
-    const canonical = normalizeSessionTarget(sessionId, typeof opts === "string" ? opts : o.focus);
-    state.activeLearnSession = canonical;
+    const focusArg = typeof opts === "string" ? opts : o.focus;
+    const classified = classifyLearnTarget(sessionId, focusArg) || { sessionId: "read-aloud", subroute: null };
+    state.activeLearnSession = classified.sessionId;
+    state.activeLearnSubroute = classified.subroute;
     if (o.fromHome || state.view === "home") state.guestExploreOrigin = "home";
     else if (o.fromLearnHub) state.guestExploreOrigin = null;
-    if (o.recommendedLessonId && canonical === "read-aloud") {
+    if (o.recommendedLessonId && classified.sessionId === "read-aloud") {
       state.learnUi = state.learnUi || {};
       state.learnUi.raPassageId = o.recommendedLessonId;
     }
-    setView("learn", { replace: Boolean(o.replace), fromHash: Boolean(o.fromHash) });
+    setView("learn", { replace: Boolean(o.replace), fromHash: Boolean(o.fromHash), preserveLearnSession: true });
   }
 
   function openLearnHub() {
+    try { window.SyfourViewsLearn?.stopActiveAudioAndRecording?.(); } catch {}
     state.activeLearnSession = null;
+    state.activeLearnSubroute = null;
     state.guestExploreOrigin = null;
     state.entryMode = null;
     setView("learn");
@@ -623,13 +726,29 @@
   function applyHashRoute(rawHashInput) {
     const rawHash = String(rawHashInput !== undefined ? rawHashInput : (location.hash || ""));
     if (/access_token=/i.test(rawHash)) return;
-    const cleanPath = rawHash.replace(/^#\/?/, "").split("?")[0];
+    const rawNoHash = rawHash.replace(/^#\/?/, "");
+    const qIdx = rawNoHash.indexOf("?");
+    const cleanPath = qIdx >= 0 ? rawNoHash.slice(0, qIdx) : rawNoHash;
+    const cleanQuery = qIdx >= 0 ? rawNoHash.slice(qIdx + 1) : "";
     const parts = cleanPath ? cleanPath.split("/").filter(Boolean) : [];
     const seg0 = (parts[0] || "home").toLowerCase();
     const seg1 = (parts[1] || "").toLowerCase();
 
     if (seg0 === "learn") {
-      state.activeLearnSession = seg1 ? normalizeSessionTarget(seg1) : null;
+      const rest = parts.slice(1).join("/").toLowerCase();
+      if (rest) {
+        const classified = classifyLearnTarget(rest);
+        if (classified && classified.sessionId) {
+          state.activeLearnSession = classified.sessionId;
+          state.activeLearnSubroute = null;
+        } else {
+          state.activeLearnSession = null;
+          state.activeLearnSubroute = classified ? classified.subroute : rest;
+        }
+      } else {
+        state.activeLearnSession = null;
+        state.activeLearnSubroute = (cleanQuery && /(?:^|&)sprint=10m(?:&|$)/i.test(cleanQuery)) ? `?${cleanQuery}` : null;
+      }
       setView("learn", { fromHash: true });
       return;
     }
@@ -727,7 +846,7 @@
     if (!host) return;
     const rec = window.__syfourTel?.buildBugContext?.() || null;
     const viewLabel = pendingBugCtx?.examId ? "exam" : (rec?.view || state.view || "home");
-    const studioLabel = rec?.studio || state.activeLearnSession || "none";
+    const studioLabel = rec?.studio || state.activeLearnSession || state.activeLearnSubroute || "none";
     const audioEng = window.SyfourAudioEngine?.getState?.();
     const audioStatus = audioEng ? `${audioEng.status || "idle"}${audioEng.clipId ? ` (${audioEng.clipId})` : ""}` : "idle";
     const cards = [
@@ -1246,6 +1365,14 @@
           }
         } catch { pageFrozenPausedAudio = false; }
       }
+      try { window.SyfourAudioEngine?.releaseAllTransientAudio?.(); } catch {}
+      try {
+        if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+          document.querySelectorAll("audio").forEach((aud) => {
+            try { if (!aud.paused && typeof aud.pause === "function") aud.pause(); } catch {}
+          });
+        }
+      } catch {}
       if (o.manual) pageFrozenManually = true;
     } else {
       pageFrozen = false;
@@ -1274,6 +1401,7 @@
     pendingBugCtx._wasManuallyFrozen = pageFrozenManually;
     bugReturnFocus = document.activeElement;
     bugScreenshot = null;
+    try { window.SyfourAudioEngine?.releaseAllTransientAudio?.(); } catch {}
     setPageFrozen(true, { source: "bug_modal" });
     renderBugScreenshotPreview();
     renderBugContextPreview();
@@ -1355,6 +1483,7 @@
       const appStateSnapshot = {
         view: state.view,
         activeLearnSession: state.activeLearnSession,
+        activeLearnSubroute: state.activeLearnSubroute,
         progressTab: state.progressTab,
         accent: state.accent,
         nepaliCoach: state.nepaliCoach,
@@ -1603,9 +1732,14 @@
       if (isElVisible("bugReportModal")) { closeBugModal(); return; }
       if (isElVisible("authModal")) { window.SyfourViewsHomeProfile?.closeAuthModal?.(true); return; }
       if (isElVisible("guideDrawer")) { window.SyfourViewsHomeProfile?.closeGuideDrawer?.(); return; }
+      try { window.SyfourAudioEngine?.releaseAllTransientAudio?.(); } catch {}
       applyHashRoute();
     });
-    window.addEventListener("hashchange", () => { if (!window.SyfourViewsExamsProgress?.isExamOpen?.()) applyHashRoute(); });
+    window.addEventListener("hashchange", () => {
+      if (window.SyfourViewsExamsProgress?.isExamOpen?.()) return;
+      try { window.SyfourAudioEngine?.releaseAllTransientAudio?.(); } catch {}
+      applyHashRoute();
+    });
   }
 
   // ---------- Entry Flow Capture & App Boot ----------
@@ -1705,6 +1839,8 @@
     renderCurrentView,
     openSession,
     openLearnSession: openSession,
+    openLearnHub,
+    applyHashRoute,
     setView
   };
   window.SyfourPteApp = appHandle;

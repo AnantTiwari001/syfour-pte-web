@@ -84,6 +84,65 @@
     "listening-dictation-sst",
   ];
 
+  var LEARN_MODE_ROUTES = {
+    "feed": "feed",
+    "sprint": "sprint",
+    "sprint-10m": "sprint-10m",
+    "sprint_10m": "sprint-10m",
+    "course": "course",
+    "topic": "topic",
+    "practice": "practice",
+  };
+
+  var SKILL_PANEL_DEFS = [
+    {
+      key: "speaking",
+      cls: "skill-speaking",
+      title: "Speaking",
+      chipCls: "chip-flame",
+      sessions: [
+        "read-aloud",
+        "repeat-sentence",
+        "describe-image",
+        "retell-lecture",
+        "respond-to-situation",
+        "summarize-group-discussion",
+      ],
+    },
+    {
+      key: "writing",
+      cls: "skill-writing",
+      title: "Writing",
+      chipCls: "chip-violet",
+      sessions: [
+        "summarize-written-text",
+        "write-essay",
+        "originality-check",
+      ],
+    },
+    {
+      key: "reading",
+      cls: "skill-reading",
+      title: "Reading",
+      chipCls: "chip-emerald",
+      sessions: [
+        "fill-in-blanks",
+        "reorder-paragraphs",
+      ],
+    },
+    {
+      key: "listening",
+      cls: "skill-listening",
+      title: "Listening",
+      chipCls: "chip-blue",
+      sessions: [
+        "write-from-dictation",
+        "summarize-spoken-text",
+        "answer-short-question",
+      ],
+    },
+  ];
+
   var MISCONCEPTION_LABELS = {
     "np-dropped-final-consonants": "Dropping word-final consonants (-s, -ed, -t)",
     "np-flat-stress": "Flat syllable-timed rhythm",
@@ -686,6 +745,7 @@
       if (ui.studioPhase[canonical] === "practice") return "practice";
       if (ui.studioPhase[canonical] === "teach") return "teach";
     }
+    if (ui && ui.adaptiveFeed && ui.adaptiveFeed.active) return "practice";
     var taughtSaved = false;
     try {
       taughtSaved = Boolean(global.localStorage && global.localStorage.getItem(STUDIO_TAUGHT_STORAGE_PREFIX + canonical) === "1");
@@ -700,23 +760,32 @@
   // Runtime teardown hooks so audio / timers / popovers clean up cleanly between renders
   var _cleanupFns = [];
   var _manifestRequested = false;
-  var _userPlayAudio = null;
+  var _userTakeAudio = null;
+  var _userTakeUnregister = null;
   var _activeCycleToken = 0;
 
   function registerCleanup(fn) {
     if (typeof fn === "function") _cleanupFns.push(fn);
   }
 
-  function runCleanups() {
+  function cleanupWorkspace() {
     while (_cleanupFns.length) {
       var fn = _cleanupFns.pop();
       try { fn(); } catch (_) {}
     }
     stopUserTakePlayback();
+    var eng = getAudioEngine();
+    if (eng && typeof eng.releaseAllTransientAudio === "function") {
+      try { eng.releaseAllTransientAudio(); } catch (_) {}
+    }
+  }
+
+  function runCleanups() {
+    cleanupWorkspace();
   }
 
   function stopActiveAudioAndRecording() {
-    runCleanups();
+    cleanupWorkspace();
     var eng = getAudioEngine();
     if (eng) {
       try { eng.stop(); } catch (_) {}
@@ -809,7 +878,7 @@
       ".session-step-pill.done{border-color:var(--emerald);background:var(--emerald);color:#ffffff;}",
       ".session-xp-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--gold-soft);border:1.5px solid var(--gold-line);color:var(--gold-ink);font-family:var(--font-display);font-size:12px;font-weight:800;white-space:nowrap;}",
       ".session-xp-pill.earned{background:var(--emerald-soft);border-color:var(--emerald-line);color:var(--emerald-ink);}",
-      ".session-workspace.is-teach-phase > :not(.session-topbar):not(.learn-phase-bar):not(.learn-teach-stage){display:none !important;}",
+      ".session-workspace.is-teach-phase > :not(.session-topbar):not(.learn-phase-bar):not(.learn-teach-stage):not(.adaptive-feed-bar){display:none !important;}",
       ".learn-phase-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:6px;border-radius:16px;background:var(--surface);border:2px solid var(--line);box-shadow:0 3px 0 #dce6f7;}",
       ".learn-phase-step{min-height:42px;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-radius:12px;border:2px solid transparent;background:transparent;color:var(--muted);font-family:var(--font-display);font-size:13px;font-weight:800;cursor:pointer;text-align:center;}",
       ".learn-phase-step.is-active{background:var(--blue-soft);border-color:var(--blue);color:var(--blue-hover);}",
@@ -956,7 +1025,7 @@
   function normalizeSessionId(rawId) {
     if (!rawId) return null;
     var clean = String(rawId).trim().toLowerCase();
-    return SESSION_ALIASES[clean] || null;
+    return SESSION_ALIASES[clean] || LEARN_MODE_ROUTES[clean] || null;
   }
 
   function nodeForLearnSession(sessionId) {
@@ -986,7 +1055,8 @@
   }
 
   function getSessionMeta(sessionId) {
-    var canonical = normalizeSessionId(sessionId) || "read-aloud";
+    var clean = String(sessionId || "").trim().toLowerCase();
+    var canonical = SESSION_ALIASES[clean] || normalizeSessionId(sessionId) || "read-aloud";
     return SESSION_META[canonical] || SESSION_META["read-aloud"];
   }
 
@@ -1106,6 +1176,18 @@
       origResult: null,
       origSelectedSpanIdx: 0,
       origAppliedSpans: {},
+      learnHubMode: "guided",
+      guidedCourse: null,
+      guidedCourseLoading: false,
+      guidedActiveSkillId: null,
+      guidedActiveCheckIdBySkill: {},
+      guidedSelectedOptByCheck: {},
+      guidedLastTurn: null,
+      guidedRepairFilm: null,
+      guidedSubmitting: false,
+      nvShowEnTerms: true,
+      nvSpeed: 1.0,
+      adaptiveFeed: null,
     };
     if (!state.learnUi) {
       state.learnUi = defaults;
@@ -1368,12 +1450,70 @@
     return cat;
   }
 
+  function recordAdaptiveCompletion(feed, item, xp) {
+    if (!feed) return;
+    if (!Array.isArray(feed.completedItems)) feed.completedItems = [];
+    var key = feed.mode === "sprint_10m"
+      ? ("sprint:" + (feed.index || 0))
+      : ("task:" + (feed.taskNumber || 1) + ":" + ((item && item.itemId) || "x"));
+    for (var i = 0; i < feed.completedItems.length; i++) {
+      if (feed.completedItems[i] && feed.completedItems[i].key === key) return;
+    }
+    feed.completedItems.push({
+      key: key,
+      sessionId: (item && item.sessionId) || null,
+      title: (item && item.title) || "",
+      focusSkill: (item && item.focusSkill) || "",
+      xpAwarded: Number(xp) || 0,
+    });
+  }
+
+  function getAdaptiveNextButtonLabel(ctx, ui) {
+    var feed = ui && ui.adaptiveFeed;
+    if (!feed || !feed.active) return "Next AI Task \u2192";
+    if (feed.mode === "sprint_10m") {
+      var queue = Array.isArray(feed.queue) ? feed.queue : [];
+      var idx = Number(feed.index || 0);
+      var nextItem = queue[idx + 1] || null;
+      if (!nextItem) return "Finish Sprint & Summary \u2192";
+      return "Next AI Task (" + nextItem.title + ") \u2192";
+    }
+    var previewTitle = feed.nextPreviewTitle;
+    if (!previewTitle) {
+      var rec = ctx && ctx.state && ctx.state.dashboard && ctx.state.dashboard.recommendedFeedNext;
+      if (rec && rec.title && (!feed.currentItem || rec.sessionId !== feed.currentItem.sessionId)) {
+        previewTitle = rec.title;
+      }
+    }
+    return previewTitle ? ("Next AI Task (" + previewTitle + ") \u2192") : "Next AI Task \u2192";
+  }
+
+  function syncAdaptiveFeedBarInDom(ctx, ui) {
+    if (typeof document === "undefined") return;
+    var bars = document.querySelectorAll(".adaptive-feed-bar");
+    if (!bars || !bars.length) return;
+    var feed = ui && ui.adaptiveFeed;
+    var scored = Boolean(feed && feed.scoredCurrent);
+    var nextLabel = getAdaptiveNextButtonLabel(ctx, ui);
+    for (var i = 0; i < bars.length; i++) {
+      var bar = bars[i];
+      bar.classList.toggle("is-scored", scored);
+      var nextBtn = bar.querySelector("#btnNextAdaptiveTask");
+      if (nextBtn) {
+        nextBtn.textContent = nextLabel;
+        nextBtn.classList.toggle("btn-emerald", scored);
+        nextBtn.classList.toggle("btn-secondary", !scored);
+        nextBtn.classList.remove("btn-primary");
+        nextBtn.classList.toggle("is-highlighted", scored);
+      }
+    }
+  }
+
   function emitPracticeScored(ctx, rawRes, sessionId, fallbackQuestionType, fallbackXp) {
     if (rawRes && rawRes.rootIntelligence && ctx && ctx.state) {
       if (!ctx.state.dashboard) ctx.state.dashboard = {};
       ctx.state.dashboard.rootIntelligence = rawRes.rootIntelligence;
     }
-    if (!ctx || typeof ctx.onPracticeScored !== "function") return;
     var payload = Object.assign({}, rawRes || {});
     if (!payload.questionType && fallbackQuestionType) payload.questionType = fallbackQuestionType;
     if (!payload.sessionId && sessionId) payload.sessionId = sessionId;
@@ -1381,6 +1521,13 @@
       if (typeof payload.xpEarned === "number") payload.xpAwarded = payload.xpEarned;
       else if (typeof fallbackXp === "number") payload.xpAwarded = fallbackXp;
     }
+    var ui = ensureLearnUiState(ctx);
+    if (ui.adaptiveFeed && ui.adaptiveFeed.active) {
+      ui.adaptiveFeed.scoredCurrent = true;
+      recordAdaptiveCompletion(ui.adaptiveFeed, ui.adaptiveFeed.currentItem, payload.xpAwarded || fallbackXp || 35);
+      syncAdaptiveFeedBarInDom(ctx, ui);
+    }
+    if (!ctx || typeof ctx.onPracticeScored !== "function") return;
     try {
       ctx.onPracticeScored(payload);
     } catch (_) {}
@@ -1406,6 +1553,11 @@
   function navigateToLearnHub(container, ctx) {
     stopActiveAudioAndRecording();
     var state = (ctx && ctx.state) || {};
+    var ui = ensureLearnUiState(ctx);
+    ui.adaptiveFeed = null;
+    state.activeLearnSession = null;
+    state.activeLearnSubroute = null;
+    replaceLearnHashSilently("");
     if (ctx && typeof ctx.openLearnHub === "function") {
       ctx.openLearnHub();
       return;
@@ -1414,13 +1566,12 @@
       ctx.setActiveLearnSession(null);
       return;
     }
-    state.activeLearnSession = null;
     try {
       if (global.location && global.location.hash !== "#/learn") {
         global.location.hash = "#/learn";
       }
     } catch (_) {}
-    renderLearn(container, ctx);
+    renderLearn(container, ctx, "");
   }
 
   function navigateToSession(container, ctx, sessionId, extraOpts) {
@@ -1543,19 +1694,31 @@
     }).catch(function () {});
   }
 
+  function clearTransientAudioElement(audio) {
+    if (!audio) return;
+    try { if (typeof audio.pause === "function") audio.pause(); } catch (_) {}
+    try { audio.currentTime = 0; } catch (_) {}
+    try { if (typeof audio.removeAttribute === "function") audio.removeAttribute("src"); } catch (_) {}
+    try { audio.src = ""; } catch (_) {}
+    try { if (typeof audio.load === "function") audio.load(); } catch (_) {}
+  }
+
   function stopUserTakePlayback() {
-    if (_userPlayAudio) {
-      try {
-        _userPlayAudio.pause();
-        _userPlayAudio.currentTime = 0;
-      } catch (_) {}
-      _userPlayAudio = null;
+    var audio = _userTakeAudio;
+    var unreg = _userTakeUnregister;
+    _userTakeAudio = null;
+    _userTakeUnregister = null;
+    if (audio) {
+      clearTransientAudioElement(audio);
+    }
+    if (typeof unreg === "function") {
+      try { unreg(); } catch (_) {}
     }
   }
 
   function toggleUserTakePlayback(rec, btnEl, defaultLabel) {
     if (!rec || !rec.audioUrl) return;
-    if (_userPlayAudio && _userPlayAudio._recId === rec.recordingId && !_userPlayAudio.paused) {
+    if (_userTakeAudio && _userTakeAudio._recId === rec.recordingId && !_userTakeAudio.paused) {
       stopUserTakePlayback();
       if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
       return;
@@ -1563,18 +1726,41 @@
     stopUserTakePlayback();
     var audio = new Audio(rec.audioUrl);
     audio._recId = rec.recordingId;
-    _userPlayAudio = audio;
+    _userTakeAudio = audio;
     if (btnEl) btnEl.innerHTML = svgIcon("pause") + " <span>Pause take</span>";
-    audio.onended = function () {
+
+    var cleaned = false;
+    function onEndedReset() {
+      if (cleaned) return;
+      cleaned = true;
       if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
-      _userPlayAudio = null;
-    };
-    audio.onerror = function () {
-      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
-      _userPlayAudio = null;
-    };
-    audio.play().catch(function () {
-      if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+      if (_userTakeAudio === audio) {
+        _userTakeAudio = null;
+        _userTakeUnregister = null;
+      }
+      clearTransientAudioElement(audio);
+    }
+
+    audio.onended = onEndedReset;
+    if (typeof audio.addEventListener === "function") {
+      audio.addEventListener("ended", onEndedReset);
+    }
+    audio.onerror = onEndedReset;
+
+    var eng = getAudioEngine();
+    if (eng && typeof eng.registerTransientAudio === "function") {
+      _userTakeUnregister = eng.registerTransientAudio(audio, function () {
+        if (btnEl) btnEl.innerHTML = svgIcon("play") + " <span>" + esc(defaultLabel || "Your take") + "</span>";
+        if (_userTakeAudio === audio) {
+          _userTakeAudio = null;
+          _userTakeUnregister = null;
+        }
+        clearTransientAudioElement(audio);
+      });
+    }
+
+    Promise.resolve(typeof audio.play === "function" ? audio.play() : null).catch(function () {
+      onEndedReset();
     });
   }
 
@@ -3114,6 +3300,12 @@
     controlsHtml += '<button type="button" class="ctrl-btn ctrl-help js-ctrl-help" aria-label="Open session guide" title="Session guide">?</button>';
 
     var hasResult = Boolean(itemMeta && itemMeta.hasResult);
+    if (hasResult && ui.adaptiveFeed && ui.adaptiveFeed.active) {
+      ui.adaptiveFeed.scoredCurrent = true;
+    }
+    var adaptiveBarHtml = (ui.adaptiveFeed && ui.adaptiveFeed.active)
+      ? renderAdaptiveFeedBarHtml(ctx, ui, Boolean(hasResult || ui.adaptiveFeed.scoredCurrent))
+      : "";
     var brief = getTeachBrief(canonical);
     var phase = getEffectiveStudioPhase(ctx, ui, canonical, hasResult);
     var taughtBefore = false;
@@ -3131,6 +3323,7 @@
       : "";
 
     var html =
+      adaptiveBarHtml +
       '<div class="session-topbar">' +
         '<div class="session-topbar-left">' +
           '<button type="button" class="btn btn-secondary btn-sm js-session-back">' + svgIcon("arrowLeft") + ' <span>' + esc(backLabel) + '</span></button>' +
@@ -3150,6 +3343,31 @@
       renderFirstMoveBannerHtml(ctx, ui, canonical);
 
     return html;
+  }
+
+  function renderAdaptiveFeedBarHtml(ctx, ui, isScored) {
+    var feed = ui && ui.adaptiveFeed;
+    if (!feed || !feed.active) return "";
+    var item = feed.currentItem || {};
+    var modeLabel = feed.mode === "sprint_10m" ? "10-Min Smart Sprint" : "Unlimited Adaptive Feed";
+    var progLabel = feed.mode === "sprint_10m"
+      ? ("Item " + ((feed.index || 0) + 1) + " / " + Math.max(1, (feed.queue && feed.queue.length) || 1))
+      : ("Task #" + (feed.taskNumber || 1));
+    var reasonText = item.whyPicked || "AI selected this high-ROI task for your live skill profile.";
+    var nextLabel = getAdaptiveNextButtonLabel(ctx, ui);
+    return (
+      '<div class="adaptive-feed-bar' + (isScored ? " is-scored" : "") + '" role="region" aria-label="Adaptive session progress">' +
+        '<div class="adaptive-feed-left">' +
+          '<span class="adaptive-mode-pill">' + esc(modeLabel) + '</span>' +
+          '<span class="adaptive-progress-pill">' + esc(progLabel) + '</span>' +
+          '<span class="adaptive-reason-text">' + esc(reasonText) + '</span>' +
+        '</div>' +
+        '<div class="adaptive-feed-right">' +
+          '<button type="button" class="btn btn-ghost btn-sm js-adaptive-exit">Exit Feed</button>' +
+          '<button type="button" class="btn ' + (isScored ? "btn-emerald is-highlighted" : "btn-secondary") + ' btn-sm adaptive-next-btn" id="btnNextAdaptiveTask">' + esc(nextLabel) + '</button>' +
+        '</div>' +
+      '</div>'
+    );
   }
 
   function wireSessionTopbar(root, container, ctx, sessionId, handlers) {
@@ -3327,9 +3545,29 @@
       }
     }
 
+    var adaptiveExitBtn = root ? root.querySelector(".js-adaptive-exit") : null;
+    if (adaptiveExitBtn) {
+      adaptiveExitBtn.addEventListener("click", function () {
+        ui.adaptiveFeed = null;
+        ui.learnHubMode = "practice";
+        navigateToLearnHub(container, ctx);
+      });
+    }
+
+    var nextAdaptiveBtn = root ? root.querySelector("#btnNextAdaptiveTask") : null;
+    if (nextAdaptiveBtn) {
+      nextAdaptiveBtn.addEventListener("click", function () {
+        advanceAdaptiveFeed(container, ctx, nextAdaptiveBtn);
+      });
+    }
+
     var backBtn = root.querySelector(".js-session-back");
     if (backBtn) {
       backBtn.addEventListener("click", function () {
+        if (ui.adaptiveFeed && ui.adaptiveFeed.active) {
+          ui.adaptiveFeed = null;
+          ui.learnHubMode = "practice";
+        }
         if (isGuestAdHomeFlow(ctx)) {
           navigateHomeFromGuest(container, ctx);
         } else {
@@ -3485,192 +3723,1597 @@
   }
 
   /* --------------------------------------------------------------------------
-   * VIEW: Mobbin-Style Learn Hub (#/learn)
+   * BUILT-IN OFFLINE FALLBACK: 10-Topic Nepali Curriculum + Adaptive Next
    * -------------------------------------------------------------------------- */
-  function renderLearnHub(container, ctx) {
-    runCleanups();
-    ensureLearnFallbackStyles();
-    ensureManifestLoaded();
-
-    var state = (ctx && ctx.state) || {};
-    var readiness = (state.dashboard && state.dashboard.continuousReadiness) || {};
-    var rootSkills = (ctx && ctx.state && ctx.state.dashboard && ctx.state.dashboard.rootIntelligence && ctx.state.dashboard.rootIntelligence.skills) || [];
-    function findRootSkill(sessionId) {
-      var nodeId = nodeForLearnSession(sessionId);
-      for (var i = 0; i < rootSkills.length; i++) {
-        if (rootSkills[i] && rootSkills[i].node === nodeId) return rootSkills[i];
-      }
-      return null;
+  var OFFLINE_NEPALI_CURRICULUM = [
+    {
+      skillId: "read-aloud",
+      order: 1,
+      title: "Read Aloud: Final Consonants & Chunk Rhythm",
+      nepaliTitle: "Read Aloud: स्पष्ट अन्तिम व्यञ्जन र लय",
+      audioClipId: "teach-ne-read-aloud",
+      makingMode: "ahead",
+      durationSec: 30,
+      whatItMattersNepali: "Read Aloud ले Speaking र Reading दुवैमा अंक दिन्छ। अन्तिम -s/-ed/-t आवाज स्पष्ट नबोल्दा र एउटै एकनासे लयमा पढ्दा अंक घट्छ।",
+      englishKeyTerms: ["final consonants", "breath chunks", "stress-timed rhythm", "115-150 WPM"],
+      scenes: [
+        { id: "scene-read-aloud-1", startSec: 0, endSec: 9, headingNepali: "नेपाली भाषीको मुख्य गल्ती: अन्तिम आवाज हराउनु", headingEnglish: "Final Consonant Drops", layout: "split_compare", visualBlocks: [{ label: "Trap", value: "shifts -> shift", tone: "warn" }, { label: "Target", value: "final -s -ed -t", tone: "good", highlight: true }], captionNepali: "Final Consonant Drops नेपाली विद्यार्थीको मुख्य समस्या हो। 'shifts' लाई 'shift' पढ्दा AI ले शब्द गलत बुझ्छ; final -s, -ed र -t स्पष्ट छोड्नुहोस्।", captionEnglish: "Dropping final consonants like -s, -ed, and -t causes speech recognition to mishear words like 'shifts' as 'shift'." },
+        { id: "scene-read-aloud-2", startSec: 9, endSec: 20, headingNepali: "३-चरण सूत्र: ४–६ शब्दको खण्ड र जोड", headingEnglish: "3-Step Chunk Rhythm", layout: "flow_steps", visualBlocks: [{ label: "Chunk", value: "4-6 words", tone: "neutral" }, { label: "Stress", value: "key nouns/verbs", tone: "good", highlight: true }, { label: "Pace", value: "115-150 WPM", tone: "good" }], captionNepali: "3-Step Chunk Rhythm अपनाउनुहोस्: हरेक 4-6 words पछि सानो सास लिनुहोस्, key nouns/verbs मा जोड दिनुहोस्, र 115-150 WPM गतिमा लगातार पढ्नुहोस्।", captionEnglish: "Pause naturally every 4 to 6 words, stress key nouns and verbs, and keep a steady 115-150 WPM pace." },
+        { id: "scene-read-aloud-3", startSec: 20, endSec: 30, headingNepali: "अभ्यास संकेत: अल्झिए पनि नरोकिनुहोस्", headingEnglish: "Fluency Rule: Never Restart", layout: "highlight_text", visualBlocks: [{ label: "Fluency", value: "No self-correction", tone: "good", highlight: true }, { label: "Pause", value: "0.3s at commas", tone: "neutral" }], captionNepali: "Fluency Rule याद राख्नुहोस्: उच्चारणमा अलिकति गल्ती भए पनि No self-correction — पछाडि नफर्की 0.3s at commas विराम लिएर अगाडि बढ्नुहोस्।", captionEnglish: "Never restart or self-correct mid-sentence; pause briefly 0.3s at commas and keep flowing." }
+      ],
+      masteryChecks: [
+        { id: "ne-read-aloud-c1", difficulty: "foundation", proof: "apply", promptNepali: "तलको वाक्य Read Aloud मा पढ्दा कुन उच्चारणले पूर्ण अंक जोगाउँछ?", promptEnglish: "Which delivery preserves full pronunciation and reading marks on this phrase?", stimulus: "Seasonal snowpack shifts alter downstream river flows.", options: [{ id: "A", text: "Release crisp /ts/ on 'shifts' and /z/ on 'flows' in two smooth 4-word chunks." }, { id: "B", text: "Soften 'shifts' into 'shift' so the transition to 'alter' feels faster." }, { id: "C", text: "Give every single word equal syllable stress with a brief stop after each word." }, { id: "D", text: "Restart the sentence immediately if 'snowpack' sounds slightly unclear." }] },
+        { id: "ne-read-aloud-c2", difficulty: "matched", proof: "resist", promptNepali: "धेरै विद्यार्थीले एक-एक शब्द रोकेर पढ्छन्। यसले किन अंक घटाउँछ?", promptEnglish: "Why does stressing every syllable equally word-by-word lower your Read Aloud score?", options: [{ id: "A", text: "PTE rewards speaking slower than 90 WPM so the microphone catches vowels." }, { id: "B", text: "Flat word-by-word delivery breaks stress-timed phrasing and drops Oral Fluency marks." }, { id: "C", text: "It causes the automatic 3-second silence detector to double your content score." }, { id: "D", text: "Only final consonants are scored; rhythm and pausing do not affect Read Aloud." }] }
+      ]
+    },
+    {
+      skillId: "repeat-sentence",
+      order: 2,
+      title: "Repeat Sentence: Meaning Chunks & Endings",
+      nepaliTitle: "Repeat Sentence: ३-खण्ड स्मरण र स्पष्ट उच्चारण",
+      audioClipId: "teach-ne-repeat-sentence",
+      makingMode: "ahead",
+      durationSec: 28,
+      whatItMattersNepali: "अडियो एकपटक मात्र बज्छ। शब्द-शब्द कण्ठ गर्नुको सट्टा अर्थका २–३ खण्ड बनाएर सुन्दा लामो वाक्य पनि सजिलै दोहोर्‍याउन सकिन्छ।",
+      englishKeyTerms: ["meaning chunks", "single-play audio", "plural -s / -ed", "steady flow"],
+      scenes: [
+        { id: "scene-repeat-sentence-1", startSec: 0, endSec: 9, headingNepali: "शब्द गन्ने कि अर्थको खण्ड समात्ने?", headingEnglish: "3-Chunk Memory Span", layout: "split_compare", visualBlocks: [{ label: "Trap", value: "14 isolated words", tone: "warn" }, { label: "Fix", value: "3 meaning chunks", tone: "good", highlight: true }], captionNepali: "3-Chunk Memory Span प्रयोग गर्नुहोस्: 14 isolated words अलग-अलग याद गर्न खोज्दा बिर्सिन्छ, त्यसैले वाक्यलाई 3 meaning chunks मा बाँडेर सुन्नुहोस्।", captionEnglish: "Group 12–16 word sentences into 3 meaningful phrases rather than memorizing isolated words." },
+        { id: "scene-repeat-sentence-2", startSec: 9, endSec: 19, headingNepali: "अडियो सकिनेबित्तिकै र अन्त्य स्पष्ट पार्ने नियम", headingEnglish: "Prompt Start & Endings", layout: "flow_steps", visualBlocks: [{ label: "Start", value: "Within 1.5s", tone: "neutral" }, { label: "Keep", value: "plural -s / -ed", tone: "good", highlight: true }], captionNepali: "Prompt Start & Endings ध्यान दिनुहोस्: अडियो सकिएको Within 1.5s भित्र बोल्न थाल्नुहोस् र plural -s / -ed अन्त्यहरू स्पष्ट बोल्नुहोस्।", captionEnglish: "Begin speaking within 1.5 seconds of the audio ending and articulate plural -s and past -ed suffixes." },
+        { id: "scene-repeat-sentence-3", startSec: 19, endSec: 28, headingNepali: "बीचमा शब्द छुटे के गर्ने?", headingEnglish: "Keep Flowing Smoothly", layout: "highlight_text", visualBlocks: [{ label: "Never", value: "um / restart", tone: "warn" }, { label: "Always", value: "steady rhythm", tone: "good", highlight: true }], captionNepali: "Keep Flowing Smoothly नियम: बीचको सानो शब्द बिर्से पनि um / restart नगरी steady rhythm मा मुख्य वाक्यांश पूरा गर्नुहोस्।", captionEnglish: "If one minor word slips, never hesitate with 'um' or restart — maintain a steady rhythm to protect Fluency." }
+      ],
+      masteryChecks: [
+        { id: "ne-repeat-sentence-c1", difficulty: "foundation", proof: "apply", promptNepali: "१३ शब्दको वाक्य सुनेपछि तुरुन्तै दोहोर्‍याउन कुन तरिका प्रभावकारी हुन्छ?", promptEnglish: "Which strategy helps you repeat a 13-word academic sentence most accurately?", stimulus: "All postgraduate students must register online before attending Friday's archival research workshop.", options: [{ id: "A", text: "Chunk it into 3 ideas: [All postgraduate students] [must register online] [before Friday's workshop]." }, { id: "B", text: "Write down all 13 words quickly on your erasable notepad while listening." }, { id: "C", text: "Wait 4 seconds after the audio finishes to mentally rehearse every syllable." }, { id: "D", text: "Drop plural '-s' on 'students' so you can speak the sentence faster." }] },
+        { id: "ne-repeat-sentence-c2", difficulty: "matched", proof: "resist", promptNepali: "वाक्यको बीचको एउटा विशेषण बिर्सनुभयो भने कुन प्रतिक्रिया राम्रो मानिन्छ?", promptEnglish: "If you forget one adjective in the middle of a Repeat Sentence item, what should you do?", options: [{ id: "A", text: "Pause 3 seconds, say 'sorry, let me try again', and restart from word one." }, { id: "B", text: "Skip the recording entirely so you don't lose negative marks." }, { id: "C", text: "Keep a smooth, natural flow through the remaining chunks without fillers or restarting." }, { id: "D", text: "Stretch 'uhhh' for two seconds while trying to remember the exact adjective." }] }
+      ]
+    },
+    {
+      skillId: "describe-retell",
+      order: 3,
+      title: "Describe Image & Retell: Real Data & Cause Links",
+      nepaliTitle: "Describe Image र Retell: वास्तविक तथ्य र कारण-सम्बन्ध",
+      audioClipId: "teach-ne-describe-retell",
+      makingMode: "ahead",
+      durationSec: 32,
+      whatItMattersNepali: "रटिएका खाली टेम्प्लेट ('The given image gives information...') ले Content मा शून्य अंक दिलाउँछ। वास्तविक संख्या, तुलना र कारण बताउनुहोस्।",
+      englishKeyTerms: ["real figures", "overview-contrast-takeaway", "causal verbs", "no filler template"],
+      scenes: [
+        { id: "scene-describe-retell-1", startSec: 0, endSec: 10, headingNepali: "टेम्प्लेटको जाल vs वास्तविक संख्या", headingEnglish: "Real Data vs Templates", layout: "split_compare", visualBlocks: [{ label: "Trap", value: "gives information", tone: "warn" }, { label: "Score", value: "96% vs 39%", tone: "good", highlight: true }], captionNepali: "Real Data vs Templates बुझ्नुहोस्: 'gives information' जस्ता खाली टेम्प्लेटले अंक दिँदैन; चार्टका वास्तविक अंक सिधै बोल्नुहोस्।", captionEnglish: "Replace empty memorized phrases like 'gives information' with actual chart labels and figures like 96% vs 39%." },
+        { id: "scene-describe-retell-2", startSec: 10, endSec: 21, headingNepali: "३-वाक्य संरचना: Overview, Contrast, Takeaway", headingEnglish: "3-Move Structure", layout: "flow_steps", visualBlocks: [{ label: "Move 1", value: "Topic overview", tone: "neutral" }, { label: "Move 2", value: "Peak contrast", tone: "good", highlight: true }, { label: "Move 3", value: "Main takeaway", tone: "good" }], captionNepali: "3-Move Structure अपनाउनुहोस्: पहिले Topic overview, त्यसपछि Peak contrast र अन्त्यमा Main takeaway दिनुहोस्।", captionEnglish: "Follow three crisp moves: state the topic overview, contrast the peak and lowest figures, and close with the main takeaway." },
+        { id: "scene-describe-retell-3", startSec: 21, endSec: 32, headingNepali: "Retell Lecture मा कारण र परिणाम जोड्नुहोस्", headingEnglish: "Causal Links in Retell", layout: "chart_callout", visualBlocks: [{ label: "Avoid", value: "noun lists", tone: "warn" }, { label: "Use", value: "because / leads to", tone: "good", highlight: true }], captionNepali: "Causal Links in Retell आवश्यक छ: केवल noun lists रट्नुको सट्टा 'because / leads to' ले कारण र निष्कर्ष जोड्नुहोस्।", captionEnglish: "In Retell Lecture, never just list isolated nouns; connect causes and outcomes with words like 'because' and 'leads to'." }
+      ],
+      masteryChecks: [
+        { id: "ne-describe-retell-c1", difficulty: "foundation", proof: "apply", promptNepali: "कुन सुरुवाती वाक्यले Describe Image मा उच्च Content अंक दिलाउँछ?", promptEnglish: "Which opening sentence earns strong Content marks on a Renewable Electricity bar chart?", stimulus: "Chart: Himalaya 86% (2015) -> 96% (2025); Arid Belt 11% -> 39%.", options: [{ id: "A", text: "The given image gives information about the maximum and minimum figures which are very informative." }, { id: "B", text: "This bar chart compares renewable electricity shares from 2015 to 2025, with Himalaya leading at 96% and Arid Belt lowest at 39%." }, { id: "C", text: "Firstly there are four colors on the screen and bars going upward from left to right." }, { id: "D", text: "One hundred percent, fifty percent, zero percent, Himalaya, Nordic, East Grid, Arid Belt." }] },
+        { id: "ne-describe-retell-c2", difficulty: "matched", proof: "resist", promptNepali: "Retell Lecture मा किन केवल मुख्य शब्दहरू मात्र बोलेर पुग्दैन?", promptEnglish: "Why does reciting isolated lecture keywords without causal verbs lose marks in Retell Lecture?", options: [{ id: "A", text: "Scoring checks whether you explain how causes lead to results, not just disconnected nouns." }, { id: "B", text: "You must speak for the full 40 seconds even if you repeat the same nouns twice." }, { id: "C", text: "Retell Lecture allows memorized templates as long as you include one number." }, { id: "D", text: "PTE only scores pronunciation on Retell Lecture and ignores meaning." }] }
+      ]
+    },
+    {
+      skillId: "summarize-group-discussion",
+      order: 4,
+      title: "Summarize Group Discussion: Speaker Attribution",
+      nepaliTitle: "Group Discussion सारांश: वक्ताको नाम र निष्कर्ष",
+      audioClipId: "teach-ne-summarize-group-discussion",
+      makingMode: "ahead",
+      durationSec: 32,
+      whatItMattersNepali: "यसमा ३ जना वक्ता हुन्छन्। पुरानो 'The speaker mainly talked about' टेम्प्लेट बोल्दा ० अंक आउन सक्छ; प्रत्येक वक्ताको मत र सहमति खुलाउनुपर्छ।",
+      englishKeyTerms: ["speaker attribution", "contrast markers", "final compromise", "3-column notes"],
+      scenes: [
+        { id: "scene-summarize-group-discussion-1", startSec: 0, endSec: 10, headingNepali: "पुरानो lecture टेम्प्लेटको खतरनाक गल्ती", headingEnglish: "Never Say 'The Speaker'", layout: "split_compare", visualBlocks: [{ label: "Zero Risk", value: "The speaker said", tone: "warn" }, { label: "Required", value: "3 named speakers", tone: "good", highlight: true }], captionNepali: "Never Say 'The Speaker' नियम बुझ्नुहोस्: तीन जनाको छलफलमा 3 named speakers को फरक-फरक मत भन्नुपर्छ।", captionEnglish: "Never apply a single-speaker 'the speaker said' script to a 3-speaker discussion — name all three speakers' viewpoints." },
+        { id: "scene-summarize-group-discussion-2", startSec: 10, endSec: 21, headingNepali: "३-स्तम्भ नोट र विपरित संकेत शब्द", headingEnglish: "3-Column Attribution", layout: "flow_steps", visualBlocks: [{ label: "Speaker 1", value: "proposed idea", tone: "neutral" }, { label: "Speaker 2", value: "whereas objected", tone: "good", highlight: true }, { label: "Speaker 3", value: "compromise", tone: "good" }], captionNepali: "3-Column Attribution को तरिका: नोटप्याडमा ३ खण्ड बनाएर कसले प्रस्ताव गर्‍यो, कसले असहमति जनायो र के सहमति निस्कियो लेख्नुहोस्।", captionEnglish: "Use 3 columns on your notepad to track who proposed an idea, who objected ('whereas'), and who offered the compromise." },
+        { id: "scene-summarize-group-discussion-3", startSec: 21, endSec: 32, headingNepali: "अन्तिम सहमति स्पष्ट वाक्यमा जोड्नुहोस्", headingEnglish: "Close with Consensus", layout: "highlight_text", visualBlocks: [{ label: "Pace", value: "45-70 sec", tone: "good", highlight: true }, { label: "End", value: "agreed compromise", tone: "neutral" }], captionNepali: "Close with Consensus मा 45-70 sec भित्रै समूहको agreed compromise भन्नुहोस्।", captionEnglish: "Deliver a clear 45–70 second synthesis closing cleanly on the group's agreed compromise." }
+      ],
+      masteryChecks: [
+        { id: "ne-summarize-group-discussion-c1", difficulty: "foundation", proof: "apply", promptNepali: "३ जनाको छलफल सुनेपछि कुन सारांशले Speaker Attribution को पूरा अंक दिलाउँछ?", promptEnglish: "Which summary correctly attributes viewpoints in a 3-speaker campus transit discussion?", stimulus: "Aarav: 2 shuttles for rain; Maya: 80% budget cost -> bike lanes; Rohan: hybrid 1 monsoon shuttle + roofed racks.", options: [{ id: "A", text: "Aarav proposed two electric shuttles, whereas Maya warned about budget costs for bike lanes, and Rohan resolved it with one monsoon shuttle plus covered bike racks." }, { id: "B", text: "The speaker mainly talked about campus buses and bicycles, explaining that budgets are important." }, { id: "C", text: "Someone suggested buses and another person disagreed, overall the discussion was very informative." }, { id: "D", text: "Aarav, Maya, and Rohan agreed to buy four electric buses immediately." }] },
+        { id: "ne-summarize-group-discussion-c2", difficulty: "matched", proof: "resist", promptNepali: "Retell Lecture को पुरानो टेम्प्लेट किन Summarize Group Discussion मा काम गर्दैन?", promptEnglish: "Why does a Retell Lecture template fail badly on Summarize Group Discussion?", options: [{ id: "A", text: "Because Group Discussion expects at least 300 words." }, { id: "B", text: "Because SGD specifically grades speaker attribution, contrast between opinions, and consensus — which single-speaker scripts erase." }, { id: "C", text: "Because you are not allowed to mention any speaker's name in PTE." }, { id: "D", text: "Because you only have 10 seconds to speak." }] }
+      ]
+    },
+    {
+      skillId: "respond-to-situation",
+      order: 5,
+      title: "Respond to a Situation: Natural Tone & Action",
+      nepaliTitle: "Respond to a Situation: स्वाभाविक शैली र समाधान",
+      audioClipId: "teach-ne-respond-to-situation",
+      makingMode: "ahead",
+      durationSec: 28,
+      whatItMattersNepali: "निबन्ध जस्तो कडा औपचारिक भाषा अस्वाभाविक सुनिन्छ। सुन्ने व्यक्ति अनुसारको शिष्ट र स्पष्ट समाधान दिनुहोस्।",
+      englishKeyTerms: ["pragmatic register", "direct solution", "polite opener", "no essay script"],
+      scenes: [
+        { id: "scene-respond-to-situation-1", startSec: 0, endSec: 9, headingNepali: "कठोर निबन्ध भाषा vs स्वाभाविक बोलचाल", headingEnglish: "Natural Register vs Script", layout: "split_compare", visualBlocks: [{ label: "Script", value: "take this opportunity", tone: "warn" }, { label: "Natural", value: "Hi / Good afternoon", tone: "good", highlight: true }], captionNepali: "Natural Register vs Script छुट्याउनुहोस्: रटिएको भाषा नबोली सुन्ने व्यक्ति अनुसार Hi / Good afternoon बाट सुरु गर्नुहोस्।", captionEnglish: "Drop robotic phrases like 'take this opportunity' and match your greeting naturally ('Hi' vs 'Good afternoon') to the listener." },
+        { id: "scene-respond-to-situation-2", startSec: 9, endSec: 19, headingNepali: "१० सेकेन्डको तयारीमा ३ कुरा पक्का गर्नुहोस्", headingEnglish: "3-Part Situation Plan", layout: "flow_steps", visualBlocks: [{ label: "1. Greet", value: "Acknowledge listener", tone: "neutral" }, { label: "2. Core Fact", value: "Honest context", tone: "neutral" }, { label: "3. Next Step", value: "Actionable fix", tone: "good", highlight: true }], captionNepali: "3-Part Situation Plan अपनाउनुहोस्: १) Greet, २) Core Fact स्पष्ट रूपले, र ३) Actionable fix भन्नुहोस्।", captionEnglish: "In your 10s prep, plan three beats: listener-matched greeting, honest situation summary, and a concrete actionable fix." },
+        { id: "scene-respond-to-situation-3", startSec: 19, endSec: 28, headingNepali: "जिम्मेवारी र विनम्रता सँगै राख्नुहोस्", headingEnglish: "Polite Accountability", layout: "highlight_text", visualBlocks: [{ label: "Avoid", value: "Blame or excuses", tone: "warn" }, { label: "Include", value: "Exact time / backup", tone: "good", highlight: true }], captionNepali: "Polite Accountability राख्नुहोस्: अरूलाई दोष नदिई ठोस Exact time / backup योजना दिएर कुराकानी टुङ्ग्याउनुहोस्।", captionEnglish: "Take transparent ownership without blaming others, and close with a concrete backup time or callback check." }
+      ],
+      masteryChecks: [
+        { id: "ne-respond-to-situation-c1", difficulty: "foundation", proof: "apply", promptNepali: "ल्याब सेन्सर हराउँदा प्रोफेसरलाई कुन जवाफ दिनु उपयुक्त हुन्छ?", promptEnglish: "Your professor calls about a missing lab sensor left in the courtyard. Which response scores highest?", options: [{ id: "A", text: "Good afternoon Professor — to be transparent, the sensor was left in the courtyard, I have checked security and reserved a backup meter for 7 AM." }, { id: "B", text: "I would like to take this opportunity to inform you that in today's fast-paced world equipment is important." }, { id: "C", text: "My partner lost it, it is not my fault at all, so maybe cancel tomorrow's trip." }, { id: "D", text: "Hello, yes everything is packed and ready, goodbye." }] },
+        { id: "ne-respond-to-situation-c2", difficulty: "matched", proof: "resist", promptNepali: "साथीसँग कुरा गर्दा किन 'To whom it may concern...' गलत हुन्छ?", promptEnglish: "Why does opening with 'To whom it may concern' hurt your score when speaking to a classmate?", options: [{ id: "A", text: "Because Respond to a Situation forbids polite words." }, { id: "B", text: "Because Pragmatic Tone checks whether your register matches the relationship — overly stiff scripts sound unnatural to a peer." }, { id: "C", text: "Because contractions like 'I'm' are banned in spoken PTE." }, { id: "D", text: "Because you must speak for less than 5 seconds." }] }
+      ]
+    },
+    {
+      skillId: "summarize-written-text",
+      order: 6,
+      title: "Summarize Written Text: One Complex Sentence",
+      nepaliTitle: "Summarize Written Text: एकल जटिल वाक्य (५–७५ शब्द)",
+      audioClipId: "teach-ne-summarize-written-text",
+      makingMode: "ahead",
+      durationSec: 28,
+      whatItMattersNepali: "यसमा Form नियम अत्यन्त कडा छ: ५–७५ शब्दभित्र ठ्याक्कै एउटा मात्र पूर्ण वाक्य र अन्त्यमा एउटा मात्र पूर्णविराम हुनुपर्छ।",
+      englishKeyTerms: ["exactly 1 sentence", "5-75 words", "subordinate clauses", "zero copy-paste"],
+      scenes: [
+        { id: "scene-summarize-written-text-1", startSec: 0, endSec: 9, headingNepali: "Form शून्य नियम: दुइटा वाक्य भए ० अंक!", headingEnglish: "Strict 1-Sentence Gate", layout: "split_compare", visualBlocks: [{ label: "Zero Out", value: "2 periods / >75w", tone: "warn" }, { label: "Sweet Spot", value: "1 sentence 30-55w", tone: "good", highlight: true }], captionNepali: "Strict 1-Sentence Gate याद राख्नुहोस्: अनुच्छेदमा 2 periods / >75w भयो भने शून्य हुन्छ; 1 sentence 30-55w राख्नुहोस्।", captionEnglish: "A second full stop or exceeding 75 words zeroes the entire item; target one clean complex sentence of 30–55 words." },
+        { id: "scene-summarize-written-text-2", startSec: 9, endSec: 19, headingNepali: "दुई मुख्य विचार जोड्ने सही सूत्र", headingEnglish: "Although + Result Formula", layout: "flow_steps", visualBlocks: [{ label: "Clause 1", value: "Although / While", tone: "neutral" }, { label: "Bridge", value: "comma + main subject", tone: "good", highlight: true }, { label: "Effect", value: "enabling / resulting", tone: "good" }], captionNepali: "Although + Result Formula ले धेरै सहयोग गर्छ: 'Although / While' ले चुनौती र मुख्य उपवाक्यले परिणाम जोड्नुहोस्।", captionEnglish: "Join the passage's tension and solution cleanly with 'Although/While..., [main subject] enables..., resulting in...'." },
+        { id: "scene-summarize-written-text-3", startSec: 19, endSec: 28, headingNepali: "आफ्नै शब्दमा संक्षेप र पूर्णविराम जाँच", headingEnglish: "Paraphrase Core Argument", layout: "highlight_text", visualBlocks: [{ label: "Avoid", value: "moreover; furthermore", tone: "warn" }, { label: "Check", value: "1 cap, 1 period", tone: "good", highlight: true }], captionNepali: "सबमिट गर्नुअघि 1 capital, 1 period पक्का जाँच्नुहोस्।", captionEnglish: "Avoid stringing copied lines with semicolons; verify exactly one starting capital and one ending period before submitting." }
+      ],
+      masteryChecks: [
+        { id: "ne-summarize-written-text-c1", difficulty: "foundation", proof: "resist", promptNepali: "कुन उत्तर Form को कारणले सीधै ० अंकमा झर्छ?", promptEnglish: "Which SWT submission automatically triggers a 0-score Form violation?", options: [{ id: "A", text: "A 42-word single sentence using 'Although..., pairing solar rooms allows farmers to preserve produce longer.'" }, { id: "B", text: "Solar rooms preserve vegetables for three days. Farmers therefore earn fairer market prices." }, { id: "C", text: "A 52-word sentence combining two clauses with ', which enables rural growers to stabilize earnings.'" }, { id: "D", text: "A 38-word single sentence ending with one full stop and zero spelling mistakes." }] },
+        { id: "ne-summarize-written-text-c2", difficulty: "matched", proof: "apply", promptNepali: "लामो अनुच्छेदलाई एउटै स्पष्ट वाक्यमा संक्षेप गर्ने सबैभन्दा बलियो शैली कुन हो?", promptEnglish: "What is the strongest way to synthesize two key points into one 40-word SWT sentence?", stimulus: "Passage: Concrete raises flood risk; porous pavers slow runoff and recharge urban groundwater.", options: [{ id: "A", text: "Write 80 words copying two full sentences separated by semicolons and 'moreover'." }, { id: "B", text: "Write just four words: 'Porous pavers help water.'" }, { id: "C", text: "Use a single cause-contrast sentence: 'Because solid concrete worsens street flooding, replacing side-street paving with porous blocks slows stormwater runoff and replenishes underground water reserves.'" }, { id: "D", text: "WRITE THE ENTIRE SENTENCE IN ALL CAPS TO STAND OUT." }] }
+      ]
+    },
+    {
+      skillId: "write-essay",
+      order: 7,
+      title: "Write Essay: Original Arguments & 200–300w Form",
+      nepaliTitle: "Write Essay: मौलिक निबन्ध र २००–३०० शब्द नियम",
+      audioClipId: "teach-ne-write-essay",
+      makingMode: "ahead",
+      durationSec: 32,
+      whatItMattersNepali: "भाइरल निबन्ध टेम्प्लेट ('In the contemporary era, double-edged sword...') राख्दा Content मा कडा कटौती हुन्छ। विषय-केन्द्रित ४ अनुच्छेद लेख्नुहोस्।",
+      englishKeyTerms: ["200-300 words", "4 paragraphs", "original examples", "zero clichés"],
+      scenes: [
+        { id: "scene-write-essay-1", startSec: 0, endSec: 10, headingNepali: "रटिएको टेम्प्लेट किन खतरनाक छ?", headingEnglish: "Templates vs Originality", layout: "split_compare", visualBlocks: [{ label: "Flagged", value: "contemporary era / myriad", tone: "warn" }, { label: "Band 79+", value: "topic-specific claim", tone: "good", highlight: true }], captionNepali: "Templates vs Originality बुझ्नुहोस्: रटेका टेम्प्लेट छोडेर सिधै topic-specific claim लेख्नुहोस्।", captionEnglish: "PTE originality checks flag generic clichés like 'contemporary era' or 'myriad of factors'; open directly with a topic-specific claim." },
+        { id: "scene-write-essay-2", startSec: 10, endSec: 21, headingNepali: "४ अनुच्छेद र २००–३०० शब्दको सुरक्षित दायरा", headingEnglish: "4-Paragraph Blueprint", layout: "flow_steps", visualBlocks: [{ label: "Intro", value: "Paraphrase + thesis", tone: "neutral" }, { label: "Bodies", value: "Reason + example", tone: "good", highlight: true }, { label: "Sweet Spot", value: "200-300 words", tone: "good" }], captionNepali: "4-Paragraph Blueprint मा Intro, २ Body र निष्कर्ष लेख्दै कुल 200-300 words भित्र राख्नुहोस्।", captionEnglish: "Use 4 clear paragraphs (Intro thesis, Body 1, Body 2 with concrete examples, Conclusion) totaling 200–300 words." },
+        { id: "scene-write-essay-3", startSec: 21, endSec: 32, headingNepali: "अन्तिम २ मिनेटमा हिज्जे र व्याकरण जाँच", headingEnglish: "2-Minute Proofread Rule", layout: "highlight_text", visualBlocks: [{ label: "Spelling", value: "<=1 error for 2/2", tone: "good", highlight: true }, { label: "Zero Out", value: "<120 or >380w", tone: "warn" }], captionNepali: "अन्तिम २ मिनेटमा spelling र 200-300 शब्द दायरा अनिवार्य जाँच्नुहोस्।", captionEnglish: "Save 2 minutes to fix typos (2+ spelling errors drop Spelling to 0/2) and confirm 200–300 words." }
+      ],
+      masteryChecks: [
+        { id: "ne-write-essay-c1", difficulty: "foundation", proof: "resist", promptNepali: "कुन सुरुवाती अनुच्छेदले Template वा Originality कटौती निम्त्याउँछ?", promptEnglish: "Which opening paragraph risks an Originality / Template deduction?", options: [{ id: "A", text: "Paid university internships strengthen career readiness when stipends cover living expenses for low-income students." }, { id: "B", text: "In the contemporary era, whether internships should be mandatory has become a double-edged sword with myriad factors." }, { id: "C", text: "Expanding practical placements can narrow early skills gaps, yet unpaid mandates burden students who rely on part-time work." }, { id: "D", text: "Clinical and engineering faculties already rely on supervised fieldwork to test classroom theory under real deadlines." }] },
+        { id: "ne-write-essay-c2", difficulty: "matched", proof: "apply", promptNepali: "२००–३०० शब्दको निबन्धमा उच्च अंक ल्याउने उत्तम तरिका कुन हो?", promptEnglish: "How do you maximize both Content and Written Discourse in a 200–300 word essay?", options: [{ id: "A", text: "Write one giant 250-word paragraph without line breaks." }, { id: "B", text: "Write 420 words to show extra vocabulary." }, { id: "C", text: "Write 4 clear paragraphs (~240 words total) with topic sentences, specific real-world examples, and a balanced concession." }, { id: "D", text: "Repeat the essay prompt sentence twice in the intro and twice in the conclusion." }] }
+      ]
+    },
+    {
+      skillId: "reading-collocation-fib",
+      order: 8,
+      title: "Reading FIB: Collocations & Grammar Fit",
+      nepaliTitle: "Reading FIB: उपयुक्त शब्द-जोडी र व्याकरण संकेत",
+      audioClipId: "teach-ne-reading-collocation-fib",
+      makingMode: "ahead",
+      durationSec: 28,
+      whatItMattersNepali: "Reading FIB ले Reading र Writing दुवै बढाउँछ। शब्दको अर्थ मात्र होइन, सही collocation र पछाडिको preposition जाँच्नुहोस्।",
+      englishKeyTerms: ["collocations", "preposition cues", "verb agreement", "active elimination"],
+      scenes: [
+        { id: "scene-reading-collocation-fib-1", startSec: 0, endSec: 9, headingNepali: "सही जोडी (Collocation) हेर्नुहोस्", headingEnglish: "Collocation vs Dictionary Meaning", layout: "split_compare", visualBlocks: [{ label: "Trap", value: "do a decision", tone: "warn" }, { label: "Collocation", value: "reach a decision", tone: "good", highlight: true }], captionNepali: "Collocation vs Dictionary Meaning बुझ्नुहोस्: सधैं स्वाभाविक जोडी 'reach a decision' छान्नुहोस्।", captionEnglish: "Even near-synonyms fail if they break academic collocation ('reach a decision', not 'do a decision')." },
+        { id: "scene-reading-collocation-fib-2", startSec: 9, endSec: 19, headingNepali: "खाली ठाउँ वरपर ३ सेकेन्डको व्याकरण जाँच", headingEnglish: "3-Second Grammar Scan", layout: "flow_steps", visualBlocks: [{ label: "1. Part of Speech", value: "noun / verb / adj", tone: "neutral" }, { label: "Prep", value: "shield from", tone: "good", highlight: true }, { label: "3. Number", value: "singular -s / plural", tone: "good" }], captionNepali: "3-Second Grammar Scan गर्नुहोस्: part of speech, पछाडिको preposition र singular -s जाँच्नुहोस्।", captionEnglish: "Check three cues around every gap: part of speech, governed preposition ('shield...from'), and subject-verb agreement." },
+        { id: "scene-reading-collocation-fib-3", startSec: 19, endSec: 28, headingNepali: "सबै शब्द राखेर पूरै वाक्य पढ्नुहोस्", headingEnglish: "Read Full Clause Flow", layout: "highlight_text", visualBlocks: [{ label: "Contrast", value: "yet / while", tone: "good", highlight: true }, { label: "Tip", value: "eliminate 2 mismatches", tone: "neutral" }], captionNepali: "contrast words (yet/while) हेरेर असम्भव विकल्प हटाउनुहोस्।", captionEnglish: "Spot contrast cues ('yet', 'whereas') so you never pick an opposite-polarity verb, then eliminate grammatical mismatches first." }
+      ],
+      masteryChecks: [
+        { id: "ne-reading-collocation-fib-c1", difficulty: "foundation", proof: "apply", promptNepali: "खाली ठाउँको पछाडि 'from severe heat' भएको वाक्यमा कुन शब्द मिल्छ?", promptEnglish: "Choose the verb that fits both collocation and the preposition 'from':", stimulus: "Controlled autumn burns help ___ mature timber trunks from severe heat.", options: [{ id: "A", text: "expose" }, { id: "B", text: "shield" }, { id: "C", text: "hesitate" }, { id: "D", text: "comply" }] },
+        { id: "ne-reading-collocation-fib-c2", difficulty: "matched", proof: "resist", promptNepali: "'financially ___' मा कुन विशेषण उपयुक्त academic collocation बन्छ?", promptEnglish: "Which adjective completes the standard academic collocation 'financially ___'?", stimulus: "Extending high-voltage lines across alpine passes often proves financially ___.", options: [{ id: "A", text: "courteous" }, { id: "B", text: "edible" }, { id: "C", text: "prohibitive" }, { id: "D", text: "fragile" }] }
+      ]
+    },
+    {
+      skillId: "reading-discourse-reorder",
+      order: 9,
+      title: "Reorder Paragraphs: Adjacent Pairs & Pronoun Links",
+      nepaliTitle: "Reorder Paragraphs: मुख्य वाक्य र सर्वनाम शृङ्खला",
+      audioClipId: "teach-ne-reading-discourse-reorder",
+      makingMode: "ahead",
+      durationSec: 28,
+      whatItMattersNepali: "Reorder Paragraphs मा अंक सही जोडिएका जोडी (adjacent pairs) मा पाइन्छ। सर्वनाम ('This', 'These') कहिल्यै पहिलो हुँदैन।",
+      englishKeyTerms: ["adjacent pairs", "standalone topic", "pronoun anchors", "cause-effect chain"],
+      scenes: [
+        { id: "scene-reading-discourse-reorder-1", startSec: 0, endSec: 9, headingNepali: "अंक कसरी गनिन्छ? Adjacent Pair नियम", headingEnglish: "Adjacent Pair Scoring", layout: "split_compare", visualBlocks: [{ label: "Trap", value: "Unresolved 'This shift'", tone: "warn" }, { label: "Scoring", value: "+1 per pair", tone: "good", highlight: true }], captionNepali: "Adjacent Pair Scoring बुझ्नुहोस्: हरेक सही जोडीले +1 per pair दिन्छ।", captionEnglish: "Reorder Paragraphs awards +1 for every consecutive pair (A->B, B->C, C->D); never place an unresolved 'This/These' ahead of its noun." },
+        { id: "scene-reading-discourse-reorder-2", startSec: 9, endSec: 19, headingNepali: "सर्वनाम र परिभाषिक क्रम जोड्ने ३ कडी", headingEnglish: "3 Cohesion Anchors", layout: "flow_steps", visualBlocks: [{ label: "Anchor 1", value: "Standalone opener", tone: "neutral" }, { label: "Anchor 2", value: "Noun -> These/This", tone: "good", highlight: true }, { label: "Anchor 3", value: "Problem -> Solution", tone: "good" }], captionNepali: "3 Cohesion Anchors खोज्नुहोस्: Standalone opener, Noun -> These/This लिंक र Problem -> Solution।", captionEnglish: "Lock the standalone opener first, then snap Noun -> This/These pairs and Problem -> Solution transitions together." },
+        { id: "scene-reading-discourse-reorder-3", startSec: 19, endSec: 28, headingNepali: "पक्का जोडी बनाउनुहोस्", headingEnglish: "Lock Sure Pairs First", layout: "highlight_text", visualBlocks: [{ label: "Clue", value: "a facility -> the facility", tone: "good", highlight: true }, { label: "Close", value: "As a result / Outcome", tone: "neutral" }], captionNepali: "'a facility -> the facility' जस्ता जोडी र 'As a result' जोड्नुहोस्।", captionEnglish: "Even if unsure of the opener, locking two certain adjacent pairs (a->the, cause->As a result) secures 2/3 marks fast." }
+      ],
+      masteryChecks: [
+        { id: "ne-reading-discourse-reorder-c1", difficulty: "foundation", proof: "resist", promptNepali: "कुन बाकस कहिल्यै अनुच्छेदको पहिलो वाक्य बन्न सक्दैन?", promptEnglish: "Which paragraph box CANNOT serve as the standalone opening sentence?", options: [{ id: "A", text: "Cold-chain storage rooms dramatically reduce vegetable spoilage across highland farming districts." }, { id: "B", text: "These facilities require steady electricity to hold temperatures near four degrees." }, { id: "C", text: "Retreating Himalayan glaciers have carved dozens of deep meltwater lakes." }, { id: "D", text: "Night-flying moths pollinate a large share of orchard crops after sunset." }] },
+        { id: "ne-reading-discourse-reorder-c2", difficulty: "matched", proof: "apply", promptNepali: "सही क्रम A-B-C-D हुँदा C-D-A-B राखेमा कति अंक पाउनुहुन्छ?", promptEnglish: "If the canonical order is [A, B, C, D] and you submit [C, D, A, B], how many adjacent-pair marks do you earn?", options: [{ id: "A", text: "0 out of 3, because A is not in the first slot." }, { id: "B", text: "1 out of 3, because only B follows A." }, { id: "C", text: "2 out of 3, because both adjacent pairs (C->D) and (A->B) are preserved." }, { id: "D", text: "3 out of 3, because all four letters are present." }] }
+      ]
+    },
+    {
+      skillId: "listening-dictation-sst",
+      order: 10,
+      title: "Write from Dictation & SST: Endings & 50–70w",
+      nepaliTitle: "WFD र SST: शब्द-अन्त्य शुद्धता र ५०–७० शब्द सारांश",
+      audioClipId: "teach-ne-listening-dictation-sst",
+      makingMode: "ahead",
+      durationSec: 32,
+      whatItMattersNepali: "Write from Dictation Listening र Writing को सबैभन्दा ठूलो अंक-चालक हो (+1 प्रति सही शब्द)। SST मा ५०–७० शब्द चाहिन्छ।",
+      englishKeyTerms: ["+1 per word", "unstressed articles", "SST 50-70 words", "zero spelling slips"],
+      scenes: [
+        { id: "scene-listening-dictation-sst-1", startSec: 0, endSec: 10, headingNepali: "WFD मा अंक खसाउने साना शब्द र अन्त्य", headingEnglish: "Catch Articles & Endings", layout: "split_compare", visualBlocks: [{ label: "Missed", value: "planners -> planer", tone: "warn" }, { label: "Scoring", value: "+1 per word", tone: "good", highlight: true }], captionNepali: "Catch Articles & Endings ध्यान दिनुहोस्: 'the/a' र '-s/-ed' हिज्जे शुद्ध राख्नुहोस्।", captionEnglish: "Write from Dictation awards +1 per exact word in sequence; tiny slips like 'planers' for 'planners' or missing 'the' cost points." },
+        { id: "scene-listening-dictation-sst-2", startSec: 10, endSec: 21, headingNepali: "सुन्ने र टाइप गर्ने ३-चरण लय (WFD)", headingEnglish: "Chunk-Write-Verify WFD", layout: "flow_steps", visualBlocks: [{ label: "Listen", value: "Hold meaning", tone: "neutral" }, { label: "Type", value: "Spell words", tone: "neutral" }, { label: "Audit", value: "the/a, -s, -ed", tone: "good", highlight: true }], captionNepali: "Chunk-Write-Verify WFD: Listen, Type अनि the/a, -s, -ed जाँच्नुहोस्।", captionEnglish: "Hold the sentence meaning as you listen, type rapidly, then audit articles ('a/the'), plurals (-s), and tense (-ed) grammatically." },
+        { id: "scene-listening-dictation-sst-3", startSec: 21, endSec: 32, headingNepali: "SST को सुनौलो नियम: ५०–७० शब्दमा सारांश", headingEnglish: "SST Word Target", layout: "chart_callout", visualBlocks: [{ label: "Target", value: "50-70 words", tone: "good", highlight: true }, { label: "Zero Out", value: "<40 or >100w", tone: "warn" }], captionNepali: "SST मा 50-70 words भित्र आफ्नै शब्दमा लेख्नुहोस्; <40 or >100w ले ० अंक हुन्छ।", captionEnglish: "Keep Summarize Spoken Text inside 50–70 words for full 2/2 Form (<40 or >100 zeroes the item) with zero verbatim shorthand." }
+      ],
+      masteryChecks: [
+        { id: "ne-listening-dictation-sst-c1", difficulty: "foundation", proof: "apply", promptNepali: "'Municipal planers revised transit timetable' टाइप गर्दा कुन नतिजा हुन्छ?", promptEnglish: "In Write from Dictation, what is the score if you type 'Municipal planers revised transit timetable'?", stimulus: "Target (7 words): Municipal planners revised the transit timetable.", options: [{ id: "A", text: "4/6 marks, because 'planers' is a spelling near-miss (0) and 'the' is missing (0)." }, { id: "B", text: "6/6 marks, because the computer auto-corrects single-letter spelling typos." }, { id: "C", text: "0/6 marks, because missing 'the' zeroes out the whole sentence." }, { id: "D", text: "Negative -1 marking for each typo." }] },
+        { id: "ne-listening-dictation-sst-c2", difficulty: "matched", proof: "resist", promptNepali: "टाइप गरिसकेपछि 'a / the' र '-s / -ed' जाँच्ने भरपर्दो व्याकरण जाँच कुन हो?", promptEnglish: "You thought you heard 'researcher examine fossil'. How does a 3-second grammar check catch the missing inflections?", options: [{ id: "A", text: "Leave 'researcher examine fossil' untouched because PTE ignores missing articles." }, { id: "B", text: "A countable singular noun like 'researcher' needs 'The researcher examined' or plural 'Researchers examined fossils'." }, { id: "C", text: "Add 5 extra synonyms at the end to increase word count." }, { id: "D", text: "Write everything in lowercase without punctuation." }] }
+      ]
     }
+  ];
 
-    var recs = readiness.learnRecommendations || {};
-    var recFocus = recs.recordingFocus || {
-      cluster: "ending:-s",
-      title: "Crisp final consonants (-s / -ts / -dz)",
-      subtitle: "Keep word-final endings clear across plurals and verbs so automated speech recognition catches every syllable.",
-      accuracyPct: null,
-      misses: 0,
-      exampleWords: ["districts", "standards", "projects"],
-      sessionId: "read-aloud",
-      recommendedLessonId: "",
-      ctaLabel: "Start Session",
+  var OFFLINE_CHECK_KEYS = {
+    "ne-read-aloud-c1": { right: "A", tip: "Always release plural -s/-ts endings clearly without stopping word by word.", fbOk: "सही! 'shifts' र 'flows' का अन्तिम आवाज र खण्डबद्ध लयले उच्च अंक दिन्छ।", fbBad: "गल्ती: '-s' वा लय बिग्रँदा ASR ले शब्द गलत सुन्छ र अंक कटौती हुन्छ।" },
+    "ne-read-aloud-c2": { right: "B", tip: "Group words into natural 4–6 word meaning chunks with light stress on content words.", fbOk: "सही! मुख्य शब्दमा जोड र ४–६ शब्दको खण्ड चाहिन्छ।", fbBad: "गल्ती: शब्द-शब्द रोकिँदा Oral Fluency निकै कम हुन्छ।" },
+    "ne-repeat-sentence-c1": { right: "A", tip: "Split long sentences into 3 natural thought chunks while keeping -s/-ed endings intact.", fbOk: "सही! तीनवटा अर्थपूर्ण खण्डमा विभाजन गर्दा दिमागले पूरा संरचना सम्झन्छ।", fbBad: "गल्ती: शब्द अलग-अलग रट्दा वा मौन बस्दा वाक्य छुट्छ।" },
+    "ne-repeat-sentence-c2": { right: "C", tip: "Smooth forward flow beats hesitating or restarting when a single word slips.", fbOk: "सही! सहज लयमा बोल्दा राम्रो अंक सुरक्षित रहन्छ।", fbBad: "गल्ती: रोकिँदा र दोहोर्‍याउँदा Oral Fluency घट्छ।" },
+    "ne-describe-retell-c1": { right: "B", tip: "Name the chart topic, compare the highest and lowest categories with numbers, and state one takeaway.", fbOk: "उत्कृष्ट! विषय, समय अवधि, र दुवै मुख्य प्रतिशत सिधै समेटिएको छ।", fbBad: "गल्ती: खाली टेम्प्लेटमा चार्टको विषय र वास्तविक अंक हुँदैन।" },
+    "ne-describe-retell-c2": { right: "A", tip: "Use causal links ('because', 'therefore', 'leads to') to show how ideas connect.", fbOk: "सही! कारण-सम्बन्धले व्याख्यानको वास्तविक अर्थ देखाउँछ।", fbBad: "गल्ती: केवल noun list ले Content को पूर्ण अंक दिँदैन।" },
+    "ne-summarize-group-discussion-c1": { right: "A", tip: "Name each speaker + action verb ('proposed', 'objected', 'bridged') + the final compromise.", fbOk: "उत्कृष्ट! तीनै वक्ताको नाम, असहमति र अन्तिम सहमति स्पष्ट छ।", fbBad: "गल्ती: एकल-वक्ता टेम्प्लेट बोल्दा Speaker Attribution गुम्छ।" },
+    "ne-summarize-group-discussion-c2": { right: "B", tip: "Treat SGD as comparing 3 positions and stating the outcome, never as a 1-person lecture.", fbOk: "सही! कुन वक्ताले के तर्क राखे र केमा सहमति भयो भन्ने नै SGD को मूल मर्म हो।", fbBad: "गल्ती: SGD मा ३ वक्ताको दृष्टिकोण तुलना गर्नुपर्छ।" },
+    "ne-respond-to-situation-c1": { right: "A", tip: "Match formal warmth to a professor, state facts honestly, and offer an immediate backup.", fbOk: "सही! औपचारिक तर स्वाभाविक सम्मान, इमानदार तथ्य र समाधान सबै छ।", fbBad: "गल्ती: निबन्धको टेम्प्लेट वा दोषारोपणले Pragmatic Tone बिग्रन्छ।" },
+    "ne-respond-to-situation-c2": { right: "B", tip: "Adapt tone to your audience: warm & direct with peers, respectful & structured with supervisors.", fbOk: "सही! साथीसँग सहयोगात्मक र न्यानो बोलचाल चाहिन्छ।", fbBad: "गल्ती: सम्बन्धअनुसारको स्वाभाविक शैली प्रयोग गर्नुहोस्।" },
+    "ne-summarize-written-text-c1": { right: "B", tip: "Never put a period in the middle of your SWT answer — 2 sentences = 0 total marks.", fbOk: "सही पहिचान! २ वटा वाक्य बनाएकाले Form ले ० अंक दिन्छ।", fbBad: "गल्ती: बीचमा पूर्णविराम भएको उत्तरले Form ० बनाउँछ।" },
+    "ne-summarize-written-text-c2": { right: "C", tip: "Use 'Because / Although / While' to join problem + solution cleanly in 30–55 words.", fbOk: "उत्कृष्ट! एकै स्वच्छ वाक्यमा कारण र समाधान समेटियो।", fbBad: "गल्ती: ५–७५ शब्दको एकल पूर्ण वाक्य चाहिन्छ।" },
+    "ne-write-essay-c1": { right: "B", tip: "Open directly with a specific thesis on the prompt topic — never use memorized cliché intros.", fbOk: "सही पहिचान! रटिएका टेम्प्लेटले Originality र Content अंक घटाउँछन्।", fbBad: "गल्ती: यो विषय-केन्द्रित मौलिक वाक्य हो।" },
+    "ne-write-essay-c2": { right: "C", tip: "Aim for ~230–270 words across 4 paragraphs with concrete topic-specific reasoning.", fbOk: "उत्कृष्ट! ४ सन्तुलित अनुच्छेद र ठोस उदाहरणले उच्च अंक दिलाउँछ।", fbBad: "गल्ती: ४ अनुच्छेद र २००–३०० शब्दको सीमा अनिवार्य छ।" },
+    "ne-reading-collocation-fib-c1": { right: "B", tip: "Check both the preposition after the object ('from') and positive/protective meaning.", fbOk: "सही! 'shield [object] from [threat]' ठ्याक्कै मिल्ने collocation हो।", fbBad: "गल्ती: 'from' र अर्थ दुवै मिल्ने शब्द 'shield' हो।" },
+    "ne-reading-collocation-fib-c2": { right: "C", tip: "Pair adverbs like 'financially' with fixed academic adjectives ('financially prohibitive / viable').", fbOk: "सही! 'financially prohibitive' स्वाभाविक शैक्षिक जोडी हो।", fbBad: "गल्ती: लागतका लागि 'prohibitive' उपयुक्त collocation हो।" },
+    "ne-reading-discourse-reorder-c1": { right: "B", tip: "Words like 'These facilities', 'This shift', or 'However' must follow their antecedent.", fbOk: "सही! 'These facilities' अघिल्लो वाक्य बिना आउँदैन।", fbBad: "गल्ती: स्वतन्त्र विषय परिचय वाक्य पहिलो बन्न सक्छ।" },
+    "ne-reading-discourse-reorder-c2": { right: "C", tip: "Focus on linking locked 2-card pairs cleanly — every valid adjacent pair earns +1.", fbOk: "सही! (C,D) र (A,B) दुवै जोडी कायम रहेकाले २/३ अंक आउँछ।", fbBad: "गल्ती: PTE ले सँगै आएका जोडी (adjacent pairs) गन्छ।" },
+    "ne-listening-dictation-sst-c1": { right: "A", tip: "Every exact word earns +1 in WFD; always double-check double letters ('planners') and articles ('the/a').", fbOk: "सही! हिज्जे बिग्रेको र छुटेको शब्दले अंक गुमाउँछन्।", fbBad: "गल्ती: WFD ले प्रत्येक ठ्याक्कै मिल्दो शब्दमा +1 अंक दिन्छ।" },
+    "ne-listening-dictation-sst-c2": { right: "B", tip: "Audit every typed WFD sentence for singular/plural agreement and articles before clicking Next.", fbOk: "सही! व्याकरण जाँच्दा छुटेका 'the', '-s' वा '-ed' तुरुन्तै पत्ता लाग्छन्।", fbBad: "गल्ती: एकवचन/बहुवचन agreement बिना वाक्य अशुद्ध हुन्छ।" }
+  };
+
+  function buildOfflineGuidedCourseFallback(ctx) {
+    var rootSkills = getRootIntelligenceSkills(ctx);
+    var byNode = {};
+    for (var i = 0; i < rootSkills.length; i++) {
+      if (rootSkills[i] && rootSkills[i].node) byNode[rootSkills[i].node] = rootSkills[i];
+    }
+    var topics = OFFLINE_NEPALI_CURRICULUM.map(function (t) {
+      var sk = byNode[t.skillId] || null;
+      var mastered = Boolean(sk && (sk.isHeld || sk.status === "learned" || Number(sk.mastery || 0) >= 0.8));
+      return Object.assign({}, t, {
+        standing: (sk && sk.standing) || "new",
+        masteryPct: sk ? Math.round((Number(sk.mastery) || 0) * 100) : 0,
+        passesOnTopic: mastered ? 2 : 0,
+        requiredPasses: 2,
+        mastered: mastered,
+        nextCheckId: t.masteryChecks[0] ? t.masteryChecks[0].id : null,
+      });
+    });
+    var recTopic = null;
+    for (var j = 0; j < topics.length; j++) {
+      if (!topics[j].mastered) { recTopic = topics[j]; break; }
+    }
+    return {
+      _isOfflineFallback: true,
+      learnerId: getLearnerId(ctx),
+      currentRecommendedSkillId: (recTopic && recTopic.skillId) || "read-aloud",
+      completedCount: topics.filter(function (x) { return x.mastered; }).length,
+      totalTopics: topics.length,
+      topics: topics,
     };
+  }
 
-    var clusterStats = readiness.clusterStats || {};
-    function estimateMasteryPct(meta) {
-      if (meta.sessionId === "read-aloud" && typeof recFocus.accuracyPct === "number") {
-        return clamp(Math.round(recFocus.accuracyPct), 15, 100);
-      }
-      var skills = readiness.skills || readiness.subscores || {};
-      var qReadiness = readiness.byQuestionType && readiness.byQuestionType[meta.questionType];
-      if (typeof qReadiness === "number") return clamp(Math.round(qReadiness), 18, 100);
-      if (skills && typeof skills.speaking === "number" && meta.targetSkills.indexOf("Speaking") !== -1) {
-        return clamp(Math.round(skills.speaking), 20, 95);
-      }
-      if (clusterStats && clusterStats[meta.questionType] && typeof clusterStats[meta.questionType].accuracy === "number") {
-        return clamp(Math.round(clusterStats[meta.questionType].accuracy), 15, 100);
-      }
-      return 64;
+  function evaluateOfflineGuidedTurnFallback(ui, topic, check, selectedOptionId) {
+    var key = OFFLINE_CHECK_KEYS[check.id] || { right: "A", tip: "Apply the core PTE rule shown in the lesson.", fbOk: "सही उत्तर!", fbBad: "यो विकल्प PTE नियमसँग मिल्दैन।" };
+    var sel = String(selectedOptionId || "A").toUpperCase();
+    var correct = sel === key.right;
+    var chosenOpt = (check.options || []).filter(function (o) { return o.id === sel; })[0] || check.options[0];
+    var rightOpt = (check.options || []).filter(function (o) { return o.id === key.right; })[0] || check.options[0];
+    var prevPasses = Number(topic.passesOnTopic || 0);
+    var passesOnTopic = correct ? Math.min(2, prevPasses + 1) : prevPasses;
+    var topicMastered = passesOnTopic >= 2;
+    var checks = topic.masteryChecks || [];
+    var idx = checks.findIndex(function (c) { return c.id === check.id; });
+    var nextCheckId = !correct
+      ? check.id
+      : topicMastered
+        ? null
+        : (checks[(idx + 1) % checks.length] && checks[(idx + 1) % checks.length].id) || check.id;
+    var tList = (ui.guidedCourse && ui.guidedCourse.topics) || [];
+    var tIdx = tList.findIndex(function (t) { return t.skillId === topic.skillId; });
+    var nextTopic = tList.find(function (t, i) { return i > tIdx && !t.mastered; }) || tList.find(function (t) { return t.skillId !== topic.skillId && !t.mastered; }) || tList[(tIdx + 1) % Math.max(1, tList.length)];
+    var nextSkillId = nextTopic ? nextTopic.skillId : "repeat-sentence";
+    var repairFilm = correct ? null : {
+      skillId: topic.skillId,
+      checkId: check.id,
+      makingMode: "on_answer",
+      misconceptionId: null,
+      titleNepali: "व्यक्तिगत सुधार भिडियो: " + topic.nepaliTitle,
+      titleEnglish: "Personal Repair: " + topic.title,
+      learnerChoiceText: chosenOpt ? chosenOpt.text : "",
+      rightChoiceText: rightOpt ? rightOpt.text : "",
+      explanationNepali: key.fbBad + " सही उत्तर (" + key.right + "): " + (rightOpt ? rightOpt.text : ""),
+      nepaliVoiceScript: key.fbBad + " सही उत्तर " + key.right + " छान्नुहोस्।",
+      durationSec: 18,
+      canvasSize: { width: 640, height: 360 },
+      scenes: [
+        {
+          id: "repair-" + topic.skillId + "-s1",
+          width: 640,
+          height: 360,
+          startSec: 0,
+          endSec: 9,
+          layout: "split_compare",
+          headingNepali: "तपाईंको उत्तर र सही तरिका बीच तुलना",
+          headingEnglish: "Choice vs Rule",
+          visualBlocks: [
+            { label: "तपाईंको उत्तर", value: chosenOpt ? chosenOpt.text : sel, tone: "warn", highlight: false },
+            { label: "सही तरिका", value: rightOpt ? rightOpt.text : key.right, tone: "good", highlight: true }
+          ],
+          captionNepali: key.fbBad,
+          captionEnglish: "Compare your choice (" + sel + ") with Fix " + key.right + "."
+        },
+        {
+          id: "repair-" + topic.skillId + "-s2",
+          width: 640,
+          height: 360,
+          startSec: 9,
+          endSec: 18,
+          layout: "flow_steps",
+          headingNepali: "तुरुन्त सुधार सूत्र — फेरि प्रयास गर्नुहोस्",
+          headingEnglish: "Quick Repair Action",
+          visualBlocks: [
+            { label: "Rule", value: (topic.englishKeyTerms && topic.englishKeyTerms[0]) || "PTE Rule", tone: "good", highlight: true },
+            { label: "Retry", value: "Check again", tone: "neutral", highlight: false }
+          ],
+          captionNepali: "यो नियम लगाएर फेरि जाँच प्रयास गर्नुहोस्।",
+          captionEnglish: key.tip
+        }
+      ]
+    };
+    return {
+      skillId: topic.skillId,
+      checkId: check.id,
+      correct: correct,
+      selectedOptionId: sel,
+      rightOptionId: key.right,
+      misconceptionId: null,
+      explanationNepali: correct ? key.fbOk : key.fbBad,
+      feedbackNepali: correct ? key.fbOk : key.fbBad,
+      tipEnglish: key.tip,
+      passesOnTopic: passesOnTopic,
+      requiredPasses: 2,
+      topicMastered: topicMastered,
+      nextCheckId: nextCheckId,
+      nextTopicSkillId: topicMastered ? nextSkillId : null,
+      recommendedNextSkillId: nextSkillId,
+      repairFilm: repairFilm,
+      xpAwarded: correct ? 25 : 5,
+    };
+  }
+
+  var ADAPTIVE_FALLBACK_ORDER = [
+    { sessionId: "read-aloud", title: "Read Aloud", skillLabel: "Speaking · Pronunciation", focusSkill: "speaking", estimatedSec: 90, itemId: "ra-microgrids", itemTitle: "Microgrids & Energy", whyPicked: "Targets final consonant clarity (-s/-ed) for fast Speaking & Reading lift." },
+    { sessionId: "write-from-dictation", title: "Write from Dictation", skillLabel: "Listening & Writing · Accuracy", focusSkill: "listening", estimatedSec: 65, itemId: "wfd-1", itemTitle: "Academic Dictation", whyPicked: "High-ROI word-by-word Listening & Writing accuracy check." },
+    { sessionId: "fill-in-blanks", title: "Reading Fill in the Blanks", skillLabel: "Reading · Collocations", focusSkill: "reading", estimatedSec: 95, itemId: "fib-1", itemTitle: "Collocation Cloze", whyPicked: "Sharpens academic collocations & post-blank prepositions." },
+    { sessionId: "repeat-sentence", title: "Repeat Sentence", skillLabel: "Speaking & Listening · Memory", focusSkill: "speaking", estimatedSec: 60, itemId: "rs-1", itemTitle: "Sentence Span", whyPicked: "Builds 3-chunk auditory recall and crisp endings." },
+    { sessionId: "summarize-written-text", title: "Summarize Written Text", skillLabel: "Writing & Reading · Synthesis", focusSkill: "writing", estimatedSec: 150, itemId: "swt-1", itemTitle: "Single-Sentence Synthesis", whyPicked: "Locks 1-sentence 5–75w structure without copy-paste." },
+    { sessionId: "reorder-paragraphs", title: "Reorder Paragraphs", skillLabel: "Reading · Cohesion Flow", focusSkill: "reading", estimatedSec: 105, itemId: "rop-1", itemTitle: "Cohesion Chain", whyPicked: "Practices adjacent-pair pronoun links." },
+    { sessionId: "describe-image", title: "Describe Image", skillLabel: "Speaking · Chart Fluency", focusSkill: "speaking", estimatedSec: 110, itemId: "di-1", itemTitle: "Data Chart Summary", whyPicked: "Replaces filler templates with real figures & comparisons." },
+    { sessionId: "write-essay", title: "Write Essay", skillLabel: "Writing · Original Argument", focusSkill: "writing", estimatedSec: 210, itemId: "essay-1", itemTitle: "Original Essay", whyPicked: "Tests 4-paragraph 200–300w original reasoning." },
+  ];
+
+  function buildOfflineAdaptiveNextFallback(mode, excludeRecentIds, lastSessionId) {
+    var ex = excludeRecentIds || [];
+    if (mode === "sprint_10m") {
+      var sprintItems = ADAPTIVE_FALLBACK_ORDER.slice(0, 6).map(function (it, i) {
+        return Object.assign({ itemIndex: 0, difficultyTier: "matched" }, it, { itemIndex: i === 0 ? 0 : 0 });
+      });
+      return {
+        mode: "sprint_10m",
+        sprintId: "sprint-10m-local",
+        targetMinutes: 10,
+        estimatedMinutes: 9,
+        summary: "6 balanced adaptive tasks (~9 min) across Speaking, Listening, Reading, and Writing.",
+        focusSkills: ["speaking", "listening", "reading", "writing"],
+        items: sprintItems,
+      };
     }
-
-    // Resolve Next Moves (3-4 cards)
-    var nextMovesList = Array.isArray(recs.nextMoves) && recs.nextMoves.length
-      ? recs.nextMoves.slice(0, 4)
-      : ["read-aloud", "repeat-sentence", "write-from-dictation", "fill-in-blanks"].map(function (id) {
-          var m = getSessionMeta(id);
-          return {
-            sessionId: m.sessionId,
-            title: m.title,
-            shortDescription: m.shortDescription,
-            questionType: m.questionType,
-            estimatedMinutes: m.estimatedMinutes,
-            badge: m.badge,
-            targetSkills: m.targetSkills,
-            reason: "High-leverage skill transfer across your target score.",
-          };
-        });
-
-    var seenInNextMoves = {};
-    nextMovesList = nextMovesList.map(function (item) {
-      var sid = normalizeSessionId(item.sessionId) || item.sessionId;
-      seenInNextMoves[sid] = true;
-      var meta = getSessionMeta(sid);
-      return Object.assign({}, meta, item, { sessionId: sid });
+    var cand = ADAPTIVE_FALLBACK_ORDER.filter(function (it) {
+      return ex.indexOf(it.itemId) === -1 && it.sessionId !== lastSessionId;
     });
+    if (!cand.length) {
+      cand = ADAPTIVE_FALLBACK_ORDER.filter(function (it) { return it.sessionId !== lastSessionId; });
+    }
+    var chosen = cand[0] || ADAPTIVE_FALLBACK_ORDER[0];
+    return {
+      mode: "unlimited",
+      nextItem: Object.assign({ itemIndex: 0, difficultyTier: "matched", reasonTag: "skill_gap" }, chosen),
+    };
+  }
 
-    // Resolve Explore More & Trending (all remaining sessions + Originality tool)
-    var exploreRaw = Array.isArray(recs.exploreMore) && recs.exploreMore.length
-      ? recs.exploreMore.slice()
-      : [];
-    var seenInExplore = {};
-    var exploreList = [];
-    exploreRaw.forEach(function (item) {
-      var sid = normalizeSessionId(item.sessionId) || item.sessionId;
-      if (!seenInNextMoves[sid] && !seenInExplore[sid]) {
-        seenInExplore[sid] = true;
-        var meta = getSessionMeta(sid);
-        exploreList.push(Object.assign({}, meta, item, { sessionId: sid }));
+  /* --------------------------------------------------------------------------
+   * ADAPTIVE AI FEED & 10-MIN SMART SPRINT RUNNERS
+   * -------------------------------------------------------------------------- */
+  function applyAdaptiveItemToWorkspaceState(ui, item) {
+    if (!ui || !item) return;
+    var sid = normalizeSessionId(item.sessionId) || item.sessionId;
+    var idx = Number(item.itemIndex);
+    var safeIdx = isFinite(idx) && idx >= 0 ? idx : 0;
+    if (sid === "read-aloud") {
+      ui.raPassageId = item.itemId || null;
+      ui.raIndex = 0;
+      ui.raResult = null;
+      ui.raRec = null;
+      ui.raSelectedWordIdx = null;
+    } else if (sid === "repeat-sentence") {
+      ui.rsFilterCount = "all";
+      ui.rsIndex = safeIdx;
+      ui.rsResult = null;
+      ui.rsRec = null;
+      ui.rsTyped = "";
+      ui.rsRevealChunks = false;
+    } else if (sid === "answer-short-question") {
+      ui.asqIndex = safeIdx;
+      ui.asqResult = null;
+      ui.asqRec = null;
+      ui.asqTyped = "";
+      ui.asqRevealQuestion = false;
+    } else if (sid === "describe-image") {
+      ui.diIndex = safeIdx;
+      ui.diResult = null;
+      ui.diRec = null;
+      ui.diTyped = "";
+    } else if (sid === "retell-lecture") {
+      ui.rlIndex = safeIdx;
+      ui.rlResult = null;
+      ui.rlRec = null;
+      ui.rlTyped = "";
+    } else if (sid === "summarize-group-discussion") {
+      ui.sgdIndex = safeIdx;
+      ui.sgdResult = null;
+      ui.sgdRec = null;
+      ui.sgdTyped = "";
+    } else if (sid === "respond-to-situation") {
+      ui.rtsIndex = safeIdx;
+      ui.rtsResult = null;
+      ui.rtsRec = null;
+      ui.rtsTyped = "";
+    } else if (sid === "write-from-dictation") {
+      ui.wfdIndex = safeIdx;
+      ui.wfdResult = null;
+      ui.wfdTyped = "";
+    } else if (sid === "summarize-spoken-text") {
+      ui.sstIndex = safeIdx;
+      ui.sstResult = null;
+      ui.sstText = "";
+    } else if (sid === "fill-in-blanks") {
+      ui.fibIndex = safeIdx;
+      ui.fibOpenBlank = null;
+      if (item.itemId) {
+        if (ui.fibAnswers) delete ui.fibAnswers[item.itemId];
+        if (ui.fibStates) delete ui.fibStates[item.itemId];
+        if (ui.fibCompletedLessons) delete ui.fibCompletedLessons[item.itemId];
       }
-    });
-    ALL_SESSION_ORDER.forEach(function (sid) {
-      if (!seenInNextMoves[sid] && !seenInExplore[sid]) {
-        seenInExplore[sid] = true;
-        exploreList.push(getSessionMeta(sid));
+    } else if (sid === "reorder-paragraphs") {
+      ui.ropIndex = safeIdx;
+      ui.ropResult = null;
+    } else if (sid === "summarize-written-text") {
+      ui.swtIndex = safeIdx;
+      ui.swtResult = null;
+      ui.swtText = "";
+    } else if (sid === "write-essay") {
+      ui.essayIndex = safeIdx;
+      ui.essayResult = null;
+      ui.essayText = "";
+    }
+  }
+
+  function replaceLearnHashSilently(subpath) {
+    try {
+      var targetHash = subpath ? ("#/learn/" + subpath) : "#/learn";
+      if (global.location && global.location.hash !== targetHash) {
+        if (global.history && typeof global.history.replaceState === "function") {
+          global.history.replaceState(null, "", targetHash);
+        }
       }
-    });
+    } catch (_) {}
+  }
 
-    var accPill = typeof recFocus.accuracyPct === "number"
-      ? (' · ' + Math.round(recFocus.accuracyPct) + '% clarity' + (recFocus.misses ? (' · ' + recFocus.misses + ' slips') : ""))
-      : "";
-    var exampleTag = Array.isArray(recFocus.exampleWords) && recFocus.exampleWords.length
-      ? ('Focus words: ' + recFocus.exampleWords.slice(0, 3).join(", "))
-      : "";
-    var heroMetaTip = "~" + (getSessionMeta("read-aloud").estimatedMinutes) + " min · +45 XP";
+  async function fetchAdaptiveNext(ctx, payload) {
+    try {
+      return await apiCall(ctx, "/api/learn/adaptive-next", Object.assign({
+        learnerId: getLearnerId(ctx),
+      }, payload || {}));
+    } catch (err) {
+      if (err && typeof err.status === "number" && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      return buildOfflineAdaptiveNextFallback(
+        payload && payload.mode,
+        payload && payload.excludeRecentIds,
+        payload && payload.lastSessionId
+      );
+    }
+  }
 
-    var heroHtml =
-      '<section class="learn-hero-banner" aria-label="Recommended practice">' +
-        '<div class="learn-hero-copy">' +
-          '<div class="learn-hero-kicker">' + svgIcon("spark") + ' <span>Recommended from your recent recordings' + esc(accPill) + '</span></div>' +
-          '<h2 class="learn-hero-title">' + esc(recFocus.title) + '</h2>' +
-          '<p class="learn-hero-sub">' + esc(recFocus.subtitle) + (exampleTag ? ' <span style="opacity:0.88">(' + esc(exampleTag) + ')</span>' : '') + '</p>' +
+  async function startAdaptiveFeed(container, ctx) {
+    if (!container) return;
+    stopActiveAudioAndRecording();
+    var ui = ensureLearnUiState(ctx);
+    ui.learnHubMode = "practice";
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        '<div class="card" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="spinner spinner-lg" aria-hidden="true"></span>' +
+          '<div><strong>Picking your next AI adaptive task...</strong><div class="muted" style="font-size:13px">Checking due reviews, skill gaps, and mistake bank.</div></div>' +
         '</div>' +
-        '<div class="learn-hero-cta-wrap">' +
-          '<div class="hover-tip-wrap">' +
-            '<span class="hover-tip" role="tooltip">&#9201; ' + esc(heroMetaTip) + '</span>' +
-            '<button type="button" class="btn btn-hero-white js-launch-session" data-session="read-aloud" data-rec-lesson="' + esc(recFocus.recommendedLessonId || "") + '">' +
-              'Start Session ' + svgIcon("arrowRight") +
-            '</button>' +
-          '</div>' +
+      '</div>';
+
+    var data = await fetchAdaptiveNext(ctx, { mode: "unlimited", excludeRecentIds: [], lastSessionId: null });
+    var nextItem = (data && data.nextItem) || buildOfflineAdaptiveNextFallback("unlimited").nextItem;
+    var sid = normalizeSessionId(nextItem.sessionId) || "read-aloud";
+    ui.adaptiveFeed = {
+      active: true,
+      mode: "unlimited",
+      taskNumber: 1,
+      currentItem: Object.assign({}, nextItem, { sessionId: sid }),
+      nextPreviewTitle: null,
+      excludeRecentIds: nextItem.itemId ? [nextItem.itemId] : [],
+      lastSessionId: sid,
+      scoredCurrent: false,
+      completedItems: [],
+      startedAtMs: Date.now(),
+      sprintComplete: false,
+    };
+    applyAdaptiveItemToWorkspaceState(ui, ui.adaptiveFeed.currentItem);
+    if (ctx && ctx.state) {
+      ctx.state.activeLearnSession = sid;
+      ctx.state.activeLearnSubroute = null;
+    }
+    replaceLearnHashSilently(sid);
+    return renderSession(container, ctx, sid);
+  }
+
+  async function startAdaptiveSprint(container, ctx, targetMinutes) {
+    if (!container) return;
+    stopActiveAudioAndRecording();
+    var ui = ensureLearnUiState(ctx);
+    ui.learnHubMode = "practice";
+
+    container.innerHTML =
+      '<div class="session-workspace">' +
+        '<div class="card" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="spinner spinner-lg" aria-hidden="true"></span>' +
+          '<div><strong>Building your 10-Min Smart Sprint...</strong><div class="muted" style="font-size:13px">Interleaving Speaking, Writing, Reading, and Listening items.</div></div>' +
+        '</div>' +
+      '</div>';
+
+    var data = await fetchAdaptiveNext(ctx, { mode: "sprint_10m", targetMinutes: Number(targetMinutes) || 10 });
+    var items = Array.isArray(data && data.items) && data.items.length
+      ? data.items
+      : buildOfflineAdaptiveNextFallback("sprint_10m").items;
+    var first = items[0];
+    var firstSid = normalizeSessionId(first.sessionId) || "read-aloud";
+    ui.adaptiveFeed = {
+      active: true,
+      mode: "sprint_10m",
+      sprintId: (data && data.sprintId) || "sprint-10m",
+      targetMinutes: (data && data.targetMinutes) || 10,
+      estimatedMinutes: (data && data.estimatedMinutes) || 10,
+      summary: (data && data.summary) || "",
+      focusSkills: (data && data.focusSkills) || [],
+      queue: items,
+      index: 0,
+      currentItem: Object.assign({}, first, { sessionId: firstSid }),
+      scoredCurrent: false,
+      completedItems: [],
+      startedAtMs: Date.now(),
+      sprintComplete: false,
+    };
+    applyAdaptiveItemToWorkspaceState(ui, ui.adaptiveFeed.currentItem);
+    if (ctx && ctx.state) {
+      ctx.state.activeLearnSession = firstSid;
+      ctx.state.activeLearnSubroute = null;
+    }
+    replaceLearnHashSilently(firstSid);
+    return renderSession(container, ctx, firstSid);
+  }
+
+  function renderSprintCompleteCard(container, ctx, feed) {
+    stopActiveAudioAndRecording();
+    var ui = ensureLearnUiState(ctx);
+    if (ctx && ctx.state) {
+      ctx.state.activeLearnSession = null;
+      ctx.state.activeLearnSubroute = "practice";
+    }
+    replaceLearnHashSilently("practice");
+
+    var completed = Array.isArray(feed && feed.completedItems) ? feed.completedItems : [];
+    var totalItems = (feed && feed.queue && feed.queue.length) || completed.length || 6;
+    var doneCount = completed.length || totalItems;
+    var xpSum = completed.reduce(function (acc, it) { return acc + (Number(it && it.xpAwarded) || 0); }, 0);
+    if (xpSum <= 0) xpSum = doneCount * 35;
+    var elapsedSec = Math.max(30, Math.round((Date.now() - ((feed && feed.startedAtMs) || Date.now())) / 1000));
+    var skillNames = (feed && Array.isArray(feed.focusSkills) && feed.focusSkills.length
+      ? feed.focusSkills
+      : ["speaking", "writing", "reading", "listening"]
+    ).map(function (sk) {
+      return sk.charAt(0).toUpperCase() + sk.slice(1);
+    });
+
+    container.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h1 class="page-title">Learn</h1>' +
+          '<p class="page-sub">Smart Sprint summary &amp; next adaptive step.</p>' +
+        '</div>' +
+      '</div>' +
+      '<section class="sprint-complete-card" aria-label="10-Min Smart Sprint Complete">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+          '<span class="chip chip-ok">Sprint Complete</span>' +
+          '<span class="chip chip-gold">+' + xpSum + ' XP</span>' +
+        '</div>' +
+        '<h2 style="margin:0;font-family:var(--font-display);font-size:24px;font-weight:800;color:var(--ink)">10-Min Smart Sprint Complete</h2>' +
+        '<p class="muted" style="margin:0;font-size:14.5px">' + esc((feed && feed.summary) || ("Finished " + doneCount + " adaptive tasks across balanced PTE skills.")) + '</p>' +
+        '<div class="sprint-complete-stats">' +
+          '<span class="sprint-stat-pill">Tasks: ' + doneCount + ' / ' + totalItems + '</span>' +
+          '<span class="sprint-stat-pill">Total XP: +' + xpSum + ' XP</span>' +
+          '<span class="sprint-stat-pill">Time: ' + fmtMediaSec(elapsedSec) + '</span>' +
+          '<span class="sprint-stat-pill">Skills: ' + esc(skillNames.join(", ")) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px">' +
+          '<button type="button" class="btn btn-primary" id="btnSprintToUnlimited">Start Unlimited Feed ' + svgIcon("arrowRight") + '</button>' +
+          '<button type="button" class="btn btn-secondary" id="btnSprintBackPractice">Back to Practice</button>' +
         '</div>' +
       '</section>';
 
-    var nextCardsHtml = nextMovesList.map(function (item) {
-      var mastery = estimateMasteryPct(item);
-      var rootSkill = findRootSkill(item.sessionId);
-      var standPillHtml = renderStandingPillHtml(rootSkill);
-      var firstMoveHtml = shouldShowFirstMoveHint(rootSkill)
-        ? '<button type="button" class="pte-firstmove-hint js-open-core-trick-card" data-session="' + esc(item.sessionId) + '"><span>&#10022;</span> <span>Start with 2-min Core Trick</span></button>'
-        : "";
-      var skillPills = (item.targetSkills || []).map(function (sk) {
-        return '<span class="chip chip-blue">' + esc(sk) + '</span>';
+    var unlBtn = container.querySelector("#btnSprintToUnlimited");
+    if (unlBtn) {
+      unlBtn.addEventListener("click", function () {
+        startAdaptiveFeed(container, ctx);
+      });
+    }
+    var backBtn = container.querySelector("#btnSprintBackPractice");
+    if (backBtn) {
+      backBtn.addEventListener("click", function () {
+        ui.adaptiveFeed = null;
+        ui.learnHubMode = "practice";
+        navigateToLearnHub(container, ctx);
+      });
+    }
+  }
+
+  async function advanceAdaptiveFeed(container, ctx, triggerBtn) {
+    var ui = ensureLearnUiState(ctx);
+    var feed = ui.adaptiveFeed;
+    if (!feed || !feed.active) {
+      ui.learnHubMode = "practice";
+      return navigateToLearnHub(container, ctx);
+    }
+    stopActiveAudioAndRecording();
+
+    if (feed.mode === "sprint_10m") {
+      feed.index = (feed.index || 0) + 1;
+      var queue = Array.isArray(feed.queue) ? feed.queue : [];
+      if (feed.index >= queue.length) {
+        feed.active = false;
+        feed.sprintComplete = true;
+        renderSprintCompleteCard(container, ctx, feed);
+        return;
+      }
+      var nextSprintItem = queue[feed.index];
+      var nextSid = normalizeSessionId(nextSprintItem.sessionId) || "read-aloud";
+      feed.currentItem = Object.assign({}, nextSprintItem, { sessionId: nextSid });
+      feed.scoredCurrent = false;
+      applyAdaptiveItemToWorkspaceState(ui, feed.currentItem);
+      if (ctx && ctx.state) {
+        ctx.state.activeLearnSession = nextSid;
+        ctx.state.activeLearnSubroute = null;
+      }
+      replaceLearnHashSilently(nextSid);
+      return renderSession(container, ctx, nextSid);
+    }
+
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = "Loading next AI task\u2026";
+    }
+    try {
+      var data = await fetchAdaptiveNext(ctx, {
+        mode: "unlimited",
+        excludeRecentIds: Array.isArray(feed.excludeRecentIds) ? feed.excludeRecentIds : [],
+        lastSessionId: feed.lastSessionId || (feed.currentItem && feed.currentItem.sessionId) || null,
+      });
+      var nextItem = (data && data.nextItem) || buildOfflineAdaptiveNextFallback("unlimited", feed.excludeRecentIds, feed.lastSessionId).nextItem;
+      var chosenSid = normalizeSessionId(nextItem.sessionId) || "read-aloud";
+      feed.taskNumber = (feed.taskNumber || 1) + 1;
+      feed.currentItem = Object.assign({}, nextItem, { sessionId: chosenSid });
+      feed.lastSessionId = chosenSid;
+      feed.scoredCurrent = false;
+      if (!Array.isArray(feed.excludeRecentIds)) feed.excludeRecentIds = [];
+      if (nextItem.itemId && feed.excludeRecentIds.indexOf(nextItem.itemId) === -1) {
+        feed.excludeRecentIds.push(nextItem.itemId);
+        if (feed.excludeRecentIds.length > 24) feed.excludeRecentIds = feed.excludeRecentIds.slice(-24);
+      }
+      applyAdaptiveItemToWorkspaceState(ui, feed.currentItem);
+      if (ctx && ctx.state) {
+        ctx.state.activeLearnSession = chosenSid;
+        ctx.state.activeLearnSubroute = null;
+      }
+      replaceLearnHashSilently(chosenSid);
+      return renderSession(container, ctx, chosenSid);
+    } catch (err) {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = getAdaptiveNextButtonLabel(ctx, ui);
+      }
+      callToast(ctx, (err && err.message) || "Could not load next adaptive task.", "error");
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * TWO-MODE LEARN HUB (#/learn): Mode 1 Guided Nepali Course + Mode 2 Practice & AI Feed
+   * -------------------------------------------------------------------------- */
+  function renderLearnModeBarHtml(mode) {
+    var isGuided = mode !== "practice";
+    return (
+      '<div class="learn-mode-bar">' +
+        '<div class="learn-mode-tabs" role="tablist" aria-label="Learn modes">' +
+          '<button type="button" role="tab" class="learn-mode-tab' + (isGuided ? " active" : "") + '" data-learn-mode="guided" aria-selected="' + (isGuided ? "true" : "false") + '">Guided Nepali Course</button>' +
+          '<button type="button" role="tab" class="learn-mode-tab' + (!isGuided ? " active" : "") + '" data-learn-mode="practice" aria-selected="' + (!isGuided ? "true" : "false") + '">Practice &amp; AI Feed</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function wireLearnModeTabs(container, ctx) {
+    var ui = ensureLearnUiState(ctx);
+    var state = (ctx && ctx.state) || {};
+    Array.prototype.forEach.call(container.querySelectorAll(".learn-mode-tab"), function (tab) {
+      tab.addEventListener("click", function () {
+        var nextMode = tab.getAttribute("data-learn-mode") === "practice" ? "practice" : "guided";
+        if (ui.learnHubMode === nextMode) return;
+        ui.learnHubMode = nextMode;
+        ui.adaptiveFeed = null;
+        if (nextMode === "practice") {
+          ui.guidedRepairFilm = null;
+        }
+        var nextSub = nextMode === "guided" ? "course" : "practice";
+        state.activeLearnSession = null;
+        state.activeLearnSubroute = nextSub;
+        replaceLearnHashSilently(nextSub);
+        renderLearnHub(container, ctx);
+      });
+    });
+  }
+
+  function renderNvSceneBoardHtml(scene, activeVideo, isRepair, showEnTerms) {
+    var blocks = Array.isArray(scene && scene.visualBlocks) ? scene.visualBlocks : [];
+    var layout = (scene && scene.layout) || "split_compare";
+    var bodyHtml = "";
+
+    if (layout === "split_compare") {
+      bodyHtml =
+        '<div class="nv-layout-split">' +
+          blocks.map(function (b, bIdx) {
+            var isWarn = b.tone === "warn" || (isRepair && bIdx === 0 && b.tone !== "good");
+            var isGood = b.tone === "good" || (isRepair && bIdx === 1 && b.tone !== "warn");
+            var toneCls = isWarn ? " nv-tone-warn" : isGood ? " nv-tone-good" : "";
+            var hlCls = b.highlight ? " is-highlighted" : "";
+            var lbl = isRepair
+              ? (isWarn ? "तपाईंको उत्तर" : "सही तरिका") + (b.label && b.label !== "तपाईंको उत्तर" && b.label !== "सही तरिका" ? " (" + b.label + ")" : "")
+              : (b.label || "");
+            var valText = b.value || "";
+            if (isRepair && isWarn && activeVideo && activeVideo.learnerChoiceText && valText.length < 18) {
+              valText = activeVideo.learnerChoiceText;
+            } else if (isRepair && isGood && activeVideo && activeVideo.rightChoiceText && valText.length < 18) {
+              valText = activeVideo.rightChoiceText;
+            }
+            return (
+              '<div class="nv-block' + toneCls + hlCls + '">' +
+                '<span class="nv-block-label">' + esc(lbl) + '</span>' +
+                '<div class="nv-block-val">' + esc(valText) + '</div>' +
+              '</div>'
+            );
+          }).join("") +
+        '</div>';
+    } else if (layout === "flow_steps") {
+      bodyHtml =
+        '<div class="nv-layout-steps">' +
+          blocks.map(function (b) {
+            var toneCls = b.tone === "warn" ? " nv-tone-warn" : b.tone === "good" ? " nv-tone-good" : "";
+            var hlCls = b.highlight ? " is-highlighted" : "";
+            return (
+              '<div class="nv-step-card' + toneCls + hlCls + '">' +
+                '<span class="nv-block-label">' + esc(b.label || "") + '</span>' +
+                '<div class="nv-block-val">' + esc(b.value || "") + '</div>' +
+              '</div>'
+            );
+          }).join("") +
+        '</div>';
+    } else if (layout === "chart_callout") {
+      var barRowsHtml = blocks.map(function (b, idx) {
+        var isWarn = b.tone === "warn";
+        var isGood = b.tone === "good";
+        var pct = isGood ? 86 : isWarn ? 34 : (62 - idx * 10);
+        return (
+          '<div class="nv-chart-bar-row">' +
+            '<div class="nv-chart-bar-meta"><span>' + esc(b.label || "") + '</span><strong>' + esc(b.value || "") + '</strong></div>' +
+            '<div class="nv-chart-bar-track"><div class="nv-chart-bar-fill' + (isGood ? " is-good" : isWarn ? " is-warn" : "") + '" style="width:' + clamp(pct, 18, 96) + '%"></div></div>' +
+          '</div>'
+        );
       }).join("");
-      var badgeCls = item.badge === "Top Score Driver" ? "chip-flame" : item.badge === "Quick Win" ? "chip-emerald" : "chip-violet";
+      var calloutsHtml = blocks.map(function (b) {
+        var toneCls = b.tone === "warn" ? " nv-tone-warn" : b.tone === "good" ? " nv-tone-good" : "";
+        var hlCls = b.highlight ? " is-highlighted" : "";
+        return (
+          '<div class="nv-block' + toneCls + hlCls + '">' +
+            '<span class="nv-block-label">' + esc(b.label || "") + '</span>' +
+            '<div class="nv-block-val">' + esc(b.value || "") + '</div>' +
+          '</div>'
+        );
+      }).join("");
+      bodyHtml =
+        '<div class="nv-layout-chart">' +
+          '<div class="nv-chart-bars">' + barRowsHtml + '</div>' +
+          '<div class="nv-callout-stack">' + calloutsHtml + '</div>' +
+        '</div>';
+    } else {
+      // highlight_text
+      var quoteText = (activeVideo && activeVideo.whatItMattersNepali) || (scene && scene.captionNepali) || "";
+      bodyHtml =
+        '<div class="nv-layout-highlight">' +
+          '<div class="nv-quote-line">' + esc(quoteText) + '</div>' +
+          '<div class="nv-hl-chips">' +
+            blocks.map(function (b) {
+              var toneCls = b.tone === "warn" ? " nv-tone-warn" : b.tone === "good" ? " nv-tone-good" : "";
+              var hlCls = b.highlight ? " is-highlighted" : "";
+              return (
+                '<div class="nv-block nv-hl-chip' + toneCls + hlCls + '">' +
+                  '<span class="nv-block-label">' + esc(b.label || "") + '</span>' +
+                  '<div class="nv-block-val">' + esc(b.value || "") + '</div>' +
+                '</div>'
+              );
+            }).join("") +
+          '</div>' +
+        '</div>';
+    }
+
+    var terms = Array.isArray(activeVideo && activeVideo.englishKeyTerms) ? activeVideo.englishKeyTerms : [];
+    var termsHtml = terms.length
+      ? '<div class="nv-terms-row nv-eng-term" aria-label="English key terms">' +
+          terms.slice(0, 4).map(function (t) {
+            return '<span class="chip chip-neutral" style="font-size:11px;padding:2px 8px">' + esc(t) + '</span>';
+          }).join("") +
+        '</div>'
+      : "";
+
+    return (
+      '<div class="nv-scene-head">' +
+        '<h3 class="nv-scene-heading">' + esc((scene && scene.headingNepali) || "") + '</h3>' +
+        '<span class="nv-scene-eng-sub">' + esc((scene && scene.headingEnglish) || "") + '</span>' +
+      '</div>' +
+      bodyHtml +
+      termsHtml
+    );
+  }
+
+  var _activeNvStopper = null;
+
+  function renderGuidedCourseShell(container, ctx) {
+    if (typeof _activeNvStopper === "function") {
+      try { _activeNvStopper(); } catch (_) {}
+      _activeNvStopper = null;
+    }
+    var ui = ensureLearnUiState(ctx);
+    var eng = getAudioEngine();
+    var course = ui.guidedCourse;
+    var topics = (course && Array.isArray(course.topics) && course.topics.length)
+      ? course.topics
+      : buildOfflineGuidedCourseFallback(ctx).topics;
+
+    var activeSkillId = ui.guidedActiveSkillId || (course && course.currentRecommendedSkillId) || (topics[0] && topics[0].skillId) || "read-aloud";
+    var topic = topics.filter(function (t) { return t.skillId === activeSkillId; })[0] || topics[0];
+    ui.guidedActiveSkillId = topic.skillId;
+
+    var repairFilm = ui.guidedRepairFilm && ui.guidedRepairFilm.skillId === topic.skillId ? ui.guidedRepairFilm : null;
+    var isRepair = Boolean(repairFilm);
+    var activeVideo = repairFilm || topic;
+    var rawScenes = Array.isArray(activeVideo.scenes) && activeVideo.scenes.length ? activeVideo.scenes : [{
+      id: "fallback-s1",
+      startSec: 0,
+      endSec: 15,
+      headingNepali: topic.nepaliTitle || topic.title,
+      headingEnglish: topic.title,
+      layout: "highlight_text",
+      visualBlocks: [{ label: "Focus", value: topic.title, tone: "good", highlight: true }],
+      captionNepali: topic.whatItMattersNepali || "",
+      captionEnglish: topic.title,
+    }];
+
+    var nvState = {
+      skillId: topic.skillId,
+      isRepair: isRepair,
+      playing: false,
+      currentSec: 0,
+      durationSec: Number(activeVideo.durationSec) || (isRepair ? 18 : 30),
+      sceneIdx: 0,
+      scenes: rawScenes.map(function (s, idx) {
+        return Object.assign({}, s, {
+          startSec: Number(s.startSec) || (idx * 10),
+          endSec: Number(s.endSec) || ((idx + 1) * 10),
+        });
+      }),
+      timings: null,
+      audioDriven: false,
+      lastAudioProgressAt: 0,
+      _seekedWhilePaused: false,
+      timerId: null,
+      alive: true,
+    };
+
+    function stopNvPlayback(keepPosition) {
+      nvState.playing = false;
+      nvState._seekedWhilePaused = false;
+      if (nvState.timerId) {
+        clearInterval(nvState.timerId);
+        nvState.timerId = null;
+      }
+      if (!keepPosition) {
+        nvState.currentSec = 0;
+        nvState.sceneIdx = 0;
+      }
+      if (eng && typeof eng.stop === "function") {
+        var st = typeof eng.getState === "function" ? eng.getState() : null;
+        if (st && (st.clipId === topic.audioClipId || st.status === "playing" || st.status === "loading")) {
+          try { eng.stop(); } catch (_) {}
+        }
+      }
+    }
+
+    var teardownNv = function () {
+      nvState.alive = false;
+      stopNvPlayback(true);
+    };
+    _activeNvStopper = teardownNv;
+    registerCleanup(teardownNv);
+
+    // Rail HTML (10 topics)
+    var railHtml = topics.map(function (t) {
+      var isAct = t.skillId === topic.skillId;
+      var cls = "guided-topic-pill" +
+        (isAct ? " is-active" : "") +
+        (t.mastered ? " is-mastered" : "") +
+        (isAct && isRepair ? " is-repair" : "");
+      var numText = t.mastered && !isAct ? "&#10003;" : String(t.order || "");
+      var shortTitle = String(t.title || "").split(":")[0];
       return (
-        '<article class="session-card">' +
-          '<div>' +
-            '<div class="session-card-top">' +
-              '<div style="display:flex;flex-wrap:wrap;gap:6px">' + skillPills + standPillHtml + '</div>' +
-              (item.badge ? '<span class="chip ' + badgeCls + '">' + esc(item.badge) + '</span>' : '') +
-            '</div>' +
-            '<h3 class="session-card-title">' + esc(item.title) + '</h3>' +
-            '<p class="session-card-desc">' + esc(item.reason || item.shortDescription) + '</p>' +
-            firstMoveHtml +
-            '<div class="mastery-bar-track" title="Current mastery ' + mastery + '%"><div class="mastery-bar-fill" style="width:' + mastery + '%"></div></div>' +
-          '</div>' +
-          '<div class="session-card-foot">' +
-            '<div class="session-card-meta">' +
-              '<span>~' + (item.estimatedMinutes || 6) + ' min</span>' +
-              '<span>&middot;</span>' +
-              '<span class="chip chip-gold" style="padding:2px 8px">+' + (item.xp || 35) + ' XP</span>' +
-            '</div>' +
-            '<button type="button" class="btn btn-primary btn-sm js-launch-session" data-session="' + esc(item.sessionId) + '">' +
-              'Start ' + svgIcon("arrowRight") +
-            '</button>' +
-          '</div>' +
-        '</article>'
+        '<button type="button" class="' + cls + '" data-topic-skill="' + esc(t.skillId) + '" data-mastered="' + (t.mastered ? "true" : "false") + '">' +
+          '<span class="guided-topic-num">' + numText + '</span>' +
+          '<span class="guided-topic-copy">' +
+            '<strong>' + esc(shortTitle) + '</strong>' +
+            '<small>' + esc(t.nepaliTitle || "") + '</small>' +
+          '</span>' +
+        '</button>'
       );
     }).join("");
 
-    var exploreCardsHtml = exploreList.map(function (item) {
-      var tag = item.badge || (item.sessionId === "originality-check" ? "Tool" : "Focused Drill");
-      var tagCls = tag === "Tool" ? "chip-teal" : tag === "Trending" ? "chip-violet" : tag === "High Impact" ? "chip-blue" : "chip-gold";
-      var rootSkill = findRootSkill(item.sessionId);
-      var standPillHtml = renderStandingPillHtml(rootSkill);
-      var firstMoveTagHtml = shouldShowFirstMoveHint(rootSkill)
-        ? '<span class="pte-firstmove-hint"><span>&#10022;</span> <span>Start with 2-min Core Trick</span></span>'
-        : "";
-      var skills = (item.targetSkills || []).map(function (s) {
-        return '<span class="chip chip-neutral" style="padding:2px 8px;font-size:11px">' + esc(s) + '</span>';
-      }).join("");
-      return (
-        '<button type="button" class="explore-card js-launch-session" data-session="' + esc(item.sessionId) + '">' +
-          '<div>' +
-            '<div class="session-card-top">' +
-              '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">' +
-                '<span class="chip ' + tagCls + '">' + esc(tag) + '</span>' +
-                standPillHtml +
-              '</div>' +
-              '<span class="chip chip-gold" style="padding:2px 8px;font-size:11px">+' + (item.xp || 35) + ' XP</span>' +
+    var showEn = ui.nvShowEnTerms !== false;
+    var scene0 = nvState.scenes[0];
+    var dotsHtml = nvState.scenes.map(function (_s, sIdx) {
+      return '<button type="button" class="nv-scene-dot' + (sIdx === 0 ? " is-active" : "") + '" data-scene-idx="' + sIdx + '" aria-label="Scene ' + (sIdx + 1) + '">' + (sIdx + 1) + '</button>';
+    }).join("");
+
+    var stageTitle = isRepair
+      ? (repairFilm.titleNepali || ("व्यक्तिगत सुधार: " + topic.title))
+      : (topic.nepaliTitle || topic.title);
+    var stageBadge = isRepair
+      ? '<span class="nv-mode-badge is-repair">Personalized Repair &middot; Target Fix</span>'
+      : '<span class="nv-mode-badge">Topic ' + (topic.order || 1) + ' of ' + (course ? (course.totalTopics || topics.length) : topics.length) + ' &middot; Core Lesson</span>';
+
+    var stageHtml =
+      '<section class="nepali-video-stage' + (isRepair ? " is-repair" : "") + (!showEn ? " is-en-hidden" : "") + '" aria-label="Nepali Video Lesson">' +
+        '<div class="nv-topbar">' +
+          '<div class="nv-topbar-left">' +
+            stageBadge +
+            '<h2 class="nv-title">' + esc(stageTitle) + '</h2>' +
+          '</div>' +
+          '<button type="button" class="nv-terms-toggle" id="btnNvTermsToggle" aria-pressed="' + (showEn ? "true" : "false") + '">EN Terms: ' + (showEn ? "On" : "Off") + '</button>' +
+        '</div>' +
+        '<div class="nv-viewport">' +
+          '<div class="nv-board" id="nvBoard">' +
+            renderNvSceneBoardHtml(scene0, activeVideo, isRepair, showEn) +
+          '</div>' +
+        '</div>' +
+        '<div class="nv-subtitles" aria-live="polite">' +
+          '<p class="nv-subtitles-ne" id="nvSubNe">' + esc((scene0 && scene0.captionNepali) || "") + '</p>' +
+          '<p class="nv-subtitles-en" id="nvSubEn">' + esc((scene0 && scene0.captionEnglish) || "") + '</p>' +
+        '</div>' +
+        '<div class="nv-controls">' +
+          '<button type="button" class="nv-play-btn" id="btnNvPlayPause" aria-label="Play lesson">' + svgIcon("play") + '</button>' +
+          '<button type="button" class="nv-ctrl-btn" id="btnNvReplay" aria-label="Replay lesson">&#8634; Replay</button>' +
+          '<div class="nv-scrub-wrap">' +
+            '<div class="nv-scene-dots" role="group" aria-label="Lesson scenes">' + dotsHtml + '</div>' +
+            '<div class="nv-scrub-track" id="nvScrubTrack" role="slider" tabindex="0" aria-label="Video progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">' +
+              '<div class="nv-scrub-fill" id="nvScrubFill" style="width:0%"></div>' +
             '</div>' +
-            '<h3 class="session-card-title" style="font-size:15.5px">' + esc(item.title) + '</h3>' +
-            '<p class="session-card-desc" style="font-size:12.5px">' + esc(item.shortDescription) + '</p>' +
-            firstMoveTagHtml +
+            '<span class="nv-time" id="nvTimeLabel">0:00 / ' + fmtMediaSec(nvState.durationSec) + '</span>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding-top:10px;border-top:1.5px solid var(--line)">' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap">' + skills + '</div>' +
-            '<span class="muted" style="font-size:12px;font-weight:700;white-space:nowrap">~' + (item.estimatedMinutes || 6) + 'm &rarr;</span>' +
+          '<button type="button" class="nv-ctrl-btn" id="btnNvSpeed">' + (ui.nvSpeed === 1.15 ? "1.15x" : "1x") + '</button>' +
+          '<button type="button" class="btn btn-primary btn-sm nv-to-check" id="btnNvToCheck">Check Now &rarr;</button>' +
+        '</div>' +
+      '</section>';
+
+    // Check / Repair / Mastered Card
+    var checks = Array.isArray(topic.masteryChecks) ? topic.masteryChecks : [];
+    var activeCheckId = ui.guidedActiveCheckIdBySkill[topic.skillId] || topic.nextCheckId || (checks[0] && checks[0].id);
+    var checkIdx = checks.findIndex(function (c) { return c.id === activeCheckId; });
+    if (checkIdx < 0) checkIdx = 0;
+    var check = checks[checkIdx] || null;
+    var selectedOptId = check ? ui.guidedSelectedOptByCheck[check.id] : null;
+    var lastTurn = ui.guidedLastTurn && ui.guidedLastTurn.skillId === topic.skillId ? ui.guidedLastTurn : null;
+
+    var passesOnTopic = Number(topic.passesOnTopic || 0);
+    var requiredPasses = Number(topic.requiredPasses || 2);
+    var isMasteredNow = Boolean(topic.mastered || (lastTurn && lastTurn.topicMastered));
+
+    var checkSectionHtml = "";
+    if (isMasteredNow) {
+      var nextSkillId = (lastTurn && (lastTurn.nextTopicSkillId || lastTurn.recommendedNextSkillId)) || null;
+      if (!nextSkillId) {
+        var curPos = topics.findIndex(function (t) { return t.skillId === topic.skillId; });
+        var nextUnmastered = topics.find(function (t, i) { return i > curPos && !t.mastered; }) || topics.find(function (t) { return t.skillId !== topic.skillId && !t.mastered; });
+        nextSkillId = nextUnmastered ? nextUnmastered.skillId : null;
+      }
+      var nextTopicObj = nextSkillId ? topics.filter(function (t) { return t.skillId === nextSkillId; })[0] : null;
+      var nextTopicTitle = nextTopicObj ? String(nextTopicObj.title || "").split(":")[0] : "";
+
+      checkSectionHtml =
+        '<section class="guided-mastery-card" id="guidedCheckCard" aria-label="Topic mastered">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+            '<span class="chip chip-ok">Topic Mastered (' + Math.max(2, passesOnTopic) + ' / ' + requiredPasses + ' passes)</span>' +
+            '<span class="chip chip-gold">+25 XP</span>' +
           '</div>' +
-        '</button>'
+          '<h3 style="margin:0;font-family:var(--font-display);font-size:20px;font-weight:800;color:var(--ink)">' + esc(topic.nepaliTitle || topic.title) + ' &mdash; Mastered!</h3>' +
+          (lastTurn && lastTurn.feedbackNepali ? '<p style="margin:0;font-size:14.5px;color:var(--ink-soft)">' + esc(lastTurn.feedbackNepali) + '</p>' : '') +
+          '<div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px">' +
+            (nextTopicObj
+              ? '<button type="button" class="btn btn-primary" id="btnGuidedNextTopic" data-next-skill="' + esc(nextTopicObj.skillId) + '">Continue to Next Topic: ' + esc(nextTopicTitle) + ' &rarr;</button>'
+              : '<button type="button" class="btn btn-primary" id="btnGuidedAllDoneFeed">All 10 Topics Mastered &mdash; Open AI Adaptive Feed &rarr;</button>') +
+            '<button type="button" class="btn btn-secondary" id="btnGuidedPracticeAgain">Review Check Again</button>' +
+          '</div>' +
+        '</section>';
+    } else if (check) {
+      var repairBannerHtml = "";
+      if (lastTurn && lastTurn.correct === false) {
+        repairBannerHtml =
+          '<div class="guided-repair-bar" role="status">' +
+            '<div style="flex:1 1 260px;min-width:0">' +
+              '<div style="font-family:var(--font-display);font-size:13px;font-weight:800;color:var(--coral-ink)">Personalized Repair Feedback</div>' +
+              '<div style="font-size:14px;color:var(--ink);margin-top:3px">' + esc(lastTurn.explanationNepali || lastTurn.feedbackNepali || "") + '</div>' +
+              (lastTurn.tipEnglish ? '<div class="muted nv-eng-term" style="font-size:12.5px;margin-top:4px">' + esc(lastTurn.tipEnglish) + '</div>' : '') +
+            '</div>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btnGuidedTryNextCheck">Try Next Check &rarr;</button>' +
+          '</div>';
+      } else if (lastTurn && lastTurn.correct === true) {
+        repairBannerHtml =
+          '<div class="coach-callout callout-ok" role="status">' +
+            '<strong>' + esc(lastTurn.feedbackNepali || "सही उत्तर!") + '</strong>' +
+            '<div class="muted" style="font-size:13px;margin-top:4px">Passes on topic: ' + passesOnTopic + ' / ' + requiredPasses + ' &mdash; answer one more check to master this topic.</div>' +
+          '</div>';
+      }
+
+      var diffRaw = String(check.difficulty || "foundation");
+      var diffLabel = diffRaw.charAt(0).toUpperCase() + diffRaw.slice(1);
+      var optsHtml = (check.options || []).map(function (opt) {
+        var isSel = selectedOptId === opt.id;
+        return (
+          '<button type="button" class="guided-check-opt' + (isSel ? " is-selected" : "") + '" data-opt-id="' + esc(opt.id) + '" role="radio" aria-checked="' + (isSel ? "true" : "false") + '">' +
+            '<span class="guided-check-opt-key">' + esc(opt.id) + '</span>' +
+            '<span>' + esc(opt.text) + '</span>' +
+          '</button>'
+        );
+      }).join("");
+
+      checkSectionHtml =
+        '<section class="guided-check-card" id="guidedCheckCard" aria-label="Topic comprehension check">' +
+          '<div class="guided-check-head">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="chip chip-blue">Check ' + (checkIdx + 1) + ' of ' + checks.length + ' &middot; ' + esc(diffLabel) + '</span>' +
+              '<span class="chip chip-neutral">Passes on topic: ' + passesOnTopic + ' / ' + requiredPasses + '</span>' +
+            '</div>' +
+            '<span class="muted" style="font-size:12.5px">Pass 2 checks to master</span>' +
+          '</div>' +
+          repairBannerHtml +
+          '<div>' +
+            '<p class="guided-check-prompt-ne">' + esc(check.promptNepali || "") + '</p>' +
+            (check.promptEnglish ? '<p class="guided-check-prompt-en">' + esc(check.promptEnglish) + '</p>' : '') +
+          '</div>' +
+          (check.stimulus ? '<div class="guided-check-stimulus">' + esc(check.stimulus) + '</div>' : '') +
+          '<div class="guided-check-options" role="radiogroup" aria-label="Answer options">' + optsHtml + '</div>' +
+          '<div class="guided-check-foot">' +
+            '<span class="muted" style="font-size:12.5px">' + (isRepair ? "Watch the repair contrast above, then pick your answer." : "Watch the Nepali lesson above, then test your understanding.") + '</span>' +
+            '<button type="button" class="btn btn-primary" id="btnGuidedCheckSubmit"' + (ui.guidedSubmitting ? " disabled" : "") + '>' +
+              (ui.guidedSubmitting ? '<span class="spinner" aria-hidden="true"></span> Checking...' : "Check Answer") +
+            '</button>' +
+          '</div>' +
+        '</section>';
+    }
+
+    container.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h1 class="page-title">Learn</h1>' +
+          '<p class="page-sub">Step-by-step Nepali PTE video lessons, or switch to Practice &amp; AI Feed anytime.</p>' +
+        '</div>' +
+      '</div>' +
+      renderLearnModeBarHtml("guided") +
+      '<div class="guided-course-shell">' +
+        '<nav class="guided-course-rail" aria-label="Nepali PTE Topics">' + railHtml + '</nav>' +
+        stageHtml +
+        checkSectionHtml +
+      '</div>';
+
+    wireLearnModeTabs(container, ctx);
+
+    // Cinema stage DOM refs & timeline controller (updates stage cleanly without wiping check selection!)
+    var stageEl = container.querySelector(".nepali-video-stage");
+    var boardEl = container.querySelector("#nvBoard");
+    var subNeEl = container.querySelector("#nvSubNe");
+    var subEnEl = container.querySelector("#nvSubEn");
+    var playBtn = container.querySelector("#btnNvPlayPause");
+    var replayBtn = container.querySelector("#btnNvReplay");
+    var scrubTrack = container.querySelector("#nvScrubTrack");
+    var scrubFill = container.querySelector("#nvScrubFill");
+    var timeLabel = container.querySelector("#nvTimeLabel");
+    var speedBtn = container.querySelector("#btnNvSpeed");
+    var termsBtn = container.querySelector("#btnNvTermsToggle");
+    var toCheckBtn = container.querySelector("#btnNvToCheck");
+    var dotBtns = Array.prototype.slice.call(container.querySelectorAll(".nv-scene-dot"));
+
+    function findSceneIndexAtSec(sec) {
+      var list = nvState.scenes;
+      for (var i = 0; i < list.length; i++) {
+        if (sec < list[i].endSec || i === list.length - 1) return i;
+      }
+      return 0;
+    }
+
+    function renderActiveScene(forceIdx) {
+      var targetIdx = typeof forceIdx === "number" ? clamp(forceIdx, 0, nvState.scenes.length - 1) : findSceneIndexAtSec(nvState.currentSec);
+      if (targetIdx !== nvState.sceneIdx || typeof forceIdx === "number") {
+        nvState.sceneIdx = targetIdx;
+        var sc = nvState.scenes[targetIdx];
+        if (boardEl && sc) boardEl.innerHTML = renderNvSceneBoardHtml(sc, activeVideo, isRepair, ui.nvShowEnTerms !== false);
+        if (subNeEl && sc) subNeEl.textContent = sc.captionNepali || "";
+        if (subEnEl && sc) subEnEl.textContent = sc.captionEnglish || "";
+        dotBtns.forEach(function (d, dIdx) {
+          d.classList.toggle("is-active", dIdx === targetIdx);
+        });
+      }
+    }
+
+    function syncNvProgressUi() {
+      var dur = Math.max(1, nvState.durationSec);
+      var pct = clamp((nvState.currentSec / dur) * 100, 0, 100);
+      if (scrubFill) scrubFill.style.width = pct.toFixed(1) + "%";
+      if (scrubTrack) scrubTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
+      if (timeLabel) timeLabel.textContent = fmtMediaSec(nvState.currentSec) + " / " + fmtMediaSec(dur);
+      renderActiveScene();
+    }
+
+    function syncPlayBtnUi() {
+      if (!playBtn) return;
+      playBtn.innerHTML = nvState.playing ? svgIcon("pause") : svgIcon("play");
+      playBtn.setAttribute("aria-label", nvState.playing ? "Pause lesson" : "Play lesson");
+    }
+
+    function finishNvPlayback() {
+      nvState.playing = false;
+      nvState.audioDriven = false;
+      nvState._seekedWhilePaused = false;
+      if (nvState.timerId) {
+        clearInterval(nvState.timerId);
+        nvState.timerId = null;
+      }
+      nvState.currentSec = nvState.durationSec;
+      syncNvProgressUi();
+      syncPlayBtnUi();
+    }
+
+    function applyTimingsToScenes(timings) {
+      if (!timings || !Array.isArray(timings.scenes) || timings.scenes.length !== nvState.scenes.length) return;
+      nvState.timings = timings;
+      for (var i = 0; i < nvState.scenes.length; i++) {
+        nvState.scenes[i].startSec = Number(timings.scenes[i].s || 0) / 1000;
+        nvState.scenes[i].endSec = Number(timings.scenes[i].e || ((i + 1) * 10000)) / 1000;
+      }
+      if (Number(timings.durationMs) > 0) {
+        nvState.durationSec = Number(timings.durationMs) / 1000;
+        if (timeLabel && !nvState.playing) {
+          timeLabel.textContent = fmtMediaSec(nvState.currentSec) + " / " + fmtMediaSec(nvState.durationSec);
+        }
+      }
+    }
+
+    // Load pre-generated Whisper timings JSON for Core Lessons so scenes align 1:1 with voiceover
+    if (!isRepair && topic.audioClipId && eng && typeof eng.loadTimings === "function") {
+      var clipResolved = typeof eng.resolveClipUrl === "function"
+        ? eng.resolveClipUrl(topic.audioClipId, "ne-NP")
+        : { timingsUrl: "/assets/audio/" + topic.audioClipId + ".timings.json" };
+      if (clipResolved && clipResolved.timingsUrl) {
+        Promise.resolve(eng.loadTimings(clipResolved.timingsUrl)).then(function (t) {
+          if (!nvState.alive || !t) return;
+          applyTimingsToScenes(t);
+        }).catch(function () {});
+      }
+    }
+
+    function startNvTimerLoop() {
+      if (nvState.timerId) clearInterval(nvState.timerId);
+      nvState.timerId = setInterval(function () {
+        if (!nvState.alive || !nvState.playing) return;
+        if (global.__syfourPageFrozen) return;
+        var audioFresh = nvState.audioDriven && (Date.now() - nvState.lastAudioProgressAt) < 450;
+        if (!audioFresh) {
+          nvState.currentSec += 0.1 * (ui.nvSpeed || 1.0);
+        }
+        if (nvState.currentSec >= nvState.durationSec) {
+          finishNvPlayback();
+          return;
+        }
+        syncNvProgressUi();
+      }, 100);
+    }
+
+    function launchNvAudioPassage(wantOffset) {
+      if (!eng || typeof eng.playPassage !== "function") return;
+      var joinedScript = isRepair
+        ? (repairFilm.nepaliVoiceScript || repairFilm.explanationNepali || "")
+        : nvState.scenes.map(function (s) { return s.captionNepali || ""; }).join(" ");
+      var passOpts = {
+        clipId: isRepair ? null : topic.audioClipId,
+        accent: "ne-NP",
+        text: joinedScript,
+        rate: ui.nvSpeed || 1.0,
+        startOffsetSec: wantOffset,
+        resumeIfPaused: false,
+        ttsEnabled: true,
+        allowBrowserTtsFallback: false,
+        onStart: function (durSec) {
+          if (!nvState.alive) return;
+          var stNow = typeof eng.getState === "function" ? eng.getState() : null;
+          if (stNow && stNow.timings) applyTimingsToScenes(stNow.timings);
+          if (Number(durSec) > 0) nvState.durationSec = Number(durSec);
+          if (wantOffset > 0.2 && eng && typeof eng.seek === "function") {
+            if (!stNow || Math.abs((Number(stNow.offsetSec) || 0) - wantOffset) > 0.35) {
+              try { eng.seek(wantOffset); } catch (_) {}
+            }
+          }
+          syncNvProgressUi();
+        },
+        onProgress: function (_frac, curSec, durSec) {
+          if (!nvState.alive || !nvState.playing) return;
+          nvState.audioDriven = true;
+          nvState.lastAudioProgressAt = Date.now();
+          if (Number(durSec) > 0) nvState.durationSec = Number(durSec);
+          nvState.currentSec = clamp(Number(curSec) || 0, 0, nvState.durationSec);
+          syncNvProgressUi();
+        },
+        onEnd: function () {
+          if (!nvState.alive) return;
+          finishNvPlayback();
+        },
+        onError: function () {
+          if (!nvState.alive) return;
+          nvState.audioDriven = false;
+        },
+      };
+      try {
+        Promise.resolve(eng.playPassage(passOpts)).catch(function () {
+          nvState.audioDriven = false;
+        });
+      } catch (_) {
+        nvState.audioDriven = false;
+      }
+    }
+
+    function startNvPlayback(fromStart) {
+      if (fromStart) {
+        nvState.currentSec = 0;
+        nvState.sceneIdx = 0;
+        nvState._seekedWhilePaused = false;
+        renderActiveScene(0);
+      } else if (nvState.currentSec >= nvState.durationSec - 0.1) {
+        nvState.currentSec = 0;
+        nvState.sceneIdx = 0;
+        nvState._seekedWhilePaused = false;
+        renderActiveScene(0);
+      }
+      nvState.playing = true;
+      nvState.audioDriven = false;
+      syncPlayBtnUi();
+      syncNvProgressUi();
+      startNvTimerLoop();
+
+      var engSt = eng && typeof eng.getState === "function" ? eng.getState() : null;
+      var matchesClip = engSt && (isRepair ? (engSt.clipId == null) : (engSt.clipId === topic.audioClipId));
+      if (!fromStart && !nvState._seekedWhilePaused && eng && typeof eng.resume === "function" && engSt && engSt.status === "paused" && matchesClip) {
+        try {
+          Promise.resolve(eng.resume()).then(function (resumed) {
+            if (!nvState.alive || !nvState.playing) return;
+            if (resumed === false) {
+              launchNvAudioPassage(nvState.currentSec);
+            }
+          }).catch(function () {
+            if (nvState.alive && nvState.playing) launchNvAudioPassage(nvState.currentSec);
+          });
+          return;
+        } catch (_) {}
+      }
+
+      var startOffset = nvState.currentSec;
+      nvState._seekedWhilePaused = false;
+      launchNvAudioPassage(startOffset);
+    }
+
+    function pauseNvPlayback() {
+      nvState.playing = false;
+      if (nvState.timerId) {
+        clearInterval(nvState.timerId);
+        nvState.timerId = null;
+      }
+      if (eng && typeof eng.pause === "function") {
+        try { eng.pause(); } catch (_) {}
+      }
+      syncPlayBtnUi();
+    }
+
+    if (playBtn) {
+      playBtn.addEventListener("click", function () {
+        if (nvState.playing) pauseNvPlayback();
+        else startNvPlayback(false);
+      });
+    }
+    if (replayBtn) {
+      replayBtn.addEventListener("click", function () {
+        stopNvPlayback(false);
+        startNvPlayback(true);
+      });
+    }
+    if (speedBtn) {
+      speedBtn.addEventListener("click", function () {
+        ui.nvSpeed = ui.nvSpeed === 1.15 ? 1.0 : 1.15;
+        speedBtn.textContent = ui.nvSpeed === 1.15 ? "1.15x" : "1x";
+        if (eng && typeof eng.setRate === "function") {
+          try { eng.setRate(ui.nvSpeed); } catch (_) {}
+        }
+      });
+    }
+    if (termsBtn && stageEl) {
+      termsBtn.addEventListener("click", function () {
+        ui.nvShowEnTerms = !(ui.nvShowEnTerms !== false);
+        stageEl.classList.toggle("is-en-hidden", !ui.nvShowEnTerms);
+        termsBtn.setAttribute("aria-pressed", ui.nvShowEnTerms ? "true" : "false");
+        termsBtn.textContent = "EN Terms: " + (ui.nvShowEnTerms ? "On" : "Off");
+      });
+    }
+    dotBtns.forEach(function (dot) {
+      dot.addEventListener("click", function () {
+        var sIdx = clamp(Number(dot.getAttribute("data-scene-idx")) || 0, 0, nvState.scenes.length - 1);
+        nvState.currentSec = nvState.scenes[sIdx].startSec;
+        renderActiveScene(sIdx);
+        syncNvProgressUi();
+        if (!nvState.playing) {
+          nvState._seekedWhilePaused = true;
+        }
+        if (eng && typeof eng.seek === "function") {
+          try { eng.seek(nvState.currentSec); } catch (_) {}
+        }
+      });
+    });
+    if (scrubTrack) {
+      scrubTrack.addEventListener("click", function (ev) {
+        var rect = scrubTrack.getBoundingClientRect ? scrubTrack.getBoundingClientRect() : null;
+        var width = rect && rect.width ? rect.width : 100;
+        var left = rect ? rect.left : 0;
+        var frac = clamp(((ev.clientX || 0) - left) / width, 0, 1);
+        nvState.currentSec = frac * Math.max(1, nvState.durationSec);
+        syncNvProgressUi();
+        if (!nvState.playing) {
+          nvState._seekedWhilePaused = true;
+        }
+        if (eng && typeof eng.seek === "function") {
+          try { eng.seek(nvState.currentSec); } catch (_) {}
+        }
+      });
+    }
+    if (toCheckBtn) {
+      toCheckBtn.addEventListener("click", function () {
+        var chk = container.querySelector("#guidedCheckCard");
+        if (chk) {
+          if (typeof chk.scrollIntoView === "function") {
+            try { chk.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) { chk.scrollIntoView(); }
+          }
+          var firstOpt = chk.querySelector(".guided-check-opt");
+          if (firstOpt && typeof firstOpt.focus === "function") {
+            try { firstOpt.focus(); } catch (_) {}
+          }
+        }
+      });
+    }
+
+    // Topic rail switching
+    Array.prototype.forEach.call(container.querySelectorAll(".guided-topic-pill"), function (pill) {
+      pill.addEventListener("click", function () {
+        var nextSkill = pill.getAttribute("data-topic-skill");
+        if (!nextSkill || nextSkill === topic.skillId) return;
+        stopNvPlayback(false);
+        ui.guidedActiveSkillId = nextSkill;
+        ui.guidedRepairFilm = null;
+        ui.guidedLastTurn = null;
+        if (ctx && ctx.state) {
+          ctx.state.activeLearnSession = null;
+          ctx.state.activeLearnSubroute = "topic/" + nextSkill;
+        }
+        replaceLearnHashSilently("topic/" + nextSkill);
+        renderGuidedCourseShell(container, ctx);
+      });
+    });
+
+    // Comprehension check option clicks
+    Array.prototype.forEach.call(container.querySelectorAll(".guided-check-opt"), function (optBtn) {
+      optBtn.addEventListener("click", function () {
+        if (!check || ui.guidedSubmitting) return;
+        var oid = optBtn.getAttribute("data-opt-id");
+        ui.guidedSelectedOptByCheck[check.id] = oid;
+        Array.prototype.forEach.call(container.querySelectorAll(".guided-check-opt"), function (b) {
+          var on = b.getAttribute("data-opt-id") === oid;
+          b.classList.toggle("is-selected", on);
+          b.setAttribute("aria-checked", on ? "true" : "false");
+        });
+      });
+    });
+
+    var tryNextBtn = container.querySelector("#btnGuidedTryNextCheck");
+    if (tryNextBtn) {
+      tryNextBtn.addEventListener("click", function () {
+        var optsWrap = container.querySelector(".guided-check-options");
+        var firstOpt = optsWrap && optsWrap.querySelector(".guided-check-opt");
+        if (firstOpt && typeof firstOpt.focus === "function") {
+          try { firstOpt.focus(); } catch (_) {}
+        }
+      });
+    }
+
+    var submitBtn = container.querySelector("#btnGuidedCheckSubmit");
+    if (submitBtn && check) {
+      submitBtn.addEventListener("click", async function () {
+        var selOptId = ui.guidedSelectedOptByCheck[check.id];
+        if (!selOptId) {
+          callToast(ctx, "Select an answer option (A–D) first.", "info");
+          return;
+        }
+        stopNvPlayback(true);
+        ui.guidedSubmitting = true;
+        submitBtn.disabled = true;
+        try {
+          var res;
+          try {
+            res = await apiCall(ctx, "/api/learn/guided-turn", {
+              learnerId: getLearnerId(ctx),
+              skillId: topic.skillId,
+              checkId: check.id,
+              selectedOptionId: selOptId,
+              attemptId: makeAttemptId("guided-" + topic.skillId),
+            });
+          } catch (apiErr) {
+            if (course && course._isOfflineFallback && (!apiErr || !apiErr.status)) {
+              res = evaluateOfflineGuidedTurnFallback(ui, topic, check, selOptId);
+            } else {
+              throw apiErr;
+            }
+          }
+
+          ui.guidedSubmitting = false;
+          ui.guidedLastTurn = res;
+          topic.passesOnTopic = typeof res.passesOnTopic === "number" ? res.passesOnTopic : topic.passesOnTopic;
+          if (res.topicMastered) {
+            topic.mastered = true;
+          }
+          if (res.nextCheckId) {
+            ui.guidedActiveCheckIdBySkill[topic.skillId] = res.nextCheckId;
+            delete ui.guidedSelectedOptByCheck[res.nextCheckId];
+          }
+          if (res.correct === false && res.repairFilm) {
+            ui.guidedRepairFilm = res.repairFilm;
+          } else {
+            ui.guidedRepairFilm = null;
+          }
+          if (ui.guidedCourse) {
+            ui.guidedCourse.completedCount = topics.filter(function (t) { return t.mastered; }).length;
+          }
+          if (res.xpAwarded || res.continuousReadiness) {
+            emitPracticeScored(ctx, res, topic.skillId, "guided_topic_check", res.xpAwarded || (res.correct ? 25 : 5));
+          }
+          renderGuidedCourseShell(container, ctx);
+
+          // Auto-play Repair Film Nepali voiceover when an error triggers Repair Mode
+          if (res.correct === false && res.repairFilm) {
+            var newPlayBtn = container.querySelector("#btnNvPlayPause");
+            if (newPlayBtn) newPlayBtn.click();
+          }
+        } catch (err) {
+          ui.guidedSubmitting = false;
+          callToast(ctx, (err && err.message) || "Could not submit guided check.", "error");
+          renderGuidedCourseShell(container, ctx);
+        }
+      });
+    }
+
+    var nextTopicBtn = container.querySelector("#btnGuidedNextTopic");
+    if (nextTopicBtn) {
+      nextTopicBtn.addEventListener("click", function () {
+        var nextSk = nextTopicBtn.getAttribute("data-next-skill");
+        if (!nextSk) return;
+        stopNvPlayback(false);
+        ui.guidedActiveSkillId = nextSk;
+        ui.guidedRepairFilm = null;
+        ui.guidedLastTurn = null;
+        if (ctx && ctx.state) {
+          ctx.state.activeLearnSession = null;
+          ctx.state.activeLearnSubroute = "topic/" + nextSk;
+        }
+        replaceLearnHashSilently("topic/" + nextSk);
+        renderGuidedCourseShell(container, ctx);
+      });
+    }
+
+    var allDoneFeedBtn = container.querySelector("#btnGuidedAllDoneFeed");
+    if (allDoneFeedBtn) {
+      allDoneFeedBtn.addEventListener("click", function () {
+        startAdaptiveFeed(container, ctx);
+      });
+    }
+
+    var reviewAgainBtn = container.querySelector("#btnGuidedPracticeAgain");
+    if (reviewAgainBtn) {
+      reviewAgainBtn.addEventListener("click", function () {
+        topic.mastered = false;
+        ui.guidedLastTurn = null;
+        ui.guidedRepairFilm = null;
+        if (checks[0]) {
+          ui.guidedActiveCheckIdBySkill[topic.skillId] = checks[0].id;
+          delete ui.guidedSelectedOptByCheck[checks[0].id];
+        }
+        renderGuidedCourseShell(container, ctx);
+      });
+    }
+
+    // Auto-start Repair Film if entering Repair state from outside without double-starting
+    return container;
+  }
+
+  function renderPracticeFeedHub(container, ctx) {
+    var ui = ensureLearnUiState(ctx);
+    var state = (ctx && ctx.state) || {};
+    var dash = state.dashboard || {};
+    var readiness = dash.continuousReadiness || {};
+    var recFeed = dash.recommendedFeedNext || null;
+    var recFocus = readiness.learnRecommendations && readiness.learnRecommendations.recordingFocus;
+
+    var dynamicFocusTitle = recFeed && recFeed.title
+      ? ("Next Focus: " + recFeed.title + (recFeed.skillLabel ? " (" + recFeed.skillLabel + ")" : ""))
+      : (recFocus && recFocus.title) || "One Adaptive Task at a Time";
+    var dynamicRationale = (recFeed && recFeed.whyPicked)
+      || (recFocus && recFocus.subtitle)
+      || "AI picks the highest-ROI practice task from your live skill gaps, spaced checks, and mistake bank.";
+
+    var gridHtml = SKILL_PANEL_DEFS.map(function (panel) {
+      var rowsHtml = panel.sessions.map(function (sid) {
+        var meta = getSessionMeta(sid);
+        var rootSkill = getRootSkillForSession(ctx, sid);
+        return (
+          '<button type="button" class="studio-row js-launch-session" data-session="' + esc(sid) + '">' +
+            '<div class="studio-row-main">' +
+              '<div class="studio-row-title">' + esc(meta.title) + ' ' + renderStandingPillHtml(rootSkill) + '</div>' +
+              '<div class="studio-row-sub">~' + (meta.estimatedMinutes || 6) + 'm &middot; +' + (meta.xp || 35) + ' XP</div>' +
+            '</div>' +
+            '<span class="studio-row-arrow" aria-hidden="true">&rarr;</span>' +
+          '</button>'
+        );
+      }).join("");
+
+      return (
+        '<section class="studio-skill-panel ' + esc(panel.cls) + '">' +
+          '<div class="studio-skill-head">' +
+            '<h3>' + esc(panel.title) + '</h3>' +
+            '<span class="chip ' + esc(panel.chipCls) + '">' + panel.sessions.length + ' Studios</span>' +
+          '</div>' +
+          '<div class="studio-skill-list">' + rowsHtml + '</div>' +
+        '</section>'
       );
     }).join("");
 
@@ -3678,60 +5321,118 @@
       '<div class="page-head">' +
         '<div>' +
           '<h1 class="page-title">Learn</h1>' +
-          '<p class="page-subtitle">Pick one focused 5-minute skill session. Every attempt updates your live readiness score.</p>' +
+          '<p class="page-sub">Let AI choose your highest-leverage practice task, or launch any studio directly.</p>' +
         '</div>' +
       '</div>' +
-      heroHtml +
-      '<div class="learn-section-head">' +
-        '<div>' +
-          '<h2 class="learn-section-title">Your Next Moves</h2>' +
-          '<p class="learn-section-sub">Highest score gain right now across your weakest clusters and target skills.</p>' +
+      renderLearnModeBarHtml("practice") +
+      '<div class="practice-feed-shell">' +
+        '<section class="adaptive-feed-hero" aria-label="AI Adaptive Practice">' +
+          '<div class="adaptive-hero-copy">' +
+            '<span class="exam-hero-kicker">' + svgIcon("spark") + ' <span>AI Adaptive Practice</span></span>' +
+            '<h2 class="adaptive-hero-title">' + esc(dynamicFocusTitle) + '</h2>' +
+            '<p class="adaptive-hero-sub">' + esc(dynamicRationale) + '</p>' +
+          '</div>' +
+          '<div class="adaptive-hero-actions">' +
+            '<button type="button" class="btn btn-primary btn-lg" id="btnStartUnlimitedFeed">Unlimited Adaptive Feed &rarr;</button>' +
+            '<button type="button" class="btn btn-secondary btn-lg" id="btnStartSmartSprint">10-Min Smart Sprint</button>' +
+          '</div>' +
+        '</section>' +
+        '<div class="studio-4skill-grid" aria-label="Practice Studios by Skill">' +
+          gridHtml +
         '</div>' +
-      '</div>' +
-      '<div class="next-moves-grid" style="' + (nextMovesList.length === 4 ? "grid-template-columns:repeat(auto-fit,minmax(230px,1fr));" : "") + '">' +
-        nextCardsHtml +
-      '</div>' +
-      '<div class="learn-section-head">' +
-        '<div>' +
-          '<h2 class="learn-section-title">Explore More &amp; Trending</h2>' +
-          '<p class="learn-section-sub">Focused standalone workspaces for every speaking, listening, reading, and writing task.</p>' +
-        '</div>' +
-        '<div class="explore-rail-arrows">' +
-          '<button type="button" class="btn btn-secondary btn-icon js-rail-left" aria-label="Scroll explore sessions left">' + svgIcon("chevronLeft") + '</button>' +
-          '<button type="button" class="btn btn-secondary btn-icon js-rail-right" aria-label="Scroll explore sessions right">' + svgIcon("chevronRight") + '</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="explore-rail-wrap">' +
-        '<div class="explore-rail" id="exploreSessionsRail">' + exploreCardsHtml + '</div>' +
       '</div>';
 
-    Array.prototype.forEach.call(container.querySelectorAll(".js-open-core-trick-card"), function (btn) {
-      btn.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        var sid = btn.getAttribute("data-session");
-        openCoreTrickModal(ctx, sid, { container: container });
-      });
-    });
+    wireLearnModeTabs(container, ctx);
 
+    var unlBtn = container.querySelector("#btnStartUnlimitedFeed");
+    if (unlBtn) {
+      unlBtn.addEventListener("click", function () {
+        startAdaptiveFeed(container, ctx);
+      });
+    }
+    var sprintBtn = container.querySelector("#btnStartSmartSprint");
+    if (sprintBtn) {
+      sprintBtn.addEventListener("click", function () {
+        startAdaptiveSprint(container, ctx, 10);
+      });
+    }
     Array.prototype.forEach.call(container.querySelectorAll(".js-launch-session"), function (btn) {
       btn.addEventListener("click", function () {
         var sid = btn.getAttribute("data-session");
-        var recLesson = btn.getAttribute("data-rec-lesson");
-        navigateToSession(container, ctx, sid, recLesson ? { recommendedLessonId: recLesson } : undefined);
+        ui.adaptiveFeed = null;
+        navigateToSession(container, ctx, sid);
       });
     });
+  }
 
-    var rail = container.querySelector("#exploreSessionsRail");
-    var leftBtn = container.querySelector(".js-rail-left");
-    var rightBtn = container.querySelector(".js-rail-right");
-    if (rail && leftBtn && rightBtn) {
-      leftBtn.addEventListener("click", function () {
-        rail.scrollBy({ left: -320, behavior: "smooth" });
-      });
-      rightBtn.addEventListener("click", function () {
-        rail.scrollBy({ left: 320, behavior: "smooth" });
-      });
+  var _guidedRenderToken = 0;
+
+  async function renderGuidedCourse(container, ctx) {
+    var ui = ensureLearnUiState(ctx);
+    _guidedRenderToken += 1;
+    var myToken = _guidedRenderToken;
+    var currentLearnerId = getLearnerId(ctx);
+    var cachedLearnerId = ui.guidedCourse && (ui.guidedCourse._learnerId || ui.guidedCourse.learnerId);
+
+    if (ui.guidedCourse && Array.isArray(ui.guidedCourse.topics) && ui.guidedCourse.topics.length && cachedLearnerId === currentLearnerId) {
+      renderGuidedCourseShell(container, ctx);
+      return;
     }
+    if (ui.guidedCourse && cachedLearnerId !== currentLearnerId) {
+      ui.guidedCourse = null;
+      ui.guidedRepairFilm = null;
+      ui.guidedLastTurn = null;
+      ui.guidedActiveSkillId = null;
+    }
+
+    container.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h1 class="page-title">Learn</h1>' +
+          '<p class="page-sub">Step-by-step Nepali PTE video lessons, or switch to Practice &amp; AI Feed anytime.</p>' +
+        '</div>' +
+      '</div>' +
+      renderLearnModeBarHtml("guided") +
+      '<div class="guided-course-shell">' +
+        '<div class="card" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="spinner spinner-lg" aria-hidden="true"></span>' +
+          '<div><strong>Loading Guided Nepali Course...</strong><div class="muted" style="font-size:13px">Syncing your 10 PTE mastery topics.</div></div>' +
+        '</div>' +
+      '</div>';
+    wireLearnModeTabs(container, ctx);
+
+    var data;
+    try {
+      data = await apiCall(ctx, "/api/learn/guided-course?learnerId=" + encodeURIComponent(currentLearnerId));
+    } catch (_) {
+      data = null;
+    }
+    if (myToken !== _guidedRenderToken || ui.learnHubMode !== "guided") return;
+    if (data && Array.isArray(data.topics) && data.topics.length) {
+      ui.guidedCourse = data;
+    } else {
+      ui.guidedCourse = buildOfflineGuidedCourseFallback(ctx);
+    }
+    ui.guidedCourse._learnerId = currentLearnerId;
+    if (!ui.guidedActiveSkillId) {
+      ui.guidedActiveSkillId = ui.guidedCourse.currentRecommendedSkillId || (ui.guidedCourse.topics[0] && ui.guidedCourse.topics[0].skillId) || "read-aloud";
+    }
+    renderGuidedCourseShell(container, ctx);
+  }
+
+  function renderLearnHub(container, ctx) {
+    cleanupWorkspace();
+    ensureLearnFallbackStyles();
+    ensureManifestLoaded();
+    if (!container) return;
+
+    var ui = ensureLearnUiState(ctx);
+    ui.adaptiveFeed = null;
+    if (ui.learnHubMode === "practice") {
+      renderPracticeFeedHub(container, ctx);
+      return;
+    }
+    return renderGuidedCourse(container, ctx);
   }
 
   /* --------------------------------------------------------------------------
@@ -7164,12 +8865,16 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Main Router Entry: renderLearn(container, ctx)
+   * Main Router Entry: renderLearn(container, ctx, subroute)
    * -------------------------------------------------------------------------- */
   async function renderSession(container, ctx, rawSessionId) {
-    runCleanups();
+    cleanupWorkspace();
     ensureLearnFallbackStyles();
     ensureManifestLoaded();
+    var cleanRaw = String(rawSessionId || "").trim().toLowerCase();
+    if (LEARN_MODE_ROUTES[cleanRaw] || cleanRaw.indexOf("topic/") === 0) {
+      return renderLearn(container, ctx, rawSessionId);
+    }
     var sessionId = normalizeSessionId(rawSessionId) || "read-aloud";
     if (!container) return;
 
@@ -7249,15 +8954,147 @@
     }
   }
 
-  function renderLearn(container, ctx) {
+  function parseLearnRouteInput(ctx, subroute) {
+    var state = (ctx && ctx.state) || {};
+    var ui = ensureLearnUiState(ctx);
+    var hashStr = "";
+    var searchStr = "";
+    try {
+      hashStr = (global.location && global.location.hash) || "";
+      searchStr = (global.location && global.location.search) || "";
+    } catch (_) {}
+
+    var hasExplicitSubroute = typeof subroute === "string";
+    var rawSub = hasExplicitSubroute ? subroute.trim() : "";
+    var queryPart = "";
+    if (rawSub.indexOf("?") !== -1) {
+      queryPart = rawSub.split("?").slice(1).join("?");
+      rawSub = rawSub.split("?")[0];
+    }
+    rawSub = rawSub.replace(/^#\/?/, "").replace(/^learn\/?/i, "").replace(/^\/+|\/+$/g, "");
+
+    var hashQuery = "";
+    var hashPath = "";
+    if (hashStr && /^#\/?learn\b/i.test(hashStr)) {
+      var hp = hashStr.replace(/^#\/?/, "");
+      if (hp.indexOf("?") !== -1) {
+        hashQuery = hp.split("?").slice(1).join("?");
+        hp = hp.split("?")[0];
+      }
+      hashPath = hp.replace(/^learn\/?/i, "").replace(/^\/+|\/+$/g, "");
+    }
+
+    var sprintRe = /(?:^|&)sprint=(?:10m|10|true|smart)(?:&|$)/i;
+
+    if (hasExplicitSubroute && rawSub === "" && !queryPart && !state.activeLearnSession && !state.activeLearnSubroute) {
+      var searchHit0 = !ui._consumedSearchSprint && sprintRe.test(searchStr.replace(/^\?/, ""));
+      if (searchHit0) ui._consumedSearchSprint = true;
+      return {
+        path: "",
+        hashPath: "",
+        hasSprintQuery: searchHit0,
+      };
+    }
+
+    var stateSub = state.activeLearnSubroute ? String(state.activeLearnSubroute) : "";
+    var stateSession = state.activeLearnSession && state.activeLearnSession !== "topic" ? String(state.activeLearnSession) : "";
+    var path = rawSub || stateSub || stateSession;
+    if (!path && !hasExplicitSubroute) {
+      path = hashPath || String(state.activeLearnSession || "");
+    } else if (path === "topic" && hashPath.indexOf("topic/") === 0) {
+      path = hashPath;
+    }
+
+    var cleanPath = String(path || "").trim().toLowerCase();
+    var hasSprintQuery = false;
+    if (queryPart && sprintRe.test(queryPart)) {
+      hasSprintQuery = true;
+    } else if (cleanPath === "" && !hasExplicitSubroute && hashPath === "" && hashQuery && sprintRe.test(hashQuery)) {
+      hasSprintQuery = true;
+    } else if (cleanPath === "" && !ui._consumedSearchSprint && sprintRe.test(searchStr.replace(/^\?/, ""))) {
+      ui._consumedSearchSprint = true;
+      hasSprintQuery = true;
+    }
+
+    return {
+      path: cleanPath,
+      hashPath: String(hashPath || "").trim().toLowerCase(),
+      hasSprintQuery: hasSprintQuery,
+    };
+  }
+
+  function resolveGuidedTopicSkill(rawSkill) {
+    var clean = String(rawSkill || "").trim().toLowerCase();
+    if (!clean) return null;
+    if (ROOT_SKILL_IDS.indexOf(clean) !== -1) return clean;
+    var node = nodeForLearnSession(clean);
+    if (ROOT_SKILL_IDS.indexOf(node) !== -1) return node;
+    return null;
+  }
+
+  function renderLearn(container, ctx, subroute) {
     if (!container) return;
     var state = (ctx && ctx.state) || {};
-    var active = state.activeLearnSession;
-    if (!active) {
-      renderLearnHub(container, ctx);
-      return;
+    var ui = ensureLearnUiState(ctx);
+    var parsed = parseLearnRouteInput(ctx, subroute);
+    var routePath = parsed.path;
+
+    if (parsed.hasSprintQuery || routePath === "sprint" || routePath === "sprint-10m" || routePath === "sprint_10m") {
+      return startAdaptiveSprint(container, ctx, 10);
     }
-    return renderSession(container, ctx, active);
+
+    if (routePath === "feed") {
+      return startAdaptiveFeed(container, ctx);
+    }
+
+    if (routePath === "course") {
+      ui.learnHubMode = "guided";
+      ui.guidedRepairFilm = null;
+      ui.adaptiveFeed = null;
+      state.activeLearnSession = null;
+      state.activeLearnSubroute = "course";
+      return renderLearnHub(container, ctx);
+    }
+
+    if (routePath === "practice") {
+      ui.learnHubMode = "practice";
+      ui.guidedRepairFilm = null;
+      ui.adaptiveFeed = null;
+      state.activeLearnSession = null;
+      state.activeLearnSubroute = "practice";
+      return renderLearnHub(container, ctx);
+    }
+
+    if (routePath.indexOf("topic/") === 0 || (routePath === "topic" && parsed.hashPath.indexOf("topic/") === 0)) {
+      var topicSpec = routePath.indexOf("topic/") === 0 ? routePath.slice(6) : parsed.hashPath.slice(6);
+      var resolvedTopic = resolveGuidedTopicSkill(topicSpec) || "read-aloud";
+      ui.learnHubMode = "guided";
+      ui.guidedActiveSkillId = resolvedTopic;
+      ui.guidedRepairFilm = null;
+      ui.guidedLastTurn = null;
+      ui.adaptiveFeed = null;
+      state.activeLearnSession = null;
+      state.activeLearnSubroute = "topic/" + resolvedTopic;
+      return renderLearnHub(container, ctx);
+    }
+
+    if (routePath === "topic") {
+      ui.learnHubMode = "guided";
+      ui.guidedRepairFilm = null;
+      ui.adaptiveFeed = null;
+      state.activeLearnSession = null;
+      state.activeLearnSubroute = "topic";
+      return renderLearnHub(container, ctx);
+    }
+
+    if (!routePath) {
+      ui.adaptiveFeed = null;
+      state.activeLearnSession = null;
+      state.activeLearnSubroute = null;
+      return renderLearnHub(container, ctx);
+    }
+
+    return renderSession(container, ctx, routePath);
   }
 
   function isHigherOverlayVisible() {
@@ -7293,6 +9130,9 @@
     normalizeSessionId: normalizeSessionId,
     nodeForLearnSession: nodeForLearnSession,
     stopActiveAudioAndRecording: stopActiveAudioAndRecording,
+    cleanupWorkspace: cleanupWorkspace,
+    startAdaptiveFeed: startAdaptiveFeed,
+    startAdaptiveSprint: startAdaptiveSprint,
     SESSION_META: SESSION_META,
     STUDIO_TEACH_BRIEFS: STUDIO_TEACH_BRIEFS,
     normalizeDiffStatus: normalizeDiffStatus,

@@ -718,42 +718,49 @@
   }
 
   function resolveFreshSameOriginTimingsUrl(timingsUrl) {
+    var raw = String(timingsUrl || "").trim();
+    if (!raw || /^\/assets\/audio\//i.test(raw)) return null;
     var loc = typeof location !== "undefined" ? location : (global && global.location ? global.location : null);
     if (!loc || !/^https?:$/i.test(String(loc.protocol || ""))) return null;
-    var m = String(timingsUrl || "").match(/\/pte-prep-audio\/([^/?#]+\.timings\.json)(?:\?.*)?$/i);
+    if (loc.origin && raw.indexOf(loc.origin + "/assets/audio/") === 0) return null;
+    var m = raw.match(/\/pte-prep-audio\/([^/?#]+\.timings\.json)(?:\?.*)?$/i);
     return m ? "/assets/audio/" + m[1] + "?v=v2-live-11" : null;
   }
 
   function normalizeTimingsPayload(raw, fallbackDurationMs) {
     if (!raw || typeof raw !== "object") return null;
     var rawWords = Array.isArray(raw.words) ? raw.words : Array.isArray(raw) ? raw : null;
-    if (!rawWords || rawWords.length === 0) return null;
+    var rawScenes = Array.isArray(raw.scenes) ? raw.scenes : undefined;
+    if ((!rawWords || rawWords.length === 0) && (!rawScenes || rawScenes.length === 0)) return null;
     var words = [];
     var maxEnd = 0;
-    for (var i = 0; i < rawWords.length; i += 1) {
-      var item = rawWords[i];
-      if (!item || typeof item !== "object") continue;
-      var w = String(item.w != null ? item.w : item.word != null ? item.word : "").trim();
-      if (!w) continue;
-      var s = Number(item.s != null ? item.s : item.startMs != null ? item.startMs : item.start != null ? item.start * 1000 : NaN);
-      var e = Number(item.e != null ? item.e : item.endMs != null ? item.endMs : item.end != null ? item.end * 1000 : NaN);
-      if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
-      s = Math.max(0, Math.round(s));
-      e = Math.max(s, Math.round(e));
-      if (e > maxEnd) maxEnd = e;
-      words.push({
-        i: Number.isFinite(Number(item.i)) ? Number(item.i) : words.length,
-        w: w,
-        s: s,
-        e: e
-      });
+    if (rawWords) {
+      for (var i = 0; i < rawWords.length; i += 1) {
+        var item = rawWords[i];
+        if (!item || typeof item !== "object") continue;
+        var w = String(item.w != null ? item.w : item.word != null ? item.word : "").trim();
+        if (!w) continue;
+        var s = Number(item.s != null ? item.s : item.startMs != null ? item.startMs : item.start != null ? item.start * 1000 : NaN);
+        var e = Number(item.e != null ? item.e : item.endMs != null ? item.endMs : item.end != null ? item.end * 1000 : NaN);
+        if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
+        s = Math.max(0, Math.round(s));
+        e = Math.max(s, Math.round(e));
+        if (e > maxEnd) maxEnd = e;
+        words.push({
+          i: Number.isFinite(Number(item.i)) ? Number(item.i) : words.length,
+          w: w,
+          s: s,
+          e: e
+        });
+      }
     }
-    if (words.length === 0) return null;
+    if (words.length === 0 && (!rawScenes || rawScenes.length === 0)) return null;
     var dur = Number(raw.durationMs);
     return {
       durationMs: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : Math.max(maxEnd, Math.round(fallbackDurationMs || 0)),
       words: words,
       speakerTurns: Array.isArray(raw.speakerTurns) ? raw.speakerTurns : undefined,
+      scenes: rawScenes,
       aligned: typeof raw.aligned === "string" ? raw.aligned : null,
       source: "manifest"
     };
@@ -1089,7 +1096,12 @@
       return manifestData.clips[clipId] || null;
     }
 
+    function isTeachNepaliClipId(clipId) {
+      return /^teach-ne-[a-z0-9-]+$/i.test(String(clipId || "").trim());
+    }
+
     function hasStaticClip(clipId, accent) {
+      if (isTeachNepaliClipId(clipId)) return true;
       var entry = getManifestEntry(clipId);
       if (!entry) return false;
       if (accent && entry.accents && entry.accents[accent]) {
@@ -1103,6 +1115,18 @@
       if (!input) {
         return { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false, accentMatched: true };
       }
+      if (isTeachNepaliClipId(input)) {
+        return {
+          clipId: input,
+          url: "/assets/audio/" + input + ".mp3?v=v2-live-12",
+          fallbackUrl: null,
+          timingsUrl: "/assets/audio/" + input + ".timings.json?v=v2-live-12",
+          inManifest: true,
+          knownMissing: false,
+          clipAccent: "ne-NP",
+          accentMatched: true
+        };
+      }
       if (isDirectUrl(input)) {
         var timingsGuess = /\.(?:mp3|wav|ogg|m4a)(?:\?.*)?$/i.test(input)
           ? input.replace(/\.(?:mp3|wav|ogg|m4a)(\?.*)?$/i, ".timings.json$1")
@@ -1110,7 +1134,9 @@
         return {
           clipId: null,
           url: input,
-          fallbackUrl: /\.mp3(?:\?.*)?$/i.test(input) ? input.replace(/\.mp3(\?.*)?$/i, ".wav$1") : null,
+          fallbackUrl: (/\.mp3(?:\?.*)?$/i.test(input) && !/\/teach-ne-[a-z0-9-]+\.mp3/i.test(input))
+            ? input.replace(/\.mp3(\?.*)?$/i, ".wav$1")
+            : null,
           timingsUrl: timingsGuess,
           inManifest: false,
           knownMissing: false,
@@ -1467,6 +1493,184 @@
     };
 
     var listeners = new Set();
+    var transientAudioEls = new Set();
+    var boundMediaSession = null;
+    var lifecycleBound = false;
+
+    function getMediaSession() {
+      try {
+        var nav = (global && global.navigator) || (typeof navigator !== "undefined" ? navigator : null);
+        if (nav && "mediaSession" in nav && nav.mediaSession) return nav.mediaSession;
+      } catch (_e) {}
+      return null;
+    }
+
+    function clearMediaSessionIfIdle() {
+      var ms = getMediaSession();
+      if (!ms) return;
+      if (state.status !== "playing") {
+        try { ms.playbackState = "none"; } catch (_e) {}
+        try {
+          if ("metadata" in ms && ms.metadata !== null) ms.metadata = null;
+        } catch (_e) {}
+      }
+    }
+
+    function syncMediaSessionPlaybackState() {
+      var ms = getMediaSession();
+      if (!ms) return;
+      try {
+        if (state.status === "playing") {
+          ms.playbackState = "playing";
+        } else if (state.status === "paused") {
+          ms.playbackState = "paused";
+        } else if (transientAudioEls.size === 0) {
+          ms.playbackState = "none";
+        }
+      } catch (_e) {}
+    }
+
+    function cleanupTransientAudioEl(el) {
+      if (!el) return;
+      try {
+        if (typeof el.pause === "function") el.pause();
+      } catch (_e) {}
+      try {
+        if (typeof el.removeAttribute === "function") el.removeAttribute("src");
+        else if ("src" in el) el.src = "";
+      } catch (_e) {}
+      try {
+        if ("srcObject" in el && el.srcObject) el.srcObject = null;
+      } catch (_e) {}
+      try {
+        if (typeof el.load === "function") el.load();
+      } catch (_e) {}
+    }
+
+    function ensureMediaSessionHandlers() {
+      var ms = getMediaSession();
+      if (!ms || ms === boundMediaSession) return;
+      boundMediaSession = ms;
+      if (typeof ms.setActionHandler !== "function") return;
+      try {
+        ms.setActionHandler("play", function () {
+          if (state.status === "paused" && activeBuffer) {
+            resume();
+            return;
+          }
+          releaseAllTransientAudio();
+        });
+      } catch (_e) {}
+      try {
+        ms.setActionHandler("pause", function () {
+          if (state.status === "playing") {
+            pause();
+          } else {
+            clearMediaSessionIfIdle();
+          }
+        });
+      } catch (_e) {}
+      try {
+        ms.setActionHandler("stop", function () {
+          stop();
+          releaseAllTransientAudio();
+        });
+      } catch (_e) {}
+    }
+
+    function releaseAllTransientAudio() {
+      ensureMediaSessionHandlers();
+      var entries = Array.from(transientAudioEls);
+      transientAudioEls.clear();
+      for (var i = 0; i < entries.length; i += 1) {
+        var entry = entries[i];
+        if (!entry) continue;
+        entry.released = true;
+        if (entry.el && entry.onEnded && typeof entry.el.removeEventListener === "function") {
+          try { entry.el.removeEventListener("ended", entry.onEnded); } catch (_e) {}
+        }
+        cleanupTransientAudioEl(entry.el);
+        if (typeof entry.onCleanup === "function") {
+          try { entry.onCleanup(); } catch (_e) {}
+        }
+      }
+      clearMediaSessionIfIdle();
+    }
+
+    function registerTransientAudio(audioEl, onCleanup) {
+      ensureMediaSessionHandlers();
+      if (!audioEl || typeof audioEl !== "object") {
+        return function () {};
+      }
+
+      transientAudioEls.forEach(function (existing) {
+        if (existing && existing.el === audioEl) {
+          if (existing.onEnded && typeof audioEl.removeEventListener === "function") {
+            try { audioEl.removeEventListener("ended", existing.onEnded); } catch (_e) {}
+          }
+          transientAudioEls.delete(existing);
+        }
+      });
+
+      var entry = {
+        el: audioEl,
+        onCleanup: typeof onCleanup === "function" ? onCleanup : null,
+        released: false,
+        onEnded: null
+      };
+
+      var onEnded = function () {
+        if (entry.released) return;
+        entry.released = true;
+        if (typeof audioEl.removeEventListener === "function") {
+          try { audioEl.removeEventListener("ended", onEnded); } catch (_e) {}
+        }
+        transientAudioEls.delete(entry);
+        cleanupTransientAudioEl(audioEl);
+        clearMediaSessionIfIdle();
+      };
+      entry.onEnded = onEnded;
+
+      if (typeof audioEl.addEventListener === "function") {
+        try { audioEl.addEventListener("ended", onEnded); } catch (_e) {}
+      } else {
+        var prevOnEnded = typeof audioEl.onended === "function" ? audioEl.onended : null;
+        audioEl.onended = function (ev) {
+          if (prevOnEnded) {
+            try { prevOnEnded.call(audioEl, ev); } catch (_e) {}
+          }
+          onEnded();
+        };
+      }
+
+      transientAudioEls.add(entry);
+
+      return function unregisterTransientAudio() {
+        if (entry.released) return;
+        entry.released = true;
+        if (typeof audioEl.removeEventListener === "function") {
+          try { audioEl.removeEventListener("ended", onEnded); } catch (_e) {}
+        }
+        transientAudioEls.delete(entry);
+        cleanupTransientAudioEl(audioEl);
+        if (entry.onCleanup) {
+          try { entry.onCleanup(); } catch (_e) {}
+        }
+        clearMediaSessionIfIdle();
+      };
+    }
+
+    function bindTransientLifecycleListeners() {
+      if (lifecycleBound) return;
+      var winTarget = typeof window !== "undefined" ? window : global;
+      if (!winTarget || typeof winTarget.addEventListener !== "function") return;
+      lifecycleBound = true;
+      var onHide = function () {
+        releaseAllTransientAudio();
+      };
+      try { winTarget.addEventListener("pagehide", onHide); } catch (_e) {}
+      try { winTarget.addEventListener("unload", onHide); } catch (_e) {}
+    }
 
     function getState() {
       return {
@@ -1486,6 +1690,7 @@
     }
 
     function notifyState() {
+      syncMediaSessionPlaybackState();
       var snap = getState();
       if (activeCallbacks && typeof activeCallbacks.onStateChange === "function") {
         try { activeCallbacks.onStateChange(snap); } catch (_e) {}
@@ -1829,6 +2034,7 @@
      */
     async function playPassage(options) {
       var opts = options && typeof options === "object" ? options : {};
+      releaseAllTransientAudio();
 
       // Optional ergonomic toggle: resume seamlessly if same clip is already paused
       if (
@@ -1858,8 +2064,10 @@
         return myId !== playbackId || ac.signal.aborted;
       };
 
+      var isPreGeneratedNepali = Boolean(!opts.url && opts.clipId && isTeachNepaliClipId(opts.clipId));
+
       // If manifest.json is not loaded yet, wait briefly so we resolve exact paths & multi-accent eligibility upfront
-      if (!manifestData && opts.clipId) {
+      if (!manifestData && opts.clipId && !isPreGeneratedNepali) {
         if (opts.accent && opts.ttsEnabled !== false && opts.text) {
           await Promise.race([
             loadManifest(),
@@ -1881,7 +2089,7 @@
           ? resolveClipUrl(opts.clipId, opts.accent)
           : { clipId: null, url: null, fallbackUrl: null, timingsUrl: null, inManifest: false, knownMissing: false, accentMatched: true };
 
-      var mEntry = opts.clipId ? getManifestEntry(opts.clipId) : null;
+      var mEntry = (opts.clipId && !isPreGeneratedNepali) ? getManifestEntry(opts.clipId) : null;
       var needsLiveAccentTts = Boolean(
         !opts.audioBuffer &&
         opts.clipId &&
@@ -2114,6 +2322,7 @@
                 durationMs: Math.round(activeBuffer.duration * 1000),
                 words: alignedWords,
                 speakerTurns: state.timings && state.timings.speakerTurns ? state.timings.speakerTurns : undefined,
+                scenes: state.timings && state.timings.scenes ? state.timings.scenes : undefined,
                 source: "dp"
               };
             }
@@ -2151,6 +2360,7 @@
      * without triggering onEnd or rogue fallback TTS.
      */
     function pause() {
+      ensureMediaSessionHandlers();
       if (state.status === "loading") {
         // Abort pending fetch cleanly without falling through to fallback TTS
         stop();
@@ -2176,6 +2386,7 @@
      * True Resume: creates a new AudioBufferSourceNode starting seamlessly at saved offsetSec.
      */
     async function resume() {
+      ensureMediaSessionHandlers();
       if (state.status !== "paused" || !activeBuffer) return false;
       var myId = playbackId;
       var ok = await unlockAudio();
@@ -2231,6 +2442,7 @@
       state.activeWordIdx = -1;
       state.playbackId = playbackId;
       state.error = null;
+      releaseAllTransientAudio();
       if (wasActive) notifyState();
     }
 
@@ -3187,6 +3399,8 @@
     }
 
     applyConfig(initialConfig);
+    ensureMediaSessionHandlers();
+    bindTransientLifecycleListeners();
 
     return {
       VERSION: ENGINE_VERSION,
@@ -3222,6 +3436,8 @@
       setLoop: setLoop,
       getState: getState,
       subscribe: subscribe,
+      registerTransientAudio: registerTransientAudio,
+      releaseAllTransientAudio: releaseAllTransientAudio,
 
       // Instant Word-Level Slicing & Alignment
       playWordSlice: playWordSlice,

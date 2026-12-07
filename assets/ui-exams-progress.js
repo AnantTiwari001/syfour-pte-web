@@ -239,7 +239,7 @@
     if (_runnerCtx && typeof _runnerCtx.icon === 'function') {
       try {
         var out = _runnerCtx.icon(name, cls);
-        if (out) return out;
+        if (out && (name !== 'exit' || out !== _runnerCtx.icon('__unknown_icon_probe__', cls))) return out;
       } catch (_) {}
     }
     var c = cls ? ' ' + esc(cls) : '';
@@ -251,6 +251,7 @@
       volume2: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
       check: '<polyline points="20 6 9 17 4 12"/>',
       x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+      exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
       alert: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
       flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
       sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
@@ -822,8 +823,215 @@
   }
 
   /* ------------------------------------------------------------------------
-   * PART 1: REDESIGNED 3-TIER EXAMS HUB
+   * PART 1: RECOMMENDATION-FIRST #/EXAMS HUB + SUBORDINATE FORMAT TRAY
    * ------------------------------------------------------------------------ */
+  function normalizeExamQuestionTypes(d) {
+    var raw = (d && Array.isArray(d.questionTypes) && d.questionTypes.length)
+      ? d.questionTypes
+      : Object.keys(TASK_META).filter(function (k) { return k !== 'personal_introduction'; });
+    return raw.map(function (q) {
+      var id = typeof q === 'string' ? q : (q && q.id) || '';
+      var meta = TASK_META[id] || {};
+      return {
+        id: id,
+        part: Number((q && q.part) || meta.part || 1),
+        title: (q && (q.title || q.shortTitle)) || meta.name || id
+      };
+    }).filter(function (q) { return Boolean(q.id) && q.id !== 'personal_introduction'; });
+  }
+
+  function formatDifficultyTierLabel(tier) {
+    var t = String(tier || 'matched').toLowerCase();
+    if (t === 'foundation') return 'Foundation';
+    if (t === 'stretch') return 'Stretch';
+    return 'Matched';
+  }
+
+  function readCommSkillScore(comm, key) {
+    if (!comm || !key) return null;
+    var raw = comm[key];
+    if (typeof raw === 'number' && isFinite(raw)) return raw;
+    if (raw && typeof raw.score === 'number' && isFinite(raw.score)) return raw.score;
+    return null;
+  }
+
+  function resolveRecommendedExamPlan(d, ctx, allTypes) {
+    var availTypes = Array.isArray(allTypes) && allTypes.length ? allTypes : normalizeExamQuestionTypes(d);
+    var availIds = availTypes.map(function (q) { return q.id; });
+    var availSet = new Set(availIds);
+
+    if (d && d.recommendedExam && typeof d.recommendedExam === 'object' &&
+        (d.recommendedExam.title || (Array.isArray(d.recommendedExam.selectedTypes) && d.recommendedExam.selectedTypes.length))) {
+      var rec = d.recommendedExam;
+      var tier = String(rec.difficultyTier || 'matched').toLowerCase();
+      var selTypes = Array.isArray(rec.selectedTypes) ? rec.selectedTypes.filter(Boolean) : [];
+      var itemCount = Number(rec.itemCount) || (Array.isArray(rec.selectedItemIds) && rec.selectedItemIds.length) || selTypes.length || 7;
+      var estMins = Number(rec.estimatedMinutes) || Math.max(8, Math.min(20, selTypes.reduce(function (s, id) {
+        return s + (TASK_META[id] ? TASK_META[id].mins : 2);
+      }, 0) || 12));
+      var tierLbl = formatDifficultyTierLabel(tier);
+      return {
+        title: rec.title || 'Personalized Adaptive Mini-Exam',
+        subtitle: rec.subtitle || (tierLbl + ' · ~' + estMins + ' min · Tailored calibration mix'),
+        difficultyTier: tier,
+        difficultyLabel: tierLbl,
+        estimatedMinutes: estMins,
+        itemCount: itemCount,
+        selectedTypes: selTypes,
+        whyReasons: Array.isArray(rec.whyReasons) ? rec.whyReasons : [],
+        dataNeedsAddressed: Array.isArray(rec.dataNeedsAddressed) ? rec.dataNeedsAddressed : []
+      };
+    }
+
+    /* Deterministic client fallback when recommendedExam is absent or offline */
+    var target = getActiveTarget(ctx);
+    var floors = (d && d.skillTargets) || target.skillFloors || { speaking: 65, writing: 65, reading: 65, listening: 65 };
+    var comm = (d && d.communicativeSkills) || {};
+    var prov = (d && d.skillProvenance && d.skillProvenance.communicative) || {};
+    var skills = ['speaking', 'writing', 'reading', 'listening'];
+    var labels = { speaking: 'Speaking', writing: 'Writing', reading: 'Reading', listening: 'Listening' };
+    var skillDefaults = {
+      speaking: ['read_aloud', 'repeat_sentence', 'describe_image'],
+      writing: ['summarize_written_text', 'write_essay'],
+      reading: ['reading_writing_fib', 'reorder_paragraphs', 'reading_fib_drag'],
+      listening: ['write_from_dictation', 'summarize_spoken_text', 'listening_fib']
+    };
+
+    var missingSkills = [];
+    var deficits = {};
+    var priority = {};
+    var needs = [];
+    var numericScores = [];
+    var maxDeficit = 0;
+
+    skills.forEach(function (sk) {
+      var sc = readCommSkillScore(comm, sk);
+      if (sc !== null) numericScores.push(sc);
+      var hasMock = Boolean(prov[sk]) || (Boolean(d && d.hasRealHistory) && sc !== null);
+      var floor = Number(floors[sk] || target.band || 65);
+      var def = sc === null ? Math.max(10, Math.round((floor - 50) * 0.5 + 10)) : Math.max(0, floor - sc);
+      deficits[sk] = def;
+      if (def > maxDeficit) maxDeficit = def;
+      if (!hasMock) {
+        missingSkills.push(sk);
+        needs.push(labels[sk] + ' calibration (no timed mock sample yet)');
+      } else if (def > 0) {
+        needs.push(labels[sk] + ' gap (-' + def + ' pts vs target ' + floor + ')');
+      }
+      priority[sk] = def * 1.65 + (!hasMock ? 20 : 0);
+    });
+
+    var focusSkills = skills.slice().sort(function (a, b) {
+      if (priority[b] !== priority[a]) return priority[b] - priority[a];
+      return skills.indexOf(a) - skills.indexOf(b);
+    });
+
+    var meanSc = numericScores.length
+      ? numericScores.reduce(function (sum, v) { return sum + v; }, 0) / numericScores.length
+      : null;
+    var anchor = (d && typeof d.overallScore === 'number' && isFinite(d.overallScore))
+      ? d.overallScore
+      : (meanSc !== null ? meanSc : (Number(target.band || 65) >= 79 ? 66 : 56));
+    var rawTheta = (anchor - 58) / 26 - (maxDeficit >= 20 ? 0.12 : 0) + (maxDeficit <= 5 && anchor >= 68 ? 0.1 : 0);
+    var tierKey = rawTheta < -0.2 ? 'foundation' : (rawTheta > 0.42 ? 'stretch' : 'matched');
+    var tierLabel = formatDifficultyTierLabel(tierKey);
+
+    var rawDays = d && typeof d.daysUntilExam === 'number' && isFinite(d.daysUntilExam)
+      ? Math.max(0, Math.round(d.daysUntilExam))
+      : null;
+
+    var hasAnyHistory = Boolean(
+      (d && d.hasRealHistory) ||
+      (d && Array.isArray(d.history) && d.history.some(isRealMockEntry)) ||
+      skills.some(function (sk) { return Boolean(prov[sk]); })
+    );
+
+    var itemCount = 7;
+    if (missingSkills.length >= 2 || !hasAnyHistory) {
+      if (rawDays !== null && rawDays <= 3) itemCount = 6;
+      else if (missingSkills.length >= 3) itemCount = 8;
+      else itemCount = 7;
+    } else if (rawDays !== null && rawDays <= 5) {
+      itemCount = 6;
+    }
+
+    var pickedTypes = [];
+    var pickedSet = new Set();
+    var addType = function (id) {
+      if (!id || pickedSet.has(id) || pickedTypes.length >= itemCount) return;
+      if (availSet.size && !availSet.has(id)) return;
+      pickedSet.add(id);
+      pickedTypes.push(id);
+    };
+
+    var orderedSkills = missingSkills.length ? missingSkills.concat(focusSkills) : focusSkills;
+    orderedSkills.forEach(function (sk) {
+      var list = (skillDefaults[sk] || []).filter(function (id) { return !availSet.size || availSet.has(id); });
+      if (list.length) addType(list[0]);
+    });
+    focusSkills.forEach(function (sk) {
+      (skillDefaults[sk] || []).forEach(addType);
+    });
+    availIds.forEach(addType);
+
+    var rankIndex = new Map();
+    availIds.forEach(function (id, i) { rankIndex.set(id, i); });
+    pickedTypes.sort(function (a, b) {
+      var pa = (TASK_META[a] && TASK_META[a].part) || 1;
+      var pb = (TASK_META[b] && TASK_META[b].part) || 1;
+      if (pa !== pb) return pa - pb;
+      return (rankIndex.get(a) || 99) - (rankIndex.get(b) || 99);
+    });
+
+    var secTotal = pickedTypes.reduce(function (sec, id) {
+      if (id === 'write_essay') return sec + 240;
+      if (id === 'summarize_spoken_text' || id === 'summarize_written_text') return sec + 180;
+      if (id === 'reading_writing_fib' || id === 'reading_fib_drag' || id === 'reorder_paragraphs') return sec + 105;
+      return sec + 75;
+    }, 0);
+    var estMinutes = Math.max(8, Math.min(18, Math.round(secTotal / 60) || 12));
+    var actualCount = Math.max(pickedTypes.length, Math.min(itemCount, pickedTypes.length ? itemCount : 6));
+    var topFocus = focusSkills[0];
+    var topTwoLabels = [labels[focusSkills[0]], labels[focusSkills[1]]];
+    var partCount = new Set(pickedTypes.map(function (id) { return (TASK_META[id] && TASK_META[id].part) || 1; })).size || 1;
+
+    var title;
+    if (missingSkills.length >= 3 || !hasAnyHistory) {
+      title = 'Full-Signal Diagnostic Mini-Exam (' + actualCount + ' Tasks)';
+    } else if (deficits[topFocus] >= 12) {
+      title = labels[topFocus] + ' Boost & Calibration (' + actualCount + ' Tasks)';
+    } else {
+      title = topTwoLabels.join(' & ') + ' Adaptive Check (' + actualCount + ' Tasks)';
+    }
+
+    var whyReasons = [];
+    if (missingSkills.length > 0) {
+      whyReasons.push('Calibrating ' + missingSkills.map(function (s) { return labels[s]; }).join(', ') + ' where no timed exam sample exists yet.');
+    }
+    var topScore = readCommSkillScore(comm, topFocus);
+    if (deficits[topFocus] > 0 && topScore !== null) {
+      whyReasons.push('Targeting ' + deficits[topFocus] + '-pt gap in ' + labels[topFocus] + ' (' + topScore + ' vs ' + (floors[topFocus] || target.band || 65) + ').');
+    }
+    if (rawDays !== null && rawDays <= 14) {
+      whyReasons.push('Compact ' + estMinutes + '-minute sprint paced for ' + rawDays + ' day(s) until exam.');
+    }
+    if (!whyReasons.length) {
+      whyReasons.push('Balanced ' + tierLabel.toLowerCase() + ' mix targeting ' + topTwoLabels.join(' & ') + '.');
+    }
+
+    return {
+      title: title,
+      subtitle: tierLabel + ' · ~' + estMinutes + ' min · Prioritizes ' + topTwoLabels.join(' & ') + ' across ' + partCount + ' exam ' + (partCount === 1 ? 'part' : 'parts'),
+      difficultyTier: tierKey,
+      difficultyLabel: tierLabel,
+      estimatedMinutes: estMinutes,
+      itemCount: actualCount,
+      selectedTypes: pickedTypes,
+      whyReasons: whyReasons,
+      dataNeedsAddressed: needs.length ? needs : ['Balanced calibration across ' + topTwoLabels.join(' & ')]
+    };
+  }
+
   function renderExams(container, ctx) {
     if (!container) return;
     _runnerCtx = ctx || _runnerCtx;
@@ -836,6 +1044,32 @@
     var lastExpress = expressRuns.length ? expressRuns[expressRuns.length - 1] : null;
     var fullRuns = realMocks.filter(function (h) { return h.mode === 'realistic_full_mock' || h.mode === 'full_mock'; });
     var bestFull = fullRuns.length ? Math.max.apply(null, fullRuns.map(function (h) { return Number(h.overallScore) || 0; })) : null;
+
+    var allTypes = normalizeExamQuestionTypes(d);
+
+    /* Initialize Single-Type / Combo Builder defaults cleanly once */
+    if (!st._examsCustomInit) {
+      st._examsCustomInit = true;
+      if (typeof st.customComboMode !== 'boolean') st.customComboMode = false;
+      if (st.customPart !== 'all' && st.customPart !== 1 && st.customPart !== 2 && st.customPart !== 3) {
+        st.customPart = 'all';
+      } else if (st.customPart === 1 && !st._examsPartChosen) {
+        st.customPart = 'all';
+      }
+      if (!st.customComboMode && Array.isArray(st.customSelectedTypes) &&
+          st.customSelectedTypes.length === 3 &&
+          st.customSelectedTypes[0] === 'read_aloud' &&
+          st.customSelectedTypes[1] === 'repeat_sentence' &&
+          st.customSelectedTypes[2] === 'write_from_dictation') {
+        st.customSelectedTypes = ['read_aloud'];
+      }
+    }
+
+    var activeTab = st.examSecondaryTab;
+    if (activeTab !== 'benchmarks' && activeTab !== 'sprints' && activeTab !== 'custom') {
+      activeTab = st.customBuilderOpen ? 'custom' : 'benchmarks';
+      st.examSecondaryTab = activeTab;
+    }
 
     var activeBannerHtml = '';
     if (d.activeExam) {
@@ -856,7 +1090,74 @@
         '</section>';
     }
 
-    /* Tier 2: Strict 2x2 Section Sprints — zero orphan 5th card */
+    /* Hero Focal Point: AI Recommended Next Exam */
+    var plan = resolveRecommendedExamPlan(d, ctx, allTypes);
+    var needPills = [];
+    var seenNeed = new Set();
+    (plan.dataNeedsAddressed || []).concat(plan.whyReasons || []).forEach(function (txt) {
+      var clean = String(txt || '').trim();
+      if (!clean || seenNeed.has(clean) || needPills.length >= 3) return;
+      seenNeed.add(clean);
+      needPills.push(clean);
+    });
+    var needsHtml = needPills.map(function (txt) {
+      return '<span class="exam-need-pill">' + esc(txt) + '</span>';
+    }).join('');
+
+    var uniqueMixTypes = [];
+    var seenMix = new Set();
+    (plan.selectedTypes || []).forEach(function (tId) {
+      if (!tId || seenMix.has(tId)) return;
+      seenMix.add(tId);
+      uniqueMixTypes.push(tId);
+    });
+    var mixChipsHtml = uniqueMixTypes.map(function (tId) {
+      return '<span class="exam-mix-chip">' + esc(readableTaskName(tId)) + '</span>';
+    }).join('');
+
+    var heroHtml =
+      '<section class="exam-hero-recommended" aria-label="AI Recommended Next Exam">' +
+        '<div class="exam-hero-top">' +
+          '<span class="exam-hero-kicker">' + icon('sparkles') + '<span>AI Recommended Next Exam</span></span>' +
+          '<span class="exam-hero-meta">' + esc(plan.difficultyLabel) + ' &middot; ~' + esc(String(plan.estimatedMinutes)) + ' min &middot; ' + esc(plural(plan.itemCount, 'question')) + '</span>' +
+        '</div>' +
+        '<h2 class="exam-hero-title">' + esc(plan.title) + '</h2>' +
+        '<p class="exam-hero-sub">' + esc(plan.subtitle) + '</p>' +
+        (needsHtml ? '<div class="exam-hero-needs" aria-label="Calibration priorities">' + needsHtml + '</div>' : '') +
+        '<div class="exam-hero-foot">' +
+          '<div class="exam-hero-mix" aria-label="Included task types">' + mixChipsHtml + '</div>' +
+          '<button type="button" class="btn btn-primary btn-lg exam-hero-cta" id="btnStartRecommendedExam">Start Personalized Mini-Exam &rarr;</button>' +
+        '</div>' +
+      '</section>';
+
+    /* Subordinate Tab 1: Quiet Benchmarks */
+    var benchmarksPanelHtml =
+      '<div class="exam-benchmarks-grid">' +
+        '<article class="exam-bench-card">' +
+          '<div class="stack-xs">' +
+            '<div class="card-head-row">' +
+              '<span class="chip chip-neutral">' + icon('clock') + '<span>25 min &middot; 18 questions</span></span>' +
+              (lastExpress ? '<span class="chip chip-blue">Last: ' + esc(String(lastExpress.overallScore || 0)) + ' / 90</span>' : '<span class="chip chip-neutral">All 4 skills</span>') +
+            '</div>' +
+            '<h3 class="card-title">Express Mock</h3>' +
+            '<p class="card-sub">Fast all-4-skill checkpoint with instant speaking, writing, reading, and listening scores — ideal for weekly check-ins.</p>' +
+          '</div>' +
+          '<button type="button" class="btn btn-secondary btn-full" id="btnStartExpressMock">' + icon('zap') + '<span>Start Express Mock</span></button>' +
+        '</article>' +
+        '<article class="exam-bench-card">' +
+          '<div class="stack-xs">' +
+            '<div class="card-head-row">' +
+              '<span class="chip chip-neutral">' + icon('clock') + '<span>2h 15m &middot; 65 questions</span></span>' +
+              (bestFull !== null ? '<span class="chip chip-violet">Best: ' + esc(String(bestFull)) + ' / 90</span>' : '<span class="chip chip-neutral">Part 1 (~60m) &middot; Part 2 (~30m) &middot; Part 3 (~45m)</span>') +
+            '</div>' +
+            '<h3 class="card-title">Full PTE Academic Mock</h3>' +
+            '<p class="card-sub">Complete timed simulation with Part 1 Speaking &amp; Writing, Part 2 shared-clock Reading, and Part 3 Listening.</p>' +
+          '</div>' +
+          '<button type="button" class="btn btn-secondary btn-full" id="btnStartFullMock">' + icon('play') + '<span>Start Full Mock</span></button>' +
+        '</article>' +
+      '</div>';
+
+    /* Subordinate Tab 2: Balanced 2x2 Section Sprints */
     var sprints = [
       {
         section: 'speaking',
@@ -895,8 +1196,7 @@
         btnCls: 'btn-soft'
       }
     ];
-
-    var sprintsHtml = sprints.map(function (sp) {
+    var sprintsPanelHtml = '<div class="sprints-grid">' + sprints.map(function (sp) {
       return (
         '<article class="sprint-card">' +
           '<div class="stack-xs" style="flex:1;min-width:0;">' +
@@ -912,125 +1212,100 @@
           '</button>' +
         '</article>'
       );
-    }).join('');
+    }).join('') + '</div>';
 
-    /* Tier 3: Custom Practice Builder state */
-    var customPart = Number(st.customPart || 1);
+    /* Subordinate Tab 3: Single-Type / Combo Builder */
+    var comboMode = Boolean(st.customComboMode);
+    var customPart = (st.customPart === 1 || st.customPart === 2 || st.customPart === 3) ? st.customPart : 'all';
     var selectedSet = new Set(Array.isArray(st.customSelectedTypes) ? st.customSelectedTypes : []);
-    var allTypes = (d.questionTypes && d.questionTypes.length ? d.questionTypes : Object.keys(TASK_META).filter(function (k) { return k !== 'personal_introduction'; }).map(function (id) {
-      return { id: id, part: TASK_META[id].part, title: TASK_META[id].name };
-    }));
-    var partTypes = allTypes.filter(function (q) { return Number(q.part) === customPart && q.id !== 'personal_introduction'; });
+    var partTypes = customPart === 'all'
+      ? allTypes
+      : allTypes.filter(function (q) { return Number(q.part) === customPart; });
     var estMins = Array.from(selectedSet).reduce(function (sum, id) { return sum + (TASK_META[id] ? TASK_META[id].mins : 3); }, 0);
     var estMinsText = estMins > 0 ? Math.max(2, estMins) : 0;
 
-    var partNames = { 1: 'Part 1 · Speaking & Writing', 2: 'Part 2 · Reading', 3: 'Part 3 · Listening' };
-    var partTabsHtml = [1, 2, 3].map(function (p) {
-      var selInPart = allTypes.filter(function (q) { return Number(q.part) === p && selectedSet.has(q.id); }).length;
-      return '<button type="button" class="drill-part-tab' + (p === customPart ? ' active' : '') + '" data-cpart="' + p + '">' +
-        '<span>' + esc(partNames[p]) + '</span>' +
-        (selInPart > 0 ? '<span class="drill-part-count">' + selInPart + '</span>' : '') +
+    var partFilters = [
+      { key: 'all', label: 'All' },
+      { key: 1, label: 'Part 1 · Speaking & Writing' },
+      { key: 2, label: 'Part 2 · Reading' },
+      { key: 3, label: 'Part 3 · Listening' }
+    ];
+    var partTabsHtml = partFilters.map(function (pf) {
+      var isActive = customPart === pf.key;
+      var selCount = pf.key === 'all'
+        ? selectedSet.size
+        : allTypes.filter(function (q) { return Number(q.part) === pf.key && selectedSet.has(q.id); }).length;
+      return '<button type="button" class="drill-part-tab' + (isActive ? ' active' : '') + '" data-cpart="' + esc(String(pf.key)) + '">' +
+        '<span>' + esc(pf.label) + '</span>' +
+        (selCount > 0 ? '<span class="drill-part-count">' + selCount + '</span>' : '') +
       '</button>';
     }).join('');
 
     var typeChipsHtml = partTypes.map(function (q) {
       var checked = selectedSet.has(q.id);
-      return '<button type="button" class="drill-type-chip' + (checked ? ' selected' : '') + '" data-ctype="' + esc(q.id) + '" aria-pressed="' + (checked ? 'true' : 'false') + '">' +
+      return '<button type="button" class="builder-type-chip' + (!comboMode ? ' is-single-mode' : '') + (checked ? ' selected' : '') + '" data-ctype="' + esc(q.id) + '" aria-pressed="' + (checked ? 'true' : 'false') + '">' +
         (checked ? icon('check') : '') +
         '<span>' + esc(readableTaskName(q)) + '</span>' +
       '</button>';
     }).join('');
 
+    var customPanelHtml =
+      '<div class="custom-builder-card">' +
+        '<div class="custom-builder-head">' +
+          '<div class="builder-presets">' +
+            '<button type="button" class="builder-preset-btn" id="btnPresetWeakest">Weakest Tasks</button>' +
+            '<button type="button" class="builder-preset-btn" id="btnPresetHighImpact">High-Impact</button>' +
+            '<button type="button" class="builder-preset-btn is-ghost" id="btnPresetClear">Clear</button>' +
+          '</div>' +
+          '<button type="button" class="builder-combo-toggle" id="btnToggleComboMode" aria-pressed="' + (comboMode ? 'true' : 'false') + '">' +
+            '<span class="builder-combo-dot" aria-hidden="true"></span>' +
+            '<span class="builder-combo-label">' + (comboMode ? 'Combo Mode: On (Multi-Type Mix)' : 'Combo Mode: Off (1-Click Single Type)') + '</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="drill-part-bar"><div class="drill-part-tabs">' + partTabsHtml + '</div></div>' +
+        '<div class="builder-type-grid">' + typeChipsHtml + '</div>' +
+        '<div class="drill-selected-bar">' +
+          '<span class="card-sub" style="margin:0;"><strong>' + esc(plural(selectedSet.size, 'task type')) + '</strong>' + (estMinsText ? ' &middot; ~' + estMinsText + ' min' : '') + '</span>' +
+          '<button type="button" class="btn btn-primary" id="btnStartCustomPractice"' + (selectedSet.size === 0 ? ' disabled' : '') + '>' +
+            (selectedSet.size === 0
+              ? 'Select at least 1 task'
+              : (selectedSet.size === 1 && !comboMode
+                  ? 'Start Single-Type Practice &rarr;'
+                  : 'Start Custom Practice (~' + estMinsText + 'm) &rarr;')) +
+          '</button>' +
+        '</div>' +
+      '</div>';
+
+    var activePanelHtml = activeTab === 'sprints'
+      ? sprintsPanelHtml
+      : (activeTab === 'custom' ? customPanelHtml : benchmarksPanelHtml);
+
+    var secondaryTrayHtml =
+      '<section class="exam-secondary-tray" aria-label="More exam formats">' +
+        '<div class="exam-secondary-head">' +
+          '<h2 class="exam-secondary-title">Or choose a specific format</h2>' +
+          '<div class="exam-secondary-tabs" role="tablist" aria-label="Exam mode options">' +
+            '<button type="button" role="tab" class="exam-sec-tab' + (activeTab === 'benchmarks' ? ' active' : '') + '" data-exam-tab="benchmarks" aria-selected="' + (activeTab === 'benchmarks' ? 'true' : 'false') + '">Benchmarks</button>' +
+            '<button type="button" role="tab" class="exam-sec-tab' + (activeTab === 'sprints' ? ' active' : '') + '" data-exam-tab="sprints" aria-selected="' + (activeTab === 'sprints' ? 'true' : 'false') + '">Section Sprints</button>' +
+            '<button type="button" role="tab" class="exam-sec-tab' + (activeTab === 'custom' ? ' active' : '') + '" data-exam-tab="custom" aria-selected="' + (activeTab === 'custom' ? 'true' : 'false') + '">Single-Type / Combo Builder</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="exam-secondary-panel" role="tabpanel">' + activePanelHtml + '</div>' +
+      '</section>';
+
     container.innerHTML =
       '<div class="page-head">' +
         '<div>' +
-          '<h1 class="page-title">Mock Exams &amp; Sprints</h1>' +
-          '<p class="page-sub">Choose a full test simulation, focus on a single section, or build a quick custom set.</p>' +
+          '<h1 class="page-title">Mock Exams</h1>' +
+          '<p class="page-sub">Start with your AI-calibrated mini-exam, or choose a benchmark, section sprint, or custom task mix.</p>' +
         '</div>' +
         '<button type="button" class="guide-trigger-link" id="btnExamRulesGuide">' + icon('help') + '<span>Test format &amp; rules</span></button>' +
       '</div>' +
       activeBannerHtml +
-      '<div class="section-head-row" style="margin-bottom:12px;">' +
-        '<div><span class="eyebrow">Step 1 · Featured Mocks</span><h2 class="section-title">Benchmarks for Your Target Score</h2></div>' +
-      '</div>' +
-      '<div class="featured-mocks-grid" style="margin-bottom:26px;">' +
-        '<article class="featured-exam-card featured-mock-express">' +
-          '<div class="card-head-row">' +
-            '<span class="chip chip-ok">' + icon('sparkles') + '<span>Recommended</span></span>' +
-            '<span class="chip chip-neutral">' + icon('clock') + '<span>25 min · 18 questions</span></span>' +
-          '</div>' +
-          '<div class="stack-xs">' +
-            '<h3 class="card-title" style="font-size:21px;">Express Mock</h3>' +
-            '<p class="card-sub">Fast all-4-skill checkpoint with instant speaking, writing, reading, and listening scores — ideal for weekly check-ins.</p>' +
-          '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
-            (lastExpress ? '<span class="chip chip-blue">Last score: ' + esc(String(lastExpress.overallScore || 0)) + ' / 90</span>' : '<span class="chip chip-neutral">Best starting benchmark</span>') +
-            '<span class="chip chip-neutral">All 4 skills scored</span>' +
-          '</div>' +
-          '<div style="margin-top:auto;padding-top:6px;">' +
-            '<button type="button" class="btn btn-primary btn-lg btn-full" id="btnStartExpressMock">' +
-              icon('zap') + '<span>Start Express Mock</span>' +
-            '</button>' +
-          '</div>' +
-        '</article>' +
+      heroHtml +
+      secondaryTrayHtml;
 
-        '<article class="featured-exam-card featured-mock-full">' +
-          '<div class="card-head-row">' +
-            '<span class="chip chip-violet">' + icon('trophy') + '<span>Full Simulation</span></span>' +
-            '<span class="chip chip-neutral">' + icon('clock') + '<span>2h 15m · 65 questions</span></span>' +
-          '</div>' +
-          '<div class="stack-xs">' +
-            '<h3 class="card-title" style="font-size:21px;">Full PTE Academic Mock</h3>' +
-            '<p class="card-sub">Complete timed simulation with Part 1 Speaking &amp; Writing, Part 2 shared-clock Reading, and Part 3 Listening.</p>' +
-          '</div>' +
-          '<div class="exam-parts-grid">' +
-            '<div class="exam-part-tile"><div class="exam-part-tile-kicker">Part 1</div><div class="exam-part-tile-title">Speaking &amp; Writing</div><div class="exam-part-tile-meta">~60 min</div></div>' +
-            '<div class="exam-part-tile"><div class="exam-part-tile-kicker">Part 2</div><div class="exam-part-tile-title">Reading</div><div class="exam-part-tile-meta">~30 min</div></div>' +
-            '<div class="exam-part-tile"><div class="exam-part-tile-kicker">Part 3</div><div class="exam-part-tile-title">Listening</div><div class="exam-part-tile-meta">~45 min</div></div>' +
-          '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
-            (bestFull !== null ? '<span class="chip chip-violet">Best: ' + esc(String(bestFull)) + ' / 90</span><span class="chip chip-neutral">' + esc(plural(fullRuns.length, 'attempt')) + '</span>' : '<span class="chip chip-neutral">Includes warm-up mic intro</span>') +
-          '</div>' +
-          '<div style="margin-top:auto;padding-top:6px;">' +
-            '<button type="button" class="btn btn-violet btn-lg btn-full" id="btnStartFullMock">' +
-              icon('play') + '<span>Start Full Mock</span>' +
-            '</button>' +
-          '</div>' +
-        '</article>' +
-      '</div>' +
-
-      '<div class="section-head-row" style="margin-bottom:12px;">' +
-        '<div><span class="eyebrow">Step 2 · Section Sprints</span><h2 class="section-title">Focused 12–25 Minute Sprints</h2></div>' +
-      '</div>' +
-      '<div class="sprints-grid">' + sprintsHtml + '</div>' +
-
-      '<details class="custom-test-details" id="customPracticeDetails"' + (st.customBuilderOpen ? ' open' : '') + '>' +
-        '<summary>' +
-          '<span style="display:inline-flex;align-items:center;gap:10px;">' + icon('layers') + '<span>More Options &rarr; Custom Practice Test</span></span>' +
-          '<span class="chip chip-neutral">' + esc(plural(selectedSet.size, 'task')) + ' selected</span>' +
-        '</summary>' +
-        '<div class="custom-test-body">' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">' +
-            '<button type="button" class="btn btn-soft btn-sm" id="btnPresetWeakest">' + icon('target') + '<span>Focus on My Weakest Tasks</span></button>' +
-            '<button type="button" class="btn btn-soft btn-sm" id="btnPresetHighImpact">' + icon('flame') + '<span>High-Impact Tasks</span></button>' +
-            '<button type="button" class="btn btn-ghost btn-sm" id="btnPresetClear">Clear all</button>' +
-          '</div>' +
-          '<div class="drill-part-bar">' +
-            '<div class="drill-part-tabs">' + partTabsHtml + '</div>' +
-          '</div>' +
-          '<div class="drill-type-grid">' + typeChipsHtml + '</div>' +
-          '<div class="drill-selected-bar">' +
-            '<span class="card-sub" style="margin:0;"><strong>' + esc(plural(selectedSet.size, 'task type')) + '</strong> picked' + (estMinsText ? ' &middot; ~' + estMinsText + ' min total' : '') + '</span>' +
-            '<button type="button" class="btn btn-primary" id="btnStartCustomPractice"' + (selectedSet.size === 0 ? ' disabled' : '') + '>' +
-              (selectedSet.size > 0
-                ? 'Start ~' + estMinsText + '-min Practice (' + plural(selectedSet.size, 'task') + ') &rarr;'
-                : 'Select at least 1 task') +
-            '</button>' +
-          '</div>' +
-        '</div>' +
-      '</details>';
-
-    /* Bind Tier 1, Active Resume, Tier 2, Tier 3 interactions */
+    /* Bind Page Header, Active Resume, Hero CTA, and Secondary Tabs */
     var guideBtn = document.getElementById('btnExamRulesGuide');
     if (guideBtn) guideBtn.onclick = function () { openKnowledgeGuide(ctx, 'pte-scoring'); };
 
@@ -1069,6 +1344,24 @@
       };
     }
 
+    var recBtn = document.getElementById('btnStartRecommendedExam');
+    if (recBtn) {
+      recBtn.onclick = function () {
+        withBusy(ctx, recBtn, function () {
+          return launchExam({ mode: 'adaptive_smart_exam', includePersonalIntro: false }, ctx);
+        });
+      };
+    }
+
+    container.querySelectorAll('[data-exam-tab]').forEach(function (btn) {
+      btn.onclick = function () {
+        var nextTab = btn.getAttribute('data-exam-tab') || 'benchmarks';
+        st.examSecondaryTab = nextTab;
+        st.customBuilderOpen = nextTab === 'custom';
+        renderExams(container, ctx);
+      };
+    });
+
     var expBtn = document.getElementById('btnStartExpressMock');
     if (expBtn) {
       expBtn.onclick = function () {
@@ -1096,16 +1389,25 @@
       };
     });
 
-    var customDetails = document.getElementById('customPracticeDetails');
-    if (customDetails) {
-      customDetails.addEventListener('toggle', function () {
-        st.customBuilderOpen = customDetails.open;
-      });
+    var comboBtn = document.getElementById('btnToggleComboMode');
+    if (comboBtn) {
+      comboBtn.onclick = function () {
+        st.customComboMode = !st.customComboMode;
+        if (!st.customComboMode && Array.isArray(st.customSelectedTypes) && st.customSelectedTypes.length > 1) {
+          st.customSelectedTypes = [st.customSelectedTypes[0]];
+        }
+        st.examSecondaryTab = 'custom';
+        st.customBuilderOpen = true;
+        renderExams(container, ctx);
+      };
     }
 
     container.querySelectorAll('[data-cpart]').forEach(function (btn) {
       btn.onclick = function () {
-        st.customPart = Number(btn.getAttribute('data-cpart') || 1);
+        var rawPart = btn.getAttribute('data-cpart');
+        st._examsPartChosen = true;
+        st.customPart = rawPart === 'all' ? 'all' : Number(rawPart || 1);
+        st.examSecondaryTab = 'custom';
         st.customBuilderOpen = true;
         renderExams(container, ctx);
       };
@@ -1114,11 +1416,17 @@
     container.querySelectorAll('[data-ctype]').forEach(function (btn) {
       btn.onclick = function () {
         var id = btn.getAttribute('data-ctype');
-        var list = Array.isArray(st.customSelectedTypes) ? st.customSelectedTypes.slice() : [];
-        var pos = list.indexOf(id);
-        if (pos >= 0) list.splice(pos, 1);
-        else list.push(id);
-        st.customSelectedTypes = list;
+        if (!id) return;
+        if (!st.customComboMode) {
+          st.customSelectedTypes = [id];
+        } else {
+          var list = Array.isArray(st.customSelectedTypes) ? st.customSelectedTypes.slice() : [];
+          var pos = list.indexOf(id);
+          if (pos >= 0) list.splice(pos, 1);
+          else list.push(id);
+          st.customSelectedTypes = list;
+        }
+        st.examSecondaryTab = 'custom';
         st.customBuilderOpen = true;
         renderExams(container, ctx);
       };
@@ -1133,7 +1441,9 @@
         }).slice(0, 4);
         if (!picks.length) picks = ['read_aloud', 'repeat_sentence', 'write_from_dictation'];
         st.customSelectedTypes = picks;
-        st.customPart = TASK_META[picks[0]] ? TASK_META[picks[0]].part : 1;
+        st.customComboMode = picks.length > 1;
+        st.customPart = 'all';
+        st.examSecondaryTab = 'custom';
         st.customBuilderOpen = true;
         toast(ctx, 'Picked highest-value ' + weakest + ' tasks for you.', 'ok');
         renderExams(container, ctx);
@@ -1144,6 +1454,9 @@
     if (btnHigh) {
       btnHigh.onclick = function () {
         st.customSelectedTypes = ['read_aloud', 'repeat_sentence', 'reading_writing_fib', 'write_from_dictation'];
+        st.customComboMode = true;
+        st.customPart = 'all';
+        st.examSecondaryTab = 'custom';
         st.customBuilderOpen = true;
         renderExams(container, ctx);
       };
@@ -1153,6 +1466,7 @@
     if (btnClear) {
       btnClear.onclick = function () {
         st.customSelectedTypes = [];
+        st.examSecondaryTab = 'custom';
         st.customBuilderOpen = true;
         renderExams(container, ctx);
       };
@@ -1179,7 +1493,7 @@
     var worstKey = 'speaking';
     var worstGap = -Infinity;
     ['speaking', 'writing', 'reading', 'listening'].forEach(function (k) {
-      var val = comm[k] && typeof comm[k].score === 'number' ? comm[k].score : null;
+      var val = readCommSkillScore(comm, k);
       var floor = (target.skillFloors && target.skillFloors[k]) || target.band || 65;
       var gap = val === null ? 5 : (floor - val);
       if (gap > worstGap) { worstGap = gap; worstKey = k; }
@@ -1287,15 +1601,52 @@
   }
 
   var _hwSampleAudio = null;
+  var _unregisterHwSampleAudio = null;
+
+  function clearHwAudioElement(audioEl) {
+    if (!audioEl) return;
+    try {
+      if (typeof audioEl.pause === 'function') audioEl.pause();
+    } catch (_) {}
+    try {
+      if ('currentTime' in audioEl) audioEl.currentTime = 0;
+    } catch (_) {}
+    try {
+      audioEl.src = '';
+      if (typeof audioEl.removeAttribute === 'function') audioEl.removeAttribute('src');
+    } catch (_) {}
+    try {
+      if (typeof audioEl.load === 'function') audioEl.load();
+    } catch (_) {}
+  }
+
+  function registerHwSampleAudio(audioEl, onCleanup) {
+    if (!audioEl) return;
+    var eng = root.SyfourAudioEngine;
+    if (eng && typeof eng.registerTransientAudio === 'function') {
+      try {
+        _unregisterHwSampleAudio = eng.registerTransientAudio(audioEl, function () {
+          if (_hwSampleAudio === audioEl) _hwSampleAudio = null;
+          if (_exam && _exam.micCheck) _exam.micCheck.playingSample = false;
+          if (typeof onCleanup === 'function') {
+            try { onCleanup(); } catch (_) {}
+          }
+        });
+      } catch (_) {}
+    }
+  }
 
   function stopHwSamplePlayback() {
-    if (_hwSampleAudio) {
-      try {
-        if (typeof _hwSampleAudio.pause === 'function') _hwSampleAudio.pause();
-        _hwSampleAudio.currentTime = 0;
-      } catch (_) {}
-      _hwSampleAudio = null;
+    var target = _hwSampleAudio;
+    var domEl = typeof document !== 'undefined' ? document.getElementById('hwSampleAudioEl') : null;
+    if (typeof _unregisterHwSampleAudio === 'function') {
+      var unreg = _unregisterHwSampleAudio;
+      _unregisterHwSampleAudio = null;
+      try { unreg(); } catch (_) {}
     }
+    clearHwAudioElement(target);
+    if (domEl && domEl !== target) clearHwAudioElement(domEl);
+    _hwSampleAudio = null;
     if (_exam && _exam.micCheck) {
       _exam.micCheck.playingSample = false;
     }
@@ -1305,6 +1656,9 @@
     stopHwSamplePlayback();
     var eng = root.SyfourAudioEngine;
     if (eng) {
+      try {
+        if (typeof eng.releaseAllTransientAudio === 'function') eng.releaseAllTransientAudio();
+      } catch (_) {}
       try { eng.stop(); } catch (_) {}
       try { eng.cancelRecording(); } catch (_) {}
     }
@@ -1335,6 +1689,10 @@
   function closeExamOverlay() {
     clearExamTimers();
     stopExamAudioAndMic();
+    var eng = root.SyfourAudioEngine;
+    if (eng && typeof eng.releaseAllTransientAudio === 'function') {
+      try { eng.releaseAllTransientAudio(); } catch (_) {}
+    }
     if (_viewportCleanup) {
       _viewportCleanup();
       _viewportCleanup = null;
@@ -1652,6 +2010,7 @@
       if (hwAudioEl) {
         hwAudioEl.onplay = function () {
           _hwSampleAudio = hwAudioEl;
+          registerHwSampleAudio(hwAudioEl, function () { syncHwPlayBtn(false); });
           syncHwPlayBtn(true);
         };
         hwAudioEl.onpause = function () {
@@ -1659,10 +2018,16 @@
         };
         hwAudioEl.onended = function () {
           syncHwPlayBtn(false);
+          clearHwAudioElement(hwAudioEl);
+          if (_hwSampleAudio === hwAudioEl) _hwSampleAudio = null;
         };
         hwAudioEl.onerror = function () {
           syncHwPlayBtn(false);
+          clearHwAudioElement(hwAudioEl);
+          if (_hwSampleAudio === hwAudioEl) _hwSampleAudio = null;
         };
+        _hwSampleAudio = hwAudioEl;
+        registerHwSampleAudio(hwAudioEl, function () { syncHwPlayBtn(false); });
       }
       hwPlayBtn.onclick = function () {
         var target = document.getElementById('hwSampleAudioEl');
@@ -1671,7 +2036,13 @@
             if (typeof target.pause === 'function') target.pause();
             syncHwPlayBtn(false);
           } else {
+            var curSrc = (typeof target.getAttribute === 'function' ? target.getAttribute('src') : null) || target.src;
+            if (!curSrc && mc.sampleUrl) {
+              target.src = mc.sampleUrl;
+              if (typeof target.load === 'function') target.load();
+            }
             _hwSampleAudio = target;
+            registerHwSampleAudio(target, function () { syncHwPlayBtn(false); });
             if (target.ended) {
               try { target.currentTime = 0; } catch (_) {}
             }
@@ -1692,12 +2063,25 @@
         if (typeof root.Audio === 'function') {
           var a = new root.Audio(mc.sampleUrl);
           _hwSampleAudio = a;
-          a.onended = function () { syncHwPlayBtn(false); };
-          a.onerror = function () { syncHwPlayBtn(false); };
+          a.onended = function () {
+            syncHwPlayBtn(false);
+            clearHwAudioElement(a);
+            if (_hwSampleAudio === a) _hwSampleAudio = null;
+          };
+          a.onerror = function () {
+            syncHwPlayBtn(false);
+            clearHwAudioElement(a);
+            if (_hwSampleAudio === a) _hwSampleAudio = null;
+          };
+          registerHwSampleAudio(a, function () { syncHwPlayBtn(false); });
           syncHwPlayBtn(true);
           var fp = a.play && a.play();
           if (fp && typeof fp.catch === 'function') {
-            fp.catch(function () { syncHwPlayBtn(false); });
+            fp.catch(function () {
+              syncHwPlayBtn(false);
+              clearHwAudioElement(a);
+              if (_hwSampleAudio === a) _hwSampleAudio = null;
+            });
           }
         }
       };
@@ -2349,7 +2733,10 @@
 
     if (_exam.phase === 'mic_check') {
       slot.innerHTML =
-        '<div class="exam-top-left"><button type="button" class="btn btn-ghost btn-sm" id="btnExamPause">' + icon('x') + '<span>Cancel</span></button><strong>' + esc(_exam.blueprint.title) + '</strong></div>' +
+        '<div class="exam-top-left">' +
+          '<button type="button" class="btn-exam-exit" id="btnExamPause" title="Cancel hardware check" aria-label="Cancel hardware check">' + icon('exit') + '</button>' +
+          '<strong>' + esc(_exam.blueprint.title) + '</strong>' +
+        '</div>' +
         '<div class="exam-top-center"><span class="exam-part-pill">Hardware Check</span></div>' +
         '<div class="exam-timers"></div>';
     } else {
@@ -2369,7 +2756,7 @@
       }
       slot.innerHTML =
         '<div class="exam-top-left">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btnExamPause" title="Save progress and exit exam" aria-label="Save and exit exam">' + icon('x') + '<span>Exit</span></button>' +
+          '<button type="button" class="btn-exam-exit" id="btnExamPause" title="Save progress and exit exam" aria-label="Save and exit exam">' + icon('exit') + '</button>' +
           '<span class="exam-part-pill">Part ' + esc(String(spec.part || 1)) + ' &middot; ' + esc(spec.partName || 'Section') + '</span>' +
         '</div>' +
         '<div class="exam-top-center"><strong>Question ' + (idx + 1) + ' of ' + items.length + '</strong></div>' +
