@@ -754,6 +754,8 @@
           for (const el of stack.slice(0, 6)) {
             if (!el || seen.has(el)) continue;
             if (el.closest?.("#bugSnipOverlay, #bugReportModal, #bugReportModal *")) continue;
+            const examLive = document.getElementById("examOverlay");
+            if (examLive && !examLive.classList.contains("hidden") && el.closest?.(".app-shell")) continue;
             const tag = (el.tagName || "").toLowerCase();
             if (!tag || tag === "html" || tag === "body") continue;
             const er = el.getBoundingClientRect();
@@ -810,9 +812,13 @@
   function cloneVisibleDomForScreenshot() {
     const vw = Math.max(1, window.innerWidth);
     const vh = Math.max(1, window.innerHeight);
+    const examOverlayLive = document.getElementById("examOverlay");
+    const isExamVisible = Boolean(examOverlayLive && !examOverlayLive.classList.contains("hidden"));
+    const isExamOpen = isExamVisible || document.body.classList.contains("exam-open");
+
     const cloneRoot = document.createElement("div");
     const bodyCs = getComputedStyle(document.body);
-    const rootBg = bodyCs.background || bodyCs.backgroundColor || "#f4f8ff";
+    const rootBg = isExamOpen ? "#f8faff" : (bodyCs.background || bodyCs.backgroundColor || "#f4f8ff");
     const safeFont = (bodyCs.fontFamily || "sans-serif").replace(/"/g, "'");
     cloneRoot.style.cssText =
       `position:relative;width:${vw}px;height:${vh}px;overflow:hidden;margin:0;padding:0;` +
@@ -820,14 +826,8 @@
       `font-size:${bodyCs.fontSize || "14.5px"};line-height:${bodyCs.lineHeight || "1.55"};`;
 
     const origBody = document.body.cloneNode(true);
-    // Strip hidden modals, overlays, scripts, external image URLs, and redactions
-    origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #adminBugDetailModal, #pageFreezeBanner, #btnTogglePageFreeze, #toastHost, .hidden").forEach((n) => n.remove());
-    origBody.querySelectorAll("img").forEach((im) => {
-      const s = im.getAttribute("src") || "";
-      if (s && !s.startsWith("data:")) im.removeAttribute("src");
-      im.removeAttribute("srcset");
-    });
 
+    // Sync live form control values before stripping hidden/background nodes so indices match 1:1
     const origInputs = document.body.querySelectorAll("input, textarea, select");
     const cloneInputs = origBody.querySelectorAll("input, textarea, select");
     const len = Math.min(origInputs.length, cloneInputs.length);
@@ -852,16 +852,121 @@
       }
     }
 
-    // Offset page scroll cleanly inside fixed viewport wrapper
-    const sx = Math.round(window.scrollX || 0);
-    const sy = Math.round(window.scrollY || 0);
+    // Strip hidden modals, overlays, scripts, external image URLs, and redactions
+    origBody.querySelectorAll("script, style, link, #bugSnipOverlay, #bugReportModal, #pageFreezeBanner, #btnTogglePageFreeze, #toastHost, .hidden").forEach((n) => n.remove());
+    if (isExamOpen) {
+      origBody.querySelectorAll(".app-shell").forEach((n) => n.remove());
+    }
+    origBody.querySelectorAll("img").forEach((im) => {
+      const s = im.getAttribute("src") || "";
+      if (s && !s.startsWith("data:")) im.removeAttribute("src");
+      im.removeAttribute("srcset");
+    });
+
+    // Offset page scroll cleanly inside fixed viewport wrapper (never shift #examOverlay by background scroll)
+    const sx = isExamOpen ? 0 : Math.round(window.scrollX || 0);
+    const sy = isExamOpen ? 0 : Math.round(window.scrollY || 0);
+
+    const transferScrollToClone = (liveEl, clonedEl) => {
+      if (!liveEl || !clonedEl) return;
+      const stTop = Math.round(liveEl.scrollTop || 0);
+      const stLeft = Math.round(liveEl.scrollLeft || 0);
+      clonedEl.style.overflow = "hidden";
+      try {
+        const rect = typeof liveEl.getBoundingClientRect === "function" ? liveEl.getBoundingClientRect() : null;
+        if (rect && rect.height > 0 && (liveEl.scrollHeight > liveEl.clientHeight + 1 || stTop > 0)) {
+          clonedEl.style.height = `${Math.round(rect.height)}px`;
+          clonedEl.style.maxHeight = `${Math.round(rect.height)}px`;
+        }
+      } catch {}
+      if (stTop <= 0 && stLeft <= 0) return;
+      if (clonedEl.dataset && clonedEl.dataset.scrollTransferred === "1") return;
+      if (clonedEl.dataset) clonedEl.dataset.scrollTransferred = "1";
+      const lcs = getComputedStyle(liveEl);
+      const scrollInner = document.createElement("div");
+      scrollInner.style.cssText =
+        `display:${lcs.display === "inline" ? "block" : (lcs.display || "block")};` +
+        (lcs.flexDirection ? `flex-direction:${lcs.flexDirection};` : "") +
+        (lcs.gap && lcs.gap !== "normal" ? `gap:${lcs.gap};` : "") +
+        (lcs.alignItems ? `align-items:${lcs.alignItems};` : "") +
+        (lcs.justifyContent ? `justify-content:${lcs.justifyContent};` : "") +
+        `transform:translate(${-stLeft}px,${-stTop}px);`;
+      while (clonedEl.firstChild) scrollInner.appendChild(clonedEl.firstChild);
+      clonedEl.appendChild(scrollInner);
+    };
+
+    if (isExamOpen) {
+      const clonedExamOverlay = origBody.querySelector("#examOverlay");
+      if (clonedExamOverlay) {
+        clonedExamOverlay.style.cssText =
+          `position:absolute;top:0;left:0;width:${vw}px;height:${vh}px;overflow:hidden;display:flex;flex-direction:column;z-index:1;`;
+        const liveStage = document.getElementById("examStage");
+        const liveStageScrollTop = liveStage ? Math.round(liveStage.scrollTop || 0) : 0;
+        const clonedStage = clonedExamOverlay.querySelector("#examStage");
+        const clonedStageInner = clonedExamOverlay.querySelector("#examStageInner");
+        if (clonedStage) {
+          clonedStage.style.overflow = "hidden";
+        }
+        if (clonedStageInner && liveStageScrollTop > 0) {
+          const prevTx = clonedStageInner.style.transform || "";
+          clonedStageInner.style.transform = `${prevTx ? prevTx + " " : ""}translateY(${-liveStageScrollTop}px)`.trim();
+        }
+      }
+    }
+
+    const modalBackdropSelectors = [
+      "#adminBugDetailModal",
+      "#lockInModal",
+      "#pteCycleBackdrop",
+      "#authModal",
+      "#raGuideModal",
+      "#guideDrawer",
+      "#learnGuideDrawerBackdrop",
+      ".confirm-backdrop"
+    ];
+    for (const sel of modalBackdropSelectors) {
+      const liveBd = document.querySelector(sel);
+      if (!liveBd || liveBd.classList.contains("hidden")) continue;
+      const clonedBd = origBody.querySelector(sel);
+      if (!clonedBd) continue;
+      clonedBd.style.position = "absolute";
+      clonedBd.style.top = `${sy}px`;
+      clonedBd.style.left = `${sx}px`;
+      clonedBd.style.right = "auto";
+      clonedBd.style.bottom = "auto";
+      clonedBd.style.width = `${vw}px`;
+      clonedBd.style.height = `${vh}px`;
+      transferScrollToClone(liveBd, clonedBd);
+    }
+
+    const modalScrollSelectors = [
+      "#adminBugDetailModal #adminBugDetailBody",
+      "#adminBugDetailModal .admin-bug-modal-card",
+      "#bugAdminDetail",
+      "#lockInModal #lockInModalCard",
+      "#lockInModal .pte-lockin-modal",
+      "#pteCycleBackdrop .pte-cycle-modal",
+      "#authModal .modal-card",
+      "#raGuideModal .modal-card",
+      "#guideDrawer .guide-drawer-body",
+      "#learnGuideDrawerBackdrop .guide-drawer-body",
+      ".confirm-backdrop .modal-card"
+    ];
+    for (const sel of modalScrollSelectors) {
+      const liveEl = document.querySelector(sel);
+      if (!liveEl || liveEl.classList?.contains("hidden") || liveEl.closest?.(".hidden")) continue;
+      const clonedEl = origBody.querySelector(sel);
+      if (clonedEl) transferScrollToClone(liveEl, clonedEl);
+    }
+
     const bodyWrap = document.createElement("div");
     bodyWrap.className = document.body.className || "";
     bodyWrap.style.cssText =
       `position:relative;width:${vw}px;min-height:${vh}px;` +
+      (isExamOpen ? `height:${vh}px;overflow:hidden;` : "") +
       (sx !== 0 || sy !== 0 ? `transform:translate(${-sx}px,${-sy}px);` : "");
     while (origBody.firstChild) bodyWrap.appendChild(origBody.firstChild);
-    if (sy > 0) {
+    if (!isExamOpen && sy > 0) {
       const sb = bodyWrap.querySelector(".sidebar");
       if (sb) sb.style.transform = `translateY(${sy}px)`;
     }

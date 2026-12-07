@@ -450,13 +450,14 @@
       ".session-xp-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--gold-soft);border:1.5px solid var(--gold-line);color:var(--gold-ink);font-family:var(--font-display);font-size:12px;font-weight:800;white-space:nowrap;}",
       ".session-xp-pill.earned{background:var(--emerald-soft);border-color:var(--emerald-line);color:var(--emerald-ink);}",
       ".ctrl-loop{width:108px;min-width:108px;justify-content:center;flex-shrink:0;}",
-      ".ctrl-guides{width:128px;min-width:128px;justify-content:center;flex-shrink:0;}",
+      ".ctrl-guides{width:130px;min-width:130px;justify-content:center;flex-shrink:0;}",
       ".ctrl-speed{width:76px;min-width:76px;justify-content:center;flex-shrink:0;}",
       ".ctrl-help{width:38px;min-width:38px;padding:0;justify-content:center;flex-shrink:0;font-size:15px;}",
       ".ra-main-dock-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}",
       ".btn-dock-record{background:#142038;color:#ffffff;border:2px solid #0f172a;border-bottom:4px solid #09101f;box-shadow:0 8px 20px rgba(20,32,56,0.22);min-height:48px;padding:10px 20px;border-radius:15px;font-family:var(--font-display);font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:9px;cursor:pointer;transition:transform 100ms ease,background 140ms ease;}",
       ".btn-dock-record:hover:not(:disabled){background:#1e2f52;}",
       ".btn-dock-record.is-recording{background:linear-gradient(180deg,#fb5572,#f43f5e);border-color:#e11d48;border-bottom-color:#be123c;box-shadow:0 8px 22px rgba(244,63,94,0.34);}",
+      ".btn-dock-record.is-saving,.btn-dock-record:disabled{background:#1e3a8a;border-color:#1d4ed8;border-bottom-color:#1e40af;color:#ffffff;cursor:progress;opacity:0.94;}",
       ".ra-key-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}",
       ".ra-key-item{background:var(--fill);border:1.5px solid var(--line);border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.5;}",
       ".ra-key-sample{display:inline-block;font-family:var(--font-serif);font-size:17px;color:var(--ink);margin-bottom:4px;font-weight:600;}",
@@ -643,6 +644,7 @@
       speed: 1.0,
       loop: false,
       guidesOn: true,
+      raViewMode: "both",
       sessionSteps: {},      // { [sessionId]: { stepIndex, completedSteps: [], earnedXp, lastResult, guestDone } }
       dismissedFirstMove: {},
       itemTracking: {},
@@ -724,6 +726,10 @@
         }
       }
     }
+    if (state.learnUi.raViewMode !== "both" && state.learnUi.raViewMode !== "guided" && state.learnUi.raViewMode !== "clean") {
+      state.learnUi.raViewMode = state.learnUi.guidesOn === false ? "clean" : "both";
+    }
+    state.learnUi.guidesOn = state.learnUi.raViewMode !== "clean";
     return state.learnUi;
   }
 
@@ -1187,6 +1193,8 @@
     var resumeLabel = opts.resumeLabel || "Resume";
     var isPlayingThis = false;
     var isPausedThis = false;
+    var mounted = true;
+    var preloadedDurSec = 0;
 
     hostEl.innerHTML =
       '<div class="aplayer" data-state="idle">' +
@@ -1210,7 +1218,7 @@
     var fillEl = hostEl.querySelector(".aplayer-fill");
 
     function updateUi(st) {
-      if (!box) return;
+      if (!mounted || !box || !hostEl.contains(box)) return;
       var sameClip = st && st.clipId === opts.clipId;
       if (!sameClip) {
         isPlayingThis = false;
@@ -1220,7 +1228,9 @@
         btn.setAttribute("aria-label", playLabel);
         lbl.textContent = playLabel;
         fillEl.style.width = "0%";
-        if (!st || !st.durationSec) timeEl.textContent = "0:00 / 0:00";
+        if (!st || !st.durationSec || preloadedDurSec > 0) {
+          timeEl.textContent = "0:00 / " + (preloadedDurSec > 0 ? fmtMediaSec(preloadedDurSec) : "0:00");
+        }
         return;
       }
       isPlayingThis = st.status === "playing";
@@ -1242,7 +1252,8 @@
         btn.setAttribute("aria-label", playLabel);
         lbl.textContent = playLabel;
       }
-      var dur = Number(st.durationSec) || 0;
+      var dur = Number(st.durationSec) || preloadedDurSec || 0;
+      if (Number(st.durationSec) > 0) preloadedDurSec = Number(st.durationSec);
       var cur = Number(st.offsetSec) || 0;
       var pct = dur > 0 ? clamp((cur / dur) * 100, 0, 100) : 0;
       fillEl.style.width = pct.toFixed(1) + "%";
@@ -1252,12 +1263,42 @@
     var unsub = null;
     if (eng && typeof eng.subscribe === "function") {
       unsub = eng.subscribe(function (st) {
+        if (!mounted || !hostEl.contains(box)) return;
         updateUi(st);
         if (st && st.clipId === opts.clipId && typeof opts.onState === "function") {
           opts.onState(st);
         }
       });
-      registerCleanup(unsub);
+      registerCleanup(function () {
+        mounted = false;
+        if (unsub) unsub();
+      });
+      if (typeof eng.getState === "function") {
+        var curInitSt = eng.getState();
+        if (curInitSt && curInitSt.clipId === opts.clipId && (curInitSt.status === "playing" || curInitSt.status === "paused")) {
+          updateUi(curInitSt);
+        }
+      }
+    } else {
+      registerCleanup(function () { mounted = false; });
+    }
+
+    if (eng && typeof eng.preload === "function" && opts.clipId) {
+      var initResolved = resolveClip(opts.clipId, opts.accent);
+      eng.preload({
+        clipId: opts.clipId,
+        url: initResolved.url,
+        fallbackUrl: initResolved.fallbackUrl,
+        accent: opts.accent,
+      }).then(function (buf) {
+        if (!mounted || !hostEl.contains(box) || !buf || !(buf.duration > 0)) return;
+        preloadedDurSec = buf.duration;
+        var stNow = typeof eng.getState === "function" ? eng.getState() : null;
+        var activeThis = Boolean(stNow && stNow.clipId === opts.clipId && (stNow.status === "playing" || stNow.status === "paused"));
+        if (!isPlayingThis && !isPausedThis && !activeThis && timeEl) {
+          timeEl.textContent = "0:00 / " + fmtMediaSec(buf.duration);
+        }
+      }).catch(function () {});
     }
 
     async function startPlay() {
@@ -1279,7 +1320,15 @@
           allowBrowserTtsFallback: false,
           onStart: opts.onStart,
           onWordChange: opts.onWordChange,
-          onProgress: opts.onProgress,
+          onProgress: function (frac, cur, dur) {
+            if (mounted && hostEl.contains(box)) {
+              var safeDur = Number(dur) || preloadedDurSec || 0;
+              var safeCur = Number(cur) || 0;
+              if (fillEl) fillEl.style.width = (clamp(Number(frac) || 0, 0, 1) * 100).toFixed(1) + "%";
+              if (timeEl) timeEl.textContent = fmtMediaSec(safeCur) + " / " + fmtMediaSec(safeDur);
+            }
+            if (typeof opts.onProgress === "function") opts.onProgress(frac, cur, dur);
+          },
           onEnd: opts.onEnd,
           onError: function (err) {
             if (lbl) lbl.textContent = "Audio unavailable";
@@ -1317,6 +1366,7 @@
     return {
       play: startPlay,
       destroy: function () {
+        mounted = false;
         if (unsub) unsub();
       },
     };
@@ -1328,6 +1378,8 @@
     var maxSec = opts.maxDurationSec || 40;
     var prepTimer = null;
     var recordingNow = false;
+    var handledStop = false;
+    var mounted = true;
     var stateName = "idle";
     var prepLeft = 0;
 
@@ -1386,31 +1438,47 @@
       }
     }
 
-    async function finishRecording(reason) {
-      if (!recordingNow || !eng) return;
-      recordingNow = false;
-      setVisualState("done");
+    function enterSavingUi() {
+      setVisualState("saving");
       micBtn.disabled = true;
+      micBtn.setAttribute("aria-label", "Saving and scoring recording");
       micIcon.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
-      titleEl.textContent = "Analyzing response...";
-      hintEl.textContent = "Scoring clarity, pacing, and key coverage.";
+      titleEl.textContent = "Saving & scoring your recording…";
+      hintEl.textContent = "Processing audio and scoring clarity, pacing, and key coverage.";
+    }
+
+    function resetIdleUi() {
+      if (!mounted || !hostEl.contains(recEl)) return;
+      micBtn.disabled = false;
+      micBtn.setAttribute("aria-label", opts.startLabel || "Start recording");
+      micIcon.innerHTML = svgIcon("mic");
+      setVisualState("idle");
+      titleEl.textContent = opts.title || "Speak into your microphone";
+      hintEl.textContent = opts.hint || ("Tap microphone to record up to " + maxSec + " seconds.");
+      if (prepBtn) prepBtn.hidden = false;
+      if (ringCircle) ringCircle.style.strokeDashoffset = "100";
+      updateBars(0);
+    }
+
+    async function finishRecording(reason) {
+      if (!recordingNow || !eng || handledStop) return;
+      handledStop = true;
+      recordingNow = false;
+      enterSavingUi();
       try {
         var res = await eng.stopRecording(reason || "manual");
-        micBtn.disabled = false;
-        micIcon.innerHTML = svgIcon("mic");
-        setVisualState("idle");
-        titleEl.textContent = opts.title || "Speak into your microphone";
-        hintEl.textContent = opts.hint || ("Tap microphone to record up to " + maxSec + " seconds.");
+        if (!res && typeof eng.whenRecordingSettled === "function") {
+          res = await eng.whenRecordingSettled().catch(function () { return null; });
+        }
         if (ringCircle) ringCircle.style.strokeDashoffset = "100";
         updateBars(0);
         if (typeof opts.onRecorded === "function") {
           await opts.onRecorded(res);
         }
       } catch (err) {
-        micBtn.disabled = false;
-        micIcon.innerHTML = svgIcon("mic");
-        setVisualState("idle");
         if (typeof opts.onError === "function") opts.onError(err);
+      } finally {
+        resetIdleUi();
       }
     }
 
@@ -1427,8 +1495,10 @@
         try { eng.stop(); } catch (_) {}
         try { eng.stopWordSlice(); } catch (_) {}
         stopUserTakePlayback();
+        handledStop = false;
         recordingNow = true;
         setVisualState("recording");
+        micBtn.disabled = false;
         micIcon.innerHTML = svgIcon("stop");
         micBtn.setAttribute("aria-label", "Stop recording");
         if (prepBtn) prepBtn.hidden = true;
@@ -1457,20 +1527,27 @@
             if (hintEl && recordingNow) hintEl.textContent = opts.recordingHint || "Speak clearly at a natural pace.";
           },
           onAutoStop: async function (res) {
+            if (handledStop) return;
+            handledStop = true;
             recordingNow = false;
-            micIcon.innerHTML = svgIcon("mic");
-            setVisualState("idle");
-            if (prepBtn) prepBtn.hidden = false;
+            enterSavingUi();
             if (ringCircle) ringCircle.style.strokeDashoffset = "100";
             updateBars(0);
-            if (typeof opts.onRecorded === "function") {
-              await opts.onRecorded(res);
+            try {
+              if (typeof opts.onRecorded === "function") {
+                await opts.onRecorded(res);
+              }
+            } catch (err) {
+              if (typeof opts.onError === "function") opts.onError(err);
+            } finally {
+              resetIdleUi();
             }
           },
         });
       } catch (err) {
         recordingNow = false;
         setVisualState("unavailable");
+        micBtn.disabled = false;
         micIcon.innerHTML = svgIcon("mic");
         if (prepBtn) prepBtn.hidden = false;
         titleEl.textContent = "Microphone access needed";
@@ -1521,6 +1598,7 @@
     }
 
     registerCleanup(function () {
+      mounted = false;
       clearPrepTimer();
       if (recordingNow && eng) {
         recordingNow = false;
@@ -2277,7 +2355,7 @@
             '<div>' +
               '<div class="chip chip-blue">Read Aloud Guide</div>' +
               '<h2 class="modal-title" id="raGuideTitle" style="margin-top:8px">How passage reading guides work</h2>' +
-              '<p class="muted" style="margin:0;font-size:13.5px">Subtle markers show breath breaks and endings. Turn them off anytime with <strong>Guides Off</strong>.</p>' +
+              '<p class="muted" style="margin:0;font-size:13.5px">Subtle markers show stress, linking, breath breaks, and endings. Switch views anytime with <strong>View: Both / Guided / Clean</strong>.</p>' +
             '</div>' +
             '<button type="button" class="wp-close js-ra-guide-close" aria-label="Close guide" style="color:var(--ink);border-color:var(--line);background:var(--fill)">&times;</button>' +
           '</div>' +
@@ -2534,10 +2612,23 @@
         '</button>';
     }
     if (meta.hasGuides) {
-      controlsHtml +=
-        '<button type="button" class="ctrl-btn ctrl-guides js-ctrl-guides' + (ui.guidesOn ? " active" : "") + '" aria-pressed="' + (ui.guidesOn ? "true" : "false") + '">' +
-          (ui.guidesOn ? "Guides On" : "Guides Off") +
-        '</button>';
+      if (sessionId === "read-aloud") {
+        var raMode = (ui.raViewMode === "both" || ui.raViewMode === "guided" || ui.raViewMode === "clean")
+          ? ui.raViewMode
+          : (ui.guidesOn === false ? "clean" : "both");
+        ui.raViewMode = raMode;
+        ui.guidesOn = raMode !== "clean";
+        var raModeLabel = raMode === "both" ? "View: Both" : raMode === "guided" ? "View: Guided" : "View: Clean";
+        controlsHtml +=
+          '<button type="button" class="ctrl-btn ctrl-guides js-ctrl-guides' + (ui.guidesOn ? " active" : "") + '" data-ra-view="' + raMode + '" aria-pressed="' + (ui.guidesOn ? "true" : "false") + '" title="Cycle view: Both, Guided, or Clean">' +
+            esc(raModeLabel) +
+          '</button>';
+      } else {
+        controlsHtml +=
+          '<button type="button" class="ctrl-btn ctrl-guides js-ctrl-guides' + (ui.guidesOn ? " active" : "") + '" aria-pressed="' + (ui.guidesOn ? "true" : "false") + '">' +
+            (ui.guidesOn ? "Guides On" : "Guides Off") +
+          '</button>';
+      }
     }
     controlsHtml += '<button type="button" class="ctrl-btn ctrl-help js-ctrl-help" aria-label="Open session guide" title="Session guide">?</button>';
 
@@ -2632,11 +2723,24 @@
     var guidesBtn = root.querySelector(".js-ctrl-guides");
     if (guidesBtn) {
       guidesBtn.addEventListener("click", function () {
-        ui.guidesOn = !ui.guidesOn;
-        guidesBtn.classList.toggle("active", ui.guidesOn);
-        guidesBtn.setAttribute("aria-pressed", ui.guidesOn ? "true" : "false");
-        guidesBtn.textContent = ui.guidesOn ? "Guides On" : "Guides Off";
-        if (handlers && typeof handlers.onGuidesChange === "function") handlers.onGuidesChange(ui.guidesOn);
+        if (sessionId === "read-aloud") {
+          var modeOrder = ["both", "guided", "clean"];
+          var curMode = (ui.raViewMode === "both" || ui.raViewMode === "guided" || ui.raViewMode === "clean") ? ui.raViewMode : "both";
+          var nextMode = modeOrder[(modeOrder.indexOf(curMode) + 1) % modeOrder.length];
+          ui.raViewMode = nextMode;
+          ui.guidesOn = nextMode !== "clean";
+          guidesBtn.classList.toggle("active", ui.guidesOn);
+          guidesBtn.setAttribute("data-ra-view", nextMode);
+          guidesBtn.setAttribute("aria-pressed", ui.guidesOn ? "true" : "false");
+          guidesBtn.textContent = nextMode === "both" ? "View: Both" : nextMode === "guided" ? "View: Guided" : "View: Clean";
+          if (handlers && typeof handlers.onGuidesChange === "function") handlers.onGuidesChange(ui.guidesOn, nextMode);
+        } else {
+          ui.guidesOn = !ui.guidesOn;
+          guidesBtn.classList.toggle("active", ui.guidesOn);
+          guidesBtn.setAttribute("aria-pressed", ui.guidesOn ? "true" : "false");
+          guidesBtn.textContent = ui.guidesOn ? "Guides On" : "Guides Off";
+          if (handlers && typeof handlers.onGuidesChange === "function") handlers.onGuidesChange(ui.guidesOn);
+        }
       });
     }
 
@@ -3066,7 +3170,11 @@
   function renderSyllableMarkup(str) {
     var segs = String(str || "").split("·");
     if (segs.length <= 1) return esc(str);
-    return segs.map(function (s) { return esc(s); }).join('<span class="ra-syllable-dot">&middot;</span>');
+    return segs.map(function (s, sIdx) {
+      var letters = s.replace(/[^a-zA-Z]/g, "");
+      var isStressed = /[A-Z]{2,}/.test(letters) && !/[a-z]/.test(letters);
+      return '<span class="ra-syl' + (isStressed ? ' is-stressed' : '') + '" style="--syl-idx:' + sIdx + '">' + esc(s) + '</span>';
+    }).join('<span class="ra-syllable-dot">&middot;</span>');
   }
 
   function renderReadAloudWorkspace(container, ctx, catalog) {
@@ -3088,25 +3196,74 @@
     preloadAndPrefetch(lesson.id, nextLesson && nextLesson.id, ui.accent);
 
     var tokens = buildRaTokens(lesson);
+    var wordList = tokens.map(function (t) { return t.word; });
     var prog = getSessionProgress(ui, "read-aloud");
     var result = ui.raResult && ui.raResult.lessonId === lesson.id ? ui.raResult : null;
     var scoredWords = (result && result.result && result.result.reading && Array.isArray(result.result.reading.words))
       ? result.result.reading.words
       : [];
 
-    // Preload timings asynchronously for instant <10ms word slicing
+    var wsAlive = true;
+    var activeSliceSeq = 0;
+    registerCleanup(function () { wsAlive = false; });
+
+    // Preload audio buffer + timings asynchronously for accurate word alignment & <10ms word slicing
     var resolved = resolveClip(lesson.id, ui.accent);
     var cachedTimings = null;
+    var preloadedBuf = null;
+    var alignedBufferWords = null;
+
+    function ensureAlignedBufferWords(buf) {
+      if (!buf) return null;
+      preloadedBuf = buf;
+      if (Array.isArray(alignedBufferWords) && alignedBufferWords.length === tokens.length) {
+        return alignedBufferWords;
+      }
+      if (eng && typeof eng.alignWordsToBuffer === "function") {
+        var aligned = eng.alignWordsToBuffer(buf, wordList);
+        if (Array.isArray(aligned) && aligned.length) {
+          alignedBufferWords = aligned;
+          return alignedBufferWords;
+        }
+      }
+      if (eng && typeof eng.buildFallbackTimings === "function") {
+        var fb = eng.buildFallbackTimings(buf, wordList.join(" "));
+        if (fb && Array.isArray(fb.words) && fb.words.length) {
+          alignedBufferWords = fb.words;
+          return alignedBufferWords;
+        }
+      }
+      return null;
+    }
+
+    if (eng && typeof eng.preload === "function") {
+      eng.preload({
+        clipId: lesson.id,
+        url: resolved.url,
+        fallbackUrl: resolved.fallbackUrl,
+        accent: ui.accent,
+      }).then(function (buf) {
+        if (!wsAlive || !buf) return;
+        ensureAlignedBufferWords(buf);
+      }).catch(function () {});
+    }
+
     if (eng && typeof eng.loadTimings === "function") {
       eng.loadTimings(resolved.timingsUrl, null, lesson.plainText).then(function (t) {
-        cachedTimings = t;
+        if (wsAlive) cachedTimings = t;
       }).catch(function () {});
     }
 
     function getWordTiming(wordIndex) {
-      var list = (eng && eng.getState && eng.getState().timings && eng.getState().timings.words) || (cachedTimings && cachedTimings.words);
-      if (Array.isArray(list) && list[wordIndex]) {
-        return list[wordIndex];
+      if (Array.isArray(alignedBufferWords) && alignedBufferWords[wordIndex]) {
+        return alignedBufferWords[wordIndex];
+      }
+      var engSt = eng && typeof eng.getState === "function" ? eng.getState() : null;
+      if (engSt && engSt.clipId === lesson.id && engSt.timings && Array.isArray(engSt.timings.words) && engSt.timings.words[wordIndex]) {
+        return engSt.timings.words[wordIndex];
+      }
+      if (cachedTimings && Array.isArray(cachedTimings.words) && cachedTimings.words[wordIndex]) {
+        return cachedTimings.words[wordIndex];
       }
       var approxDurMs = Math.max(8000, tokens.length * 420);
       var slot = approxDurMs / Math.max(1, tokens.length);
@@ -3128,19 +3285,61 @@
       return "";
     }
 
-    var wordsHtml = tokens.map(function (tok, wIdx) {
-      var cls = "ra-word" + buildWordSpanScoreClass(wIdx);
-      var out = '<span class="' + cls + '" role="button" tabindex="0" data-word-idx="' + wIdx + '">' + formatWordWithGuides(tok, ui.guidesOn) + '</span>';
-      if (ui.guidesOn && tok.linkToNext && wIdx < tokens.length - 1) {
-        out += ' <span class="ra-link-arc" aria-hidden="true">&#8255;</span> ';
-      } else {
-        out += " ";
-      }
-      if (ui.guidesOn && tok.pauseAfter && wIdx < tokens.length - 1) {
-        out += '<span class="ra-pause-bar" aria-hidden="true">|</span> ';
-      }
-      return out;
-    }).join("");
+    var viewMode = (ui.raViewMode === "both" || ui.raViewMode === "guided" || ui.raViewMode === "clean")
+      ? ui.raViewMode
+      : (ui.guidesOn === false ? "clean" : "both");
+    ui.raViewMode = viewMode;
+    ui.guidesOn = viewMode !== "clean";
+
+    function buildPassageWordsHtml(guided) {
+      return tokens.map(function (tok, wIdx) {
+        var cls = "ra-word" + buildWordSpanScoreClass(wIdx);
+        var out = '<span class="' + cls + '" role="button" tabindex="0" data-word-idx="' + wIdx + '">' + formatWordWithGuides(tok, guided) + '</span>';
+        if (guided && tok.linkToNext && wIdx < tokens.length - 1) {
+          out += ' <span class="ra-link-arc" data-after-word="' + wIdx + '" aria-hidden="true">&#8255;</span> ';
+        } else {
+          out += " ";
+        }
+        if (guided && tok.pauseAfter && wIdx < tokens.length - 1) {
+          out += '<span class="ra-pause-bar" data-after-word="' + wIdx + '" aria-hidden="true">|</span> ';
+        }
+        return out;
+      }).join("");
+    }
+
+    var cleanPaneHtml =
+      '<div class="ra-pane ra-pane-clean">' +
+        '<div class="ra-pane-head">' +
+          '<span class="ra-pane-label">Exam Text &middot; Clean View</span>' +
+        '</div>' +
+        '<div class="ra-stage-text ra-stage-text-clean" id="raPassageTextClean">' + buildPassageWordsHtml(false) + '</div>' +
+      '</div>';
+
+    var miniLegendHtml =
+      '<div class="ra-mini-legend" aria-label="Pronunciation guide key">' +
+        '<span class="ra-legend-item"><span class="ra-legend-sample ra-legend-stress">CAPS</span> Stress</span>' +
+        '<span class="ra-legend-sep" aria-hidden="true">&middot;</span>' +
+        '<span class="ra-legend-item"><span class="ra-link-arc">&#8255;</span> Link</span>' +
+        '<span class="ra-legend-sep" aria-hidden="true">&middot;</span>' +
+        '<span class="ra-legend-item"><span class="ra-pause-bar" style="margin:0 2px">|</span> Pause</span>' +
+        '<span class="ra-legend-sep" aria-hidden="true">&middot;</span>' +
+        '<span class="ra-legend-item"><span class="ra-end-hl">Final</span> sound</span>' +
+      '</div>';
+
+    var guidedPaneHtml =
+      '<div class="ra-pane ra-pane-guided">' +
+        '<div class="ra-pane-head">' +
+          '<span class="ra-pane-label">Pronunciation Coach &middot; Stress, Linking &amp; Final Sounds</span>' +
+          miniLegendHtml +
+        '</div>' +
+        '<div class="ra-stage-text ra-stage-text-guided" id="raPassageText">' + buildPassageWordsHtml(true) + '</div>' +
+      '</div>';
+
+    var stageBodyHtml = viewMode === "both"
+      ? (cleanPaneHtml + '<div class="ra-pane-divider" role="separator" aria-hidden="true"></div>' + guidedPaneHtml)
+      : viewMode === "guided"
+        ? guidedPaneHtml
+        : cleanPaneHtml;
 
     // Feedback strip ONLY after user records this passage
     var feedbackHtml = "";
@@ -3183,7 +3382,7 @@
     container.innerHTML =
       '<div class="session-workspace">' +
         topbarHtml +
-        '<div class="ra-stage-card' + (ui.guidesOn ? "" : " guides-off") + '" id="raStageCard">' +
+        '<div class="ra-stage-card' + (viewMode === "clean" ? " guides-off" : "") + ' ra-view-' + viewMode + '" id="raStageCard">' +
           '<div class="ra-stage-header">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
               '<span class="chip chip-blue">' + esc(lesson.focusTag || "Clear Speech") + '</span>' +
@@ -3191,7 +3390,7 @@
             '</div>' +
             '<span class="muted" style="font-size:12.5px">' + (result ? "Click any word to play & compare" : "Click any word to hear pronunciation") + '</span>' +
           '</div>' +
-          '<div class="ra-stage-text" id="raPassageText">' + wordsHtml + '</div>' +
+          stageBodyHtml +
           '<div id="raWordPopoverHost"></div>' +
         '</div>' +
         '<div class="ra-main-dock">' +
@@ -3218,12 +3417,45 @@
     });
     wireConfidenceBar(ws, ui, "read-aloud");
 
-    // Live word highlighter (without rebuilding DOM)
-    var wordNodes = Array.prototype.slice.call(container.querySelectorAll(".ra-word"));
-    function highlightWord(wIdx, clsName) {
-      for (var i = 0; i < wordNodes.length; i++) {
-        wordNodes[i].classList.remove("is-speaking", "is-active");
-        if (i === wIdx && clsName) wordNodes[i].classList.add(clsName);
+    // Live guide-driven word highlighter (without rebuilding DOM, synchronized across both panes)
+    function highlightWord(wIdx, clsName, durMs) {
+      var allWordNodes = container.querySelectorAll(".ra-word[data-word-idx]");
+      var allLinkNodes = container.querySelectorAll(".ra-link-arc[data-after-word]");
+      var allPauseNodes = container.querySelectorAll(".ra-pause-bar[data-after-word]");
+      var isSpeak = clsName === "is-speaking" && wIdx >= 0;
+      var durStr = isSpeak ? (clamp(Number(durMs) || 420, 220, 1200) + "ms") : "";
+      for (var i = 0; i < allWordNodes.length; i++) {
+        var el = allWordNodes[i];
+        var elIdx = Number(el.getAttribute("data-word-idx"));
+        var hadSpeak = isSpeak && el.classList.contains("is-speaking");
+        el.classList.remove("is-speaking", "is-active");
+        if (elIdx === wIdx && clsName) {
+          if (isSpeak) {
+            el.style.setProperty("--word-dur", durStr);
+            if (hadSpeak) void el.offsetWidth;
+          } else {
+            el.style.removeProperty("--word-dur");
+          }
+          el.classList.add(clsName);
+        } else {
+          el.style.removeProperty("--word-dur");
+        }
+      }
+      for (var j = 0; j < allLinkNodes.length; j++) {
+        var lEl = allLinkNodes[j];
+        var lIdx = Number(lEl.getAttribute("data-after-word"));
+        var linkOn = isSpeak && lIdx === wIdx;
+        if (linkOn) lEl.style.setProperty("--word-dur", durStr);
+        else lEl.style.removeProperty("--word-dur");
+        lEl.classList.toggle("is-linking", linkOn);
+      }
+      for (var k = 0; k < allPauseNodes.length; k++) {
+        var pEl = allPauseNodes[k];
+        var pIdx = Number(pEl.getAttribute("data-after-word"));
+        var pauseOn = isSpeak && pIdx === wIdx;
+        if (pauseOn) pEl.style.setProperty("--word-dur", durStr);
+        else pEl.style.removeProperty("--word-dur");
+        pEl.classList.toggle("is-pausing", pauseOn);
       }
     }
 
@@ -3239,7 +3471,16 @@
       playingLabel: "Listening to example",
       pauseLabel: "Pause example",
       resumeLabel: "Resume example",
-      onWordChange: function (wIdx) { highlightWord(wIdx, "is-speaking"); },
+      onWordChange: function (wIdx) {
+        if (wIdx < 0) {
+          highlightWord(-1, "");
+          return;
+        }
+        var t = getWordTiming(wIdx);
+        var rate = (eng && eng.getState && eng.getState().rate) || ui.speed || 1.0;
+        var durMs = Math.max(220, Math.round(((Number(t && t.e) || 0) - (Number(t && t.s) || 0)) / rate));
+        highlightWord(wIdx, "is-speaking", durMs);
+      },
       onEnd: function () { highlightWord(-1, ""); },
       onError: function () {
         highlightWord(-1, "");
@@ -3249,21 +3490,47 @@
 
     async function sliceIdealWord(wIdx, rate) {
       if (!eng) return;
-      var t = getWordTiming(wIdx);
-      var startMs = Math.max(0, Number(t.s) || 0);
-      var endMs = Math.max(startMs + 260, Number(t.e) || (startMs + 420));
+      activeSliceSeq += 1;
+      var mySeq = activeSliceSeq;
+      var useRate = rate || 1.0;
       try {
-        if (typeof eng.preload === "function") {
-          await eng.preload({ clipId: lesson.id, url: resolved.url, fallbackUrl: resolved.fallbackUrl, accent: ui.accent }).catch(function () { return null; });
+        var buf = typeof eng.preload === "function"
+          ? await eng.preload({
+              clipId: lesson.id,
+              url: resolved.url,
+              fallbackUrl: resolved.fallbackUrl,
+              accent: ui.accent,
+            }).catch(function () { return preloadedBuf; })
+          : preloadedBuf;
+        if (!wsAlive || mySeq !== activeSliceSeq) return;
+        if (buf && (!alignedBufferWords || !alignedBufferWords.length)) {
+          ensureAlignedBufferWords(buf);
         }
+        var t = getWordTiming(wIdx);
+        var startMs = Math.max(0, Number(t.s) || 0);
+        var endMs = Math.max(startMs + 90, Number(t.e) || (startMs + 420));
+        var durMs = Math.round((endMs - startMs) / useRate);
+        highlightWord(wIdx, "is-speaking", durMs);
         if (typeof eng.playWordSlice === "function") {
-          await eng.playWordSlice(resolved.url, startMs, endMs, rate || 1.0, {
+          await eng.playWordSlice(buf || resolved.url || lesson.id, startMs, endMs, useRate, {
             fallbackUrl: resolved.fallbackUrl,
             clipId: lesson.id,
             accent: ui.accent,
+            padBeforeSec: 0.008,
+            padAfterSec: 0.028,
           });
         }
+        if (!wsAlive || mySeq !== activeSliceSeq) return;
+        if (ui.raSelectedWordIdx === wIdx) {
+          highlightWord(wIdx, "is-active");
+        } else {
+          highlightWord(-1, "");
+        }
       } catch (_) {
+        if (wsAlive && mySeq === activeSliceSeq) {
+          if (ui.raSelectedWordIdx === wIdx) highlightWord(wIdx, "is-active");
+          else highlightWord(-1, "");
+        }
         callToast(ctx, "Word audio slice unavailable right now.", "info");
       }
     }
@@ -3328,6 +3595,10 @@
         '</div>';
 
       popHost.querySelector(".js-wp-close").addEventListener("click", function () {
+        activeSliceSeq += 1;
+        if (eng && typeof eng.stopWordSlice === "function") {
+          try { eng.stopWordSlice(); } catch (_) {}
+        }
         ui.raSelectedWordIdx = null;
         highlightWord(-1, "");
         popHost.innerHTML = "";
@@ -3412,14 +3683,15 @@
       return { s: Math.round(wIdx * slot), e: Math.round((wIdx + 1) * slot) };
     }
 
+    var wordNodes = Array.prototype.slice.call(container.querySelectorAll(".ra-word[data-word-idx]"));
     wordNodes.forEach(function (wEl) {
       function onTapWord() {
         var wIdx = Number(wEl.getAttribute("data-word-idx"));
         if (isNaN(wIdx)) return;
+        ui.raSelectedWordIdx = wIdx;
         highlightWord(wIdx, "is-active");
         // Click ANY word immediately plays ideal pronunciation and opens dark floating Word Popover
         sliceIdealWord(wIdx, 1.0);
-        ui.raSelectedWordIdx = wIdx;
         openWordPopover(wIdx);
       }
       wEl.addEventListener("click", onTapWord);
@@ -3431,23 +3703,43 @@
       });
     });
 
+    if (ui.raSelectedWordIdx !== null && tokens[ui.raSelectedWordIdx]) {
+      highlightWord(ui.raSelectedWordIdx, "is-active");
+      openWordPopover(ui.raSelectedWordIdx);
+    } else if (eng && typeof eng.getState === "function") {
+      var curRaSt = eng.getState();
+      if (curRaSt && curRaSt.clipId === lesson.id && curRaSt.status === "playing" && curRaSt.activeWordIdx >= 0) {
+        var curT = getWordTiming(curRaSt.activeWordIdx);
+        var curRate = curRaSt.rate || ui.speed || 1.0;
+        var curDurMs = Math.max(220, Math.round(((Number(curT && curT.e) || 0) - (Number(curT && curT.s) || 0)) / curRate));
+        highlightWord(curRaSt.activeWordIdx, "is-speaking", curDurMs);
+      }
+    }
+
     // Main Dock Recording flow
     var recBtn = container.querySelector("#btnRaRecord");
     var barsWrap = container.querySelector("#raLiveBars");
     var recTimer = container.querySelector("#raRecTimer");
     var raRecording = false;
+    var raStopping = false;
     var raBars = barsWrap ? Array.prototype.slice.call(barsWrap.querySelectorAll("span")) : [];
 
-    async function handleRaRecordingResult(rec) {
-      ui.raRec = rec;
+    function setRaSavingUi() {
       if (recBtn) {
         recBtn.classList.remove("is-recording");
+        recBtn.classList.add("is-saving");
         recBtn.disabled = true;
-        recBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Scoring passage...</span>';
+        recBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> <span>Saving &amp; scoring…</span>';
       }
       if (barsWrap) barsWrap.style.display = "none";
       if (recTimer) recTimer.style.display = "none";
       highlightWord(-1, "");
+    }
+
+    async function handleRaRecordingResult(rec) {
+      ui.raRec = rec;
+      ui.raSelectedWordIdx = null;
+      setRaSavingUi();
 
       try {
         var meta = getItemSubmissionMeta(ui, "read-aloud");
@@ -3480,17 +3772,37 @@
           callToast(ctx, "Microphone recording is unavailable in this browser.", "error");
           return;
         }
+        if (raStopping) return;
         if (raRecording) {
           raRecording = false;
-          var stopped = await eng.stopRecording("manual");
-          await handleRaRecordingResult(stopped);
+          raStopping = true;
+          setRaSavingUi();
+          try {
+            var stopped = await eng.stopRecording("manual");
+            if (!stopped && typeof eng.whenRecordingSettled === "function") {
+              stopped = await eng.whenRecordingSettled().catch(function () { return null; });
+            }
+            if (!stopped) throw new Error("No recording captured.");
+            await handleRaRecordingResult(stopped);
+          } catch (stopErr) {
+            raStopping = false;
+            if (recBtn) {
+              recBtn.classList.remove("is-recording", "is-saving");
+              recBtn.disabled = false;
+              recBtn.innerHTML = svgIcon("mic") + " <span>Record passage</span>";
+            }
+            callToast(ctx, (stopErr && stopErr.message) || "Could not save Read Aloud recording.", "error");
+          }
           return;
         }
         try {
           try { eng.stop(); } catch (_) {}
           try { eng.stopWordSlice(); } catch (_) {}
           stopUserTakePlayback();
+          raStopping = false;
           raRecording = true;
+          recBtn.disabled = false;
+          recBtn.classList.remove("is-saving");
           recBtn.classList.add("is-recording");
           recBtn.innerHTML = svgIcon("stop") + " <span>Stop &amp; score</span>";
           if (barsWrap) barsWrap.style.display = "inline-flex";
@@ -3513,13 +3825,18 @@
               highlightWord(estWordIdx, "is-active");
             },
             onAutoStop: async function (rec) {
+              if (raStopping) return;
               raRecording = false;
+              raStopping = true;
+              setRaSavingUi();
               await handleRaRecordingResult(rec);
             },
           });
         } catch (err) {
           raRecording = false;
-          recBtn.classList.remove("is-recording");
+          raStopping = false;
+          recBtn.disabled = false;
+          recBtn.classList.remove("is-recording", "is-saving");
           recBtn.innerHTML = svgIcon("mic") + " <span>Record passage</span>";
           if (barsWrap) barsWrap.style.display = "none";
           if (recTimer) recTimer.style.display = "none";

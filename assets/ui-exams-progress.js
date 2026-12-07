@@ -23,6 +23,7 @@
     celebrating: false,
     typeFallback: false,
     recording: false,
+    scoring: false,
     lastFeedback: null,
     itemShownAtMs: 0,
     attemptId: '',
@@ -231,6 +232,7 @@
     var map = {
       play: '<polygon points="6 3 20 12 6 21 6 3"/>',
       pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+      stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>',
       mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
       volume2: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
       check: '<polyline points="20 6 9 17 4 12"/>',
@@ -1270,7 +1272,23 @@
     }
   }
 
+  var _hwSampleAudio = null;
+
+  function stopHwSamplePlayback() {
+    if (_hwSampleAudio) {
+      try {
+        if (typeof _hwSampleAudio.pause === 'function') _hwSampleAudio.pause();
+        _hwSampleAudio.currentTime = 0;
+      } catch (_) {}
+      _hwSampleAudio = null;
+    }
+    if (_exam && _exam.micCheck) {
+      _exam.micCheck.playingSample = false;
+    }
+  }
+
   function stopExamAudioAndMic() {
+    stopHwSamplePlayback();
     var eng = root.SyfourAudioEngine;
     if (eng) {
       try { eng.stop(); } catch (_) {}
@@ -1361,6 +1379,7 @@
       currentAnswer: null,
       notepadText: '',
       pendingRetry: null,
+      lastItemRec: null,
       silenceWarnVisible: false,
       itemShownAtMs: 0,
       attemptId: '',
@@ -1369,8 +1388,11 @@
         tonePlayed: false,
         heardConfirmed: false,
         recording: false,
+        stopping: false,
+        playingSample: false,
         secondsLeft: 3,
         sampleUrl: null,
+        softTip: null,
         errorMsg: null
       },
       historyPushed: false,
@@ -1513,11 +1535,30 @@
           '</div>' +
           '<p class="card-sub" style="margin-bottom:12px;">Say <em>&ldquo;Testing my microphone one, two, three&rdquo;</em> and listen to how your headset sounds before the scored questions begin.</p>' +
           '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn ' + (mc.recording ? 'btn-danger' : 'btn-secondary') + ' btn-sm" id="btnHwRecord3s"' + (mc.recording ? ' disabled' : '') + '>' +
-              icon('mic') + '<span>' + (mc.recording ? 'Recording (' + mc.secondsLeft + 's)...' : (mc.sampleUrl ? 'Re-test mic (3s)' : 'Record 3-sec check')) + '</span>' +
+            '<button type="button" class="btn ' + (mc.recording ? 'btn-danger' : 'btn-secondary') + ' btn-sm" id="btnHwRecord3s"' + (mc.stopping ? ' disabled' : '') + '>' +
+              (mc.stopping
+                ? '<span class="spinner" aria-hidden="true"></span><span>Saving…</span>'
+                : (mc.recording
+                    ? icon('stop') + '<span>Stop now</span>'
+                    : icon('mic') + '<span>' + (mc.sampleUrl ? 'Re-test mic (3s)' : 'Record 3-sec check') + '</span>')) +
             '</button>' +
-            (mc.sampleUrl ? '<audio controls class="recorded-playback-audio" src="' + esc(mc.sampleUrl) + '"></audio>' : '') +
+            (!mc.recording && mc.sampleUrl
+              ? '<button type="button" class="btn btn-primary btn-sm" id="btnHwPlaySample">' +
+                  icon(mc.playingSample ? 'pause' : 'play') +
+                  '<span>' + (mc.playingSample ? 'Pause recording' : 'Play my recording') + '</span>' +
+                '</button>' +
+                '<audio controls class="recorded-playback-audio" id="hwSampleAudioEl" src="' + esc(mc.sampleUrl) + '"></audio>'
+              : '') +
           '</div>' +
+          (mc.recording
+            ? '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">' +
+                '<span class="chip chip-warn" id="hwMicCountdown" style="font-variant-numeric:tabular-nums;">Recording (' + mc.secondsLeft + 's)…</span>' +
+                '<div class="hw-mic-meter" aria-label="Live microphone input level">' +
+                  '<div class="hw-mic-meter-fill" id="hwMicLevelFill" style="width:0%"></div>' +
+                '</div>' +
+              '</div>'
+            : '') +
+          (mc.softTip && !mc.errorMsg ? '<div class="notice notice-info" id="hwMicSoftTip" style="margin-top:10px;"><span>' + esc(mc.softTip) + '</span></div>' : '') +
           (mc.errorMsg ? '<div class="notice notice-warn" style="margin-top:10px;"><span>' + esc(mc.errorMsg) + '</span></div>' : '') +
         '</div>';
     }
@@ -1587,35 +1628,111 @@
       };
     }
 
+    var hwAudioEl = document.getElementById('hwSampleAudioEl');
+    var hwPlayBtn = document.getElementById('btnHwPlaySample');
+    if (hwPlayBtn && mc.sampleUrl) {
+      var syncHwPlayBtn = function (playing) {
+        mc.playingSample = Boolean(playing);
+        hwPlayBtn.innerHTML = icon(playing ? 'pause' : 'play') + '<span>' + (playing ? 'Pause recording' : 'Play my recording') + '</span>';
+      };
+      if (hwAudioEl) {
+        hwAudioEl.onplay = function () {
+          _hwSampleAudio = hwAudioEl;
+          syncHwPlayBtn(true);
+        };
+        hwAudioEl.onpause = function () {
+          syncHwPlayBtn(false);
+        };
+        hwAudioEl.onended = function () {
+          syncHwPlayBtn(false);
+        };
+        hwAudioEl.onerror = function () {
+          syncHwPlayBtn(false);
+        };
+      }
+      hwPlayBtn.onclick = function () {
+        var target = document.getElementById('hwSampleAudioEl');
+        if (target && typeof target.play === 'function') {
+          if (!target.paused && !target.ended) {
+            if (typeof target.pause === 'function') target.pause();
+            syncHwPlayBtn(false);
+          } else {
+            _hwSampleAudio = target;
+            if (target.ended) {
+              try { target.currentTime = 0; } catch (_) {}
+            }
+            syncHwPlayBtn(true);
+            var playRes = target.play();
+            if (playRes && typeof playRes.catch === 'function') {
+              playRes.catch(function () { syncHwPlayBtn(false); });
+            }
+          }
+          return;
+        }
+        if (_hwSampleAudio && !_hwSampleAudio.paused) {
+          stopHwSamplePlayback();
+          syncHwPlayBtn(false);
+          return;
+        }
+        stopHwSamplePlayback();
+        if (typeof root.Audio === 'function') {
+          var a = new root.Audio(mc.sampleUrl);
+          _hwSampleAudio = a;
+          a.onended = function () { syncHwPlayBtn(false); };
+          a.onerror = function () { syncHwPlayBtn(false); };
+          syncHwPlayBtn(true);
+          var fp = a.play && a.play();
+          if (fp && typeof fp.catch === 'function') {
+            fp.catch(function () { syncHwPlayBtn(false); });
+          }
+        }
+      };
+    }
+
     var hwRecBtn = document.getElementById('btnHwRecord3s');
     if (hwRecBtn && root.SyfourAudioEngine) {
       hwRecBtn.onclick = function () {
-        if (mc.recording) return;
+        if (mc.recording) {
+          finishHwCheckRecording(ctx);
+          return;
+        }
+        stopHwSamplePlayback();
         mc.recording = true;
+        mc.stopping = false;
         mc.secondsLeft = 3;
         mc.errorMsg = null;
+        mc.softTip = null;
         renderHardwareCheckStage(ctx);
         root.SyfourAudioEngine.startRecording({
           playBeepFirst: false,
           maxDurationSec: 3,
           silenceAutoStopMs: 0,
           autoStopInitialSilence: false,
+          onLevel: function (level) {
+            var fill = document.getElementById('hwMicLevelFill');
+            if (fill) {
+              var pct = Math.max(0, Math.min(100, Math.round((Number(level) || 0) * 100)));
+              fill.style.width = pct + '%';
+            }
+          },
           onTick: function (elapsedSec) {
             if (!_exam) return;
             mc.secondsLeft = Math.max(0, Math.ceil(3 - elapsedSec));
-            var btn = document.getElementById('btnHwRecord3s');
-            if (btn) btn.querySelector('span').textContent = 'Recording (' + mc.secondsLeft + 's)...';
+            var cd = document.getElementById('hwMicCountdown');
+            if (cd) cd.textContent = 'Recording (' + mc.secondsLeft + 's)…';
           },
-          onAutoStop: function () {
-            finishHwCheckRecording(ctx);
+          onAutoStop: function (recResult) {
+            finishHwCheckRecording(ctx, recResult);
           }
         }).then(function (res) {
           if (res && res.cancelled) {
             mc.recording = false;
+            mc.stopping = false;
             renderHardwareCheckStage(ctx);
           }
         }).catch(function (err) {
           mc.recording = false;
+          mc.stopping = false;
           mc.errorMsg = (err && err.message) || 'Microphone permission denied. Allow mic access in browser settings.';
           renderHardwareCheckStage(ctx);
         });
@@ -1623,20 +1740,39 @@
     }
   }
 
-  function finishHwCheckRecording(ctx) {
+  function finishHwCheckRecording(ctx, preCapturedRec) {
     if (!_exam || !root.SyfourAudioEngine) return;
-    root.SyfourAudioEngine.stopRecording('hw_check').then(function (rec) {
-      if (!_exam) return;
+    if (_exam.micCheck.stopping && !preCapturedRec) return;
+    _exam.micCheck.stopping = true;
+    var recBtn = document.getElementById('btnHwRecord3s');
+    if (recBtn && !preCapturedRec) {
+      recBtn.disabled = true;
+      recBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Saving…</span>';
+    }
+    var recPromise = preCapturedRec
+      ? Promise.resolve(preCapturedRec)
+      : root.SyfourAudioEngine.stopRecording('hw_check');
+    Promise.resolve(recPromise).then(function (rec) {
+      if (!_exam || _exam.closing || _exam.phase !== 'mic_check') return;
       _exam.micCheck.recording = false;
+      _exam.micCheck.stopping = false;
       if (rec && rec.audioUrl) {
         _exam.micCheck.sampleUrl = rec.audioUrl;
+        _exam.micCheck.errorMsg = null;
+        if (rec.acousticMetrics && !rec.acousticMetrics.heardSpeech && (rec.acousticMetrics.peakRms || 0) < 0.006) {
+          _exam.micCheck.softTip = 'Mic volume sounded very soft — play back your recording to verify clarity.';
+        } else {
+          _exam.micCheck.softTip = null;
+        }
       } else {
+        _exam.micCheck.softTip = null;
         _exam.micCheck.errorMsg = 'Recording was too quiet or empty — please check your microphone input.';
       }
       renderHardwareCheckStage(ctx);
     }).catch(function () {
-      if (!_exam) return;
+      if (!_exam || _exam.closing || _exam.phase !== 'mic_check') return;
       _exam.micCheck.recording = false;
+      _exam.micCheck.stopping = false;
       renderHardwareCheckStage(ctx);
     });
   }
@@ -1669,6 +1805,7 @@
     _exam.skipTransitionOnce = false;
     _exam.paused = false;
     _exam.pendingRetry = null;
+    _exam.lastItemRec = null;
     _exam.silenceWarnVisible = false;
     _exam.submitting = false;
     _exam.itemShownAtMs = Date.now();
@@ -1909,18 +2046,28 @@
         _exam.phase = 'audio_loading';
         renderAudioBoxStatus('Preparing audio...', 'loading');
       },
-      onStart: function () {
+      onStart: function (durSec) {
         if (!_exam) return;
         _exam.phase = 'audio_playing';
         updatePhasePillDom();
         renderAudioBoxStatus('Playing stimulus audio...', 'playing');
+        var engState = eng && typeof eng.getState === 'function' ? eng.getState() : null;
+        var dur = (engState && Number(engState.durationSec) > 0) ? Number(engState.durationSec) : (Number(durSec) > 0 ? Number(durSec) : 0);
+        if (dur > 0) {
+          var timeEl = document.getElementById('examAudioTime');
+          if (timeEl) timeEl.textContent = fmtTime(0) + ' / ' + fmtTime(dur);
+        }
       },
-      onProgress: function (cur, dur) {
+      onProgress: function (frac, cur, dur) {
         if (!_exam) return;
         var fill = document.getElementById('examAudioFill');
         var timeEl = document.getElementById('examAudioTime');
-        if (fill && dur > 0) fill.style.width = Math.min(100, (cur / dur) * 100).toFixed(1) + '%';
-        if (timeEl) timeEl.textContent = fmtTime(cur) + ' / ' + fmtTime(dur || 0);
+        var total = Number(dur) || 0;
+        var pos = Number(cur) || 0;
+        var ratio = (typeof frac === 'number' && isFinite(frac)) ? frac : (total > 0 ? pos / total : 0);
+        var pct = Math.max(0, Math.min(100, ratio * 100));
+        if (fill) fill.style.width = pct.toFixed(1) + '%';
+        if (timeEl) timeEl.textContent = fmtTime(pos) + ' / ' + fmtTime(total);
       },
       onEnd: function () {
         if (!_exam || _exam.closing) return;
@@ -2020,13 +2167,15 @@
           onSilenceCleared: function () {
             updateSilenceGuardBar(false, 0, 3000);
           },
-          onAutoStop: function (reason) {
+          onAutoStop: function (recResult, reason) {
             if (!_exam || _exam.closing || _exam.submitting) return;
             updateSilenceGuardBar(false, 0, 3000);
-            if (reason === 'silence') {
+            var resolvedRec = (recResult && typeof recResult === 'object') ? recResult : null;
+            var stopReason = reason || (typeof recResult === 'string' ? recResult : (resolvedRec && resolvedRec.stopReason)) || '';
+            if (stopReason === 'silence_cutoff' || stopReason === 'initial_silence' || stopReason === 'silence') {
               toast(ctx, '3 seconds of silence detected — saving response.', 'ok');
             }
-            submitCurrentExamItem(ctx);
+            submitCurrentExamItem(ctx, resolvedRec);
           }
         });
       })
@@ -2081,12 +2230,41 @@
 
   function updateRecorderVisual(stateName, elapsedSec, maxSec) {
     var box = document.getElementById('examRecorder');
-    if (box) box.setAttribute('data-state', stateName);
+    if (box) {
+      box.setAttribute('data-state', stateName);
+      var micBtn = document.getElementById('btnExamMicAction');
+      var micIcon = box.querySelector('.mic-fab-icon');
+      var hintEl = box.querySelector('.recorder-hint');
+      if (micBtn) {
+        micBtn.disabled = stateName === 'saving';
+        micBtn.setAttribute('aria-label', stateName === 'saving' ? 'Saving recording' : (stateName === 'recording' ? 'Stop recording' : 'Finish speaking early'));
+      }
+      if (micIcon) {
+        var mode = stateName === 'saving' ? 'spinner' : (stateName === 'recording' ? 'stop' : 'mic');
+        if (micIcon.getAttribute('data-mode') !== mode) {
+          micIcon.setAttribute('data-mode', mode);
+          micIcon.innerHTML = mode === 'spinner'
+            ? '<span class="spinner" aria-hidden="true"></span>'
+            : icon(mode);
+        }
+      }
+      if (hintEl) {
+        hintEl.textContent = stateName === 'saving'
+          ? 'Processing audio — moving to next question…'
+          : (stateName === 'prep'
+            ? 'Microphone opens automatically right after the beep.'
+            : 'Tap the stop button when finished, or pause 3s to auto-save.');
+      }
+    }
     var timerEl = document.getElementById('examRecTimer');
     if (timerEl) timerEl.textContent = fmtTime(elapsedSec || 0) + ' / ' + fmtTime(maxSec || 0);
     var labelEl = document.getElementById('examRecLabel');
     if (labelEl) {
-      labelEl.textContent = stateName === 'recording' ? 'Recording your answer...' : (stateName === 'prep' ? 'Read prompt silently & prepare' : 'Ready');
+      labelEl.textContent = stateName === 'saving'
+        ? 'Saving & scoring your recording…'
+        : (stateName === 'recording'
+          ? 'Recording your answer...'
+          : (stateName === 'prep' ? 'Read prompt silently & prepare' : 'Ready'));
     }
   }
 
@@ -2129,6 +2307,11 @@
     if (!_exam) return;
     var pill = document.getElementById('examPhasePill');
     if (!pill) return;
+    if (_exam.submitting) {
+      pill.className = 'phase-pill phase-prep';
+      pill.textContent = 'Saving…';
+      return;
+    }
     var p = _exam.phase;
     pill.className = 'phase-pill ' + (p === 'prep' || p === 'recording_starting' ? 'phase-prep' : p === 'recording' ? 'phase-rec' : p.indexOf('audio') === 0 ? 'phase-listen' : 'phase-done');
     pill.textContent = p === 'prep' ? 'Preparation (' + _exam.prepLeft + 's)'
@@ -2299,15 +2482,29 @@
         bodyHtml = '<div class="passage-card">' + esc(item.passage) + '</div>';
       }
 
-      var recState = _exam.phase === 'recording' ? 'recording' : (_exam.phase === 'prep' ? 'prep' : 'idle');
+      var recState = _exam.submitting ? 'saving' : (_exam.phase === 'recording' ? 'recording' : (_exam.phase === 'prep' ? 'prep' : 'idle'));
+      var fabMode = recState === 'saving' ? 'spinner' : (recState === 'recording' ? 'stop' : 'mic');
+      var fabHtml = fabMode === 'spinner'
+        ? '<span class="spinner" aria-hidden="true"></span>'
+        : icon(fabMode);
+      var recLabelText = recState === 'saving'
+        ? 'Saving &amp; scoring your recording…'
+        : (_exam.phase === 'recording'
+          ? 'Recording your answer...'
+          : (_exam.phase === 'prep' ? 'Prepare your response' : 'Audio prompt stage'));
+      var recHintText = recState === 'saving'
+        ? 'Processing audio — moving to next question…'
+        : (_exam.phase === 'prep'
+          ? 'Microphone opens automatically right after the beep.'
+          : 'Tap the stop button when finished, or pause 3s to auto-save.');
       var recorderHtml =
         '<div class="recorder" id="examRecorder" data-state="' + recState + '" style="margin-top:16px;">' +
-          '<button type="button" class="mic-fab" id="btnExamMicAction" aria-label="Finish speaking early">' +
-            '<span class="mic-fab-icon">' + icon('mic') + '</span>' +
+          '<button type="button" class="mic-fab" id="btnExamMicAction" aria-label="' + (recState === 'saving' ? 'Saving recording' : (recState === 'recording' ? 'Stop recording' : 'Finish speaking early')) + '"' + (recState === 'saving' ? ' disabled' : '') + '>' +
+            '<span class="mic-fab-icon" data-mode="' + fabMode + '">' + fabHtml + '</span>' +
           '</button>' +
           '<div class="recorder-meta">' +
-            '<div class="recorder-label" id="examRecLabel">' + (_exam.phase === 'recording' ? 'Recording your answer...' : (_exam.phase === 'prep' ? 'Prepare your response' : 'Audio prompt stage')) + '</div>' +
-            '<div class="recorder-hint">' + (_exam.phase === 'prep' ? 'Microphone opens automatically right after the beep.' : 'Speak clearly — pauses over 3s auto-stop the microphone.') + '</div>' +
+            '<div class="recorder-label" id="examRecLabel">' + recLabelText + '</div>' +
+            '<div class="recorder-hint">' + recHintText + '</div>' +
             '<div class="recorder-live">' +
               '<span class="rec-timer" id="examRecTimer">0:00 / ' + fmtTime(spec.recordSeconds || 40) + '</span>' +
               '<div class="level-bars" id="examLevelBars"><span></span><span></span><span></span><span></span><span></span></div>' +
@@ -2882,7 +3079,9 @@
       '</div>' +
       '<div class="exam-footer-right">' +
         '<button type="button" class="btn btn-primary" id="btnExamNext"' + (_exam.submitting ? ' disabled' : '') + '>' +
-          '<span>' + nextLabel + '</span>' +
+          (_exam.submitting
+            ? '<span class="spinner" aria-hidden="true"></span><span>Saving…</span>'
+            : '<span>' + nextLabel + '</span>') +
         '</button>' +
       '</div>';
 
@@ -2894,7 +3093,54 @@
     }
   }
 
-  function submitCurrentExamItem(ctx) {
+  function setExamSavingUi(isSaving, ctx) {
+    if (!_exam) return;
+    var recBox = document.getElementById('examRecorder');
+    var micBtn = document.getElementById('btnExamMicAction');
+    var micIcon = recBox ? recBox.querySelector('.mic-fab-icon') : null;
+    var recLabel = document.getElementById('examRecLabel');
+    var recHint = recBox ? recBox.querySelector('.recorder-hint') : null;
+    var phasePill = document.getElementById('examPhasePill');
+    var nxtBtn = document.getElementById('btnExamNext');
+
+    if (isSaving) {
+      if (recBox) recBox.setAttribute('data-state', 'saving');
+      if (micBtn) {
+        micBtn.disabled = true;
+        micBtn.setAttribute('aria-label', 'Saving recording');
+      }
+      if (micIcon) {
+        micIcon.setAttribute('data-mode', 'spinner');
+        micIcon.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+      }
+      if (recLabel) recLabel.textContent = 'Saving & scoring your recording…';
+      if (recHint) recHint.textContent = 'Processing audio — moving to next question…';
+      if (phasePill) {
+        phasePill.className = 'phase-pill phase-prep';
+        phasePill.textContent = 'Saving…';
+      }
+      if (nxtBtn) {
+        nxtBtn.disabled = true;
+        nxtBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Saving…</span>';
+      }
+      return;
+    }
+
+    var eng = root.SyfourAudioEngine;
+    if ((_exam.phase === 'recording' || _exam.phase === 'recording_starting') && (!eng || !eng.isRecording || !eng.isRecording())) {
+      _exam.phase = 'ready';
+    }
+    var items = _exam.blueprint.items || [];
+    var entry = items[_exam.currentIndex];
+    var maxSec = (entry && entry.spec && entry.spec.recordSeconds) || 40;
+    var elapsed = Math.max(0, maxSec - (_exam.itemLeft || 0));
+    var fallbackState = _exam.phase === 'recording' ? 'recording' : (_exam.phase === 'prep' ? 'prep' : 'idle');
+    updateRecorderVisual(fallbackState, elapsed, maxSec);
+    updatePhasePillDom();
+    renderExamFooter(ctx);
+  }
+
+  function submitCurrentExamItem(ctx, preCapturedRec) {
     if (!_exam || _exam.submitting || _exam.closing) return Promise.resolve();
     var items = _exam.blueprint.items || [];
     var entry = items[_exam.currentIndex];
@@ -2904,19 +3150,33 @@
     var st = getState(ctx);
     _exam.submitting = true;
     updateSilenceGuardBar(false, 0, 3000);
+    setExamSavingUi(true, ctx);
 
     var eng = root.SyfourAudioEngine;
     var isSpeakingRec = spec.modality === 'speaking' || item.type === 'answer_short_question';
 
     var recPromise = Promise.resolve(null);
-    if (isSpeakingRec && eng) {
-      recPromise = Promise.resolve()
-        .then(function () { return eng.isRecording && eng.isRecording() ? eng.stopRecording('next') : eng.whenRecordingSettled(); })
-        .catch(function () { return null; });
+    if (isSpeakingRec) {
+      if (preCapturedRec && preCapturedRec.base64) {
+        recPromise = Promise.resolve(preCapturedRec);
+      } else if (_exam.lastItemRec && _exam.lastItemRec.itemId === item.id && _exam.lastItemRec.rec && _exam.lastItemRec.rec.base64) {
+        recPromise = Promise.resolve(_exam.lastItemRec.rec);
+      } else if (eng) {
+        recPromise = Promise.resolve()
+          .then(function () {
+            if (eng.isRecording && eng.isRecording()) return eng.stopRecording('next');
+            if (typeof eng.whenRecordingSettled === 'function') return eng.whenRecordingSettled();
+            return null;
+          })
+          .catch(function () { return null; });
+      }
     }
 
     return recPromise.then(function (rec) {
       if (!_exam || _exam.closing) return;
+      if (isSpeakingRec && (_exam.phase === 'recording' || _exam.phase === 'recording_starting')) {
+        _exam.phase = 'ready';
+      }
       var typed = typeof _exam.currentAnswer === 'string' ? _exam.currentAnswer.trim() : _exam.currentAnswer;
       var nextIdx = Math.min(_exam.currentIndex + 1, items.length);
 
@@ -2925,6 +3185,9 @@
           url: rec.audioUrl,
           recordingId: rec.recordingId || null
         };
+      }
+      if (rec && rec.base64) {
+        _exam.lastItemRec = { itemId: item.id, rec: rec };
       }
 
       var latencyMs = _exam.itemShownAtMs ? Math.max(0, Date.now() - _exam.itemShownAtMs) : 0;
@@ -2957,19 +3220,24 @@
       _exam.pendingRetry = { payload: payload, itemId: item.id, rec: rec };
       return executeSubmissionPayload(payload, ctx);
     }).catch(function (err) {
-      if (_exam) _exam.submitting = false;
+      if (_exam) {
+        _exam.submitting = false;
+        setExamSavingUi(false, ctx);
+      }
       toast(ctx, (err && err.message) || 'Could not submit response.', 'err');
     });
   }
 
   function executeSubmissionPayload(payload, ctx) {
     if (!_exam || _exam.closing) return Promise.resolve();
+    _exam.submitting = true;
     return api(ctx, '/api/exam/' + encodeURIComponent(_exam.examId) + '/submit', {
       method: 'POST',
       body: payload
     }).then(function (res) {
       if (!_exam || _exam.closing) return;
       _exam.pendingRetry = null;
+      _exam.lastItemRec = null;
       _exam.submitting = false;
       if (res && res.evaluation) _exam.evaluations[payload.itemId] = res.evaluation;
       if (res && res.rootIntelligence && ctx && ctx.state && ctx.state.dashboard) {
@@ -2993,6 +3261,7 @@
         return;
       }
       _exam.pendingRetry = null;
+      setExamSavingUi(false, ctx);
       toast(ctx, err.message || 'Submission failed — please retry.', 'err');
     });
   }
@@ -4211,15 +4480,25 @@
 
       var inputControlHtml = '';
       if (dp.mode === 'speak_word' && !_drillUi.typeFallback) {
+        var drillState = _drillUi.scoring ? 'saving' : (_drillUi.recording ? 'recording' : 'idle');
+        var drillBtnHtml = _drillUi.scoring
+          ? '<span class="spinner" aria-hidden="true"></span>'
+          : icon(_drillUi.recording ? 'stop' : 'mic');
+        var drillLabel = _drillUi.scoring
+          ? 'Scoring recording…'
+          : (_drillUi.recording ? 'Listening — tap again to stop &amp; check' : 'Tap mic &amp; speak clearly');
+        var drillHint = _drillUi.scoring
+          ? 'Transcribing & checking pronunciation…'
+          : (dp.hint || '');
         inputControlHtml =
           '<div class="stack-xs">' +
-            '<div class="recorder recorder-compact" id="drillMicBox" data-state="' + (_drillUi.recording ? 'recording' : 'idle') + '">' +
-              '<button type="button" class="mic-fab" id="btnDrillMicRecord" aria-label="Speak mistake drill">' +
-                '<span class="mic-fab-icon">' + icon('mic') + '</span>' +
+            '<div class="recorder recorder-compact" id="drillMicBox" data-state="' + drillState + '">' +
+              '<button type="button" class="mic-fab" id="btnDrillMicRecord" aria-label="' + (_drillUi.scoring ? 'Scoring recording' : (_drillUi.recording ? 'Stop mistake drill recording' : 'Speak mistake drill')) + '"' + (_drillUi.scoring ? ' disabled' : '') + '>' +
+                '<span class="mic-fab-icon">' + drillBtnHtml + '</span>' +
               '</button>' +
               '<div class="recorder-meta">' +
-                '<div class="recorder-label">' + (_drillUi.recording ? 'Listening — tap again to stop &amp; check' : 'Tap mic &amp; speak clearly') + '</div>' +
-                '<div class="recorder-hint">' + esc(dp.hint || '') + '</div>' +
+                '<div class="recorder-label">' + drillLabel + '</div>' +
+                '<div class="recorder-hint">' + esc(drillHint) + '</div>' +
               '</div>' +
             '</div>' +
             '<button type="button" class="link-btn" id="btnDrillCantSpeak" style="align-self:flex-start;">Can&rsquo;t speak right now? Type instead</button>' +
@@ -4386,6 +4665,8 @@
         _drillUi.completedCount = 0;
         _drillUi.xpEarned = 0;
         _drillUi.typeFallback = false;
+        _drillUi.recording = false;
+        _drillUi.scoring = false;
         _drillUi.lastFeedback = null;
         _drillUi.itemShownAtMs = Date.now();
         _drillUi.attemptId = makeAttemptId('mistake_' + ((_drillUi.queue[0] && _drillUi.queue[0].id) || 'drill'));
@@ -4408,6 +4689,7 @@
         if (root.SyfourAudioEngine && _drillUi.recording) root.SyfourAudioEngine.cancelRecording();
         _drillUi.active = false;
         _drillUi.recording = false;
+        _drillUi.scoring = false;
         _drillUi.confidence = null;
         renderMistakeBankTab(container, ctx);
       };
@@ -4418,6 +4700,7 @@
       cantBtn.onclick = function () {
         if (root.SyfourAudioEngine && _drillUi.recording) root.SyfourAudioEngine.cancelRecording();
         _drillUi.recording = false;
+        _drillUi.scoring = false;
         _drillUi.typeFallback = true;
         renderMistakeBankTab(container, ctx);
       };
@@ -4435,9 +4718,10 @@
     if (micRecBtn && root.SyfourAudioEngine) {
       micRecBtn.onclick = function () {
         var curM = _drillUi.queue[_drillUi.index];
-        if (!curM) return;
+        if (!curM || _drillUi.scoring) return;
         if (!_drillUi.recording) {
           _drillUi.recording = true;
+          _drillUi.scoring = false;
           _drillUi.lastFeedback = null;
           renderMistakeBankTab(container, ctx);
           root.SyfourAudioEngine.startRecording({
@@ -4445,11 +4729,17 @@
             maxDurationSec: 8,
             silenceAutoStopMs: 2500,
             autoStopInitialSilence: false,
-            onAutoStop: function () {
-              stopAndCheckDrillAudio(curM, container, ctx);
+            onAutoStop: function (recResult) {
+              stopAndCheckDrillAudio(curM, container, ctx, recResult);
+            }
+          }).then(function (res) {
+            if (res && res.cancelled) {
+              _drillUi.recording = false;
+              renderMistakeBankTab(container, ctx);
             }
           }).catch(function () {
             _drillUi.recording = false;
+            _drillUi.scoring = false;
             _drillUi.typeFallback = true;
             toast(ctx, 'Mic unavailable — switched to typed practice.', 'err');
             renderMistakeBankTab(container, ctx);
@@ -4495,6 +4785,8 @@
         _drillUi.completedCount = 0;
         _drillUi.xpEarned = 0;
         _drillUi.typeFallback = false;
+        _drillUi.recording = false;
+        _drillUi.scoring = false;
         _drillUi.lastFeedback = null;
         _drillUi.itemShownAtMs = Date.now();
         _drillUi.attemptId = makeAttemptId('mistake_' + m.id);
@@ -4533,11 +4825,21 @@
     });
   }
 
-  function stopAndCheckDrillAudio(mistake, container, ctx) {
-    if (!root.SyfourAudioEngine || !_drillUi.recording) return;
+  function stopAndCheckDrillAudio(mistake, container, ctx, preCapturedRec) {
+    if (!root.SyfourAudioEngine || _drillUi.scoring) return;
+    if (!_drillUi.recording && !preCapturedRec) return;
     _drillUi.recording = false;
-    root.SyfourAudioEngine.stopRecording('drill').then(function (rec) {
+    _drillUi.scoring = true;
+    _drillUi.lastFeedback = null;
+    renderMistakeBankTab(container, ctx);
+
+    var recPromise = (preCapturedRec && typeof preCapturedRec === 'object')
+      ? Promise.resolve(preCapturedRec)
+      : root.SyfourAudioEngine.stopRecording('drill');
+
+    Promise.resolve(recPromise).then(function (rec) {
       if (!rec || !rec.base64) {
+        _drillUi.scoring = false;
         _drillUi.lastFeedback = { passed: false, text: 'No audio captured — speak clearly into your microphone or type instead.' };
         renderMistakeBankTab(container, ctx);
         return;
@@ -4550,6 +4852,7 @@
         return submitMistakeDrillAttempt(mistake, text, container, ctx);
       });
     }).catch(function (err) {
+      _drillUi.scoring = false;
       _drillUi.lastFeedback = { passed: false, text: (err && err.message) || 'Could not evaluate audio.' };
       renderMistakeBankTab(container, ctx);
     });
@@ -4573,6 +4876,7 @@
       method: 'POST',
       body: body
     }).then(function (res) {
+      _drillUi.scoring = false;
       if (st.dashboard && Array.isArray(res.mistakes)) {
         st.dashboard.mistakes = res.mistakes;
         var due = res.mistakes.filter(function (x) { return !x.resolved; }).length;
@@ -4601,12 +4905,14 @@
       _drillUi.confidence = null;
       renderMistakeBankTab(container, ctx);
     }).catch(function (err) {
+      _drillUi.scoring = false;
       _drillUi.lastFeedback = { passed: false, text: err.message || 'Check failed — retry.' };
       renderMistakeBankTab(container, ctx);
     });
   }
 
   function advanceDrillSprint(container, ctx) {
+    _drillUi.scoring = false;
     if (_drillUi.index + 1 >= _drillUi.queue.length) {
       _drillUi.active = false;
       _drillUi.celebrating = true;

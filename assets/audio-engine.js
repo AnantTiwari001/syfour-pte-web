@@ -324,6 +324,366 @@
     return out;
   }
 
+  function countWordSyllables(word) {
+    var parts = String(word || "").toLowerCase().split(/[-/]+/);
+    var total = 0;
+    var countedParts = 0;
+    for (var i = 0; i < parts.length; i += 1) {
+      var p = parts[i].replace(/[^a-z]/g, "");
+      if (!p) continue;
+      countedParts += 1;
+      var vg = p.match(/[aeiouy]+/g);
+      var syl = vg ? vg.length : 1;
+      if (syl > 1 && /[^aeiouy]e$/.test(p) && !/[^aeiouy]le$/.test(p)) {
+        syl -= 1;
+      } else if (syl > 1 && /ed$/.test(p) && !/[td]ed$/.test(p)) {
+        syl -= 1;
+      }
+      total += Math.max(1, syl);
+    }
+    return countedParts > 0 ? Math.max(1, total) : 1;
+  }
+
+  function fallbackProportionalAlignment(tokens, weights, startMs, endMs) {
+    var n = tokens.length;
+    if (n === 0) return [];
+    var sBase = Math.max(0, Math.round(startMs || 0));
+    var eBase = Math.max(sBase + n * 35, Math.round(endMs || 0));
+    var span = Math.max(1, eBase - sBase);
+    var totalW = 0;
+    for (var i = 0; i < n; i += 1) totalW += weights[i] > 0 ? weights[i] : 1;
+    if (!(totalW > 0)) totalW = n;
+    var out = [];
+    var cursor = sBase;
+    for (var k = 0; k < n; k += 1) {
+      var w = weights[k] > 0 ? weights[k] : 1;
+      var next = k === n - 1 ? eBase : Math.round(cursor + (w / totalW) * span);
+      var sMs = clamp(Math.round(cursor), 0, Math.max(0, eBase - 35));
+      var eMs = Math.max(sMs + 35, next);
+      out.push({ w: tokens[k], i: k, s: sMs, e: eMs });
+      cursor = next;
+    }
+    return out;
+  }
+
+  /**
+   * Align a list of words to an AudioBuffer via dynamic programming over 10ms smoothed RMS
+   * energy frames, keeping <90ms intra-word plosive closures inside words and snapping word
+   * boundaries onto >=90ms pauses and local energy minima.
+   * Returns Array<{ w, i, s, e }> with s/e in integer milliseconds.
+   */
+  function alignWordsToBufferDp(audioBuffer, words) {
+    var tokens = tokenizeWords(words);
+    var n = tokens.length;
+    if (!audioBuffer || typeof audioBuffer.getChannelData !== "function" || n === 0) {
+      return [];
+    }
+    var pcm = audioBuffer.getChannelData(0);
+    if (!pcm || pcm.length === 0) return [];
+
+    var sr = Number(audioBuffer.sampleRate) > 0 ? Number(audioBuffer.sampleRate) : 24000;
+    var durationSec = Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0
+      ? audioBuffer.duration
+      : pcm.length / sr;
+    var durationMs = Math.max(0, Math.round(durationSec * 1000));
+    if (durationMs <= 0) return [];
+
+    // 1. Compute 10ms RMS frames, apply 3-tap [0.25, 0.5, 0.25] smoothing, normalize by peak
+    var step = Math.max(64, Math.round(sr * 0.010));
+    var raw = [];
+    for (var off = 0; off < pcm.length; off += step) {
+      var end = Math.min(pcm.length, off + step);
+      var count = end - off;
+      var sum = 0;
+      for (var j = off; j < end; j += 1) {
+        var v = pcm[j];
+        sum += v * v;
+      }
+      raw.push(Math.sqrt(sum / Math.max(1, count)));
+    }
+    var len = raw.length;
+    if (len === 0) return [];
+
+    var sm = new Float64Array(len);
+    var peak = 0;
+    for (var f = 0; f < len; f += 1) {
+      var prevVal = f > 0 ? raw[f - 1] : raw[f];
+      var nextVal = f + 1 < len ? raw[f + 1] : raw[f];
+      var sVal = 0.25 * prevVal + 0.5 * raw[f] + 0.25 * nextVal;
+      sm[f] = sVal;
+      if (sVal > peak) peak = sVal;
+    }
+
+    var weights = new Float64Array(n);
+    var minDurs = new Int32Array(n);
+    for (var k = 0; k < n; k += 1) {
+      var syl = countWordSyllables(tokens[k]);
+      var cleanLen = tokens[k].toLowerCase().replace(/[^a-z0-9]/g, "").length;
+      weights[k] = 0.30 + syl * 0.85 + cleanLen * 0.05;
+      minDurs[k] = clamp(syl * 14, 12, 42);
+    }
+
+    if (!(peak > 1e-9)) {
+      return fallbackProportionalAlignment(tokens, weights, 0, durationMs);
+    }
+
+    var normPeak = peak || 1;
+    var norm = new Float64Array(len);
+    for (var f = 0; f < len; f += 1) {
+      norm[f] = sm[f] / normPeak;
+    }
+
+    // 2. Trim leading (norm < 0.035) and trailing (norm < 0.030) silence frames to [s0, eN]
+    var s0 = 0;
+    while (s0 < len && norm[s0] < 0.035) s0 += 1;
+    if (s0 >= len) {
+      return fallbackProportionalAlignment(tokens, weights, 0, durationMs);
+    }
+    var eN = len - 1;
+    while (eN > s0 && norm[eN] < 0.030) eN -= 1;
+    s0 = Math.max(0, s0 - 1);
+    eN = Math.min(len - 1, eN + 2);
+
+    var spanFrames = eN - s0;
+    if (spanFrames <= 0 || spanFrames < n) {
+      return fallbackProportionalAlignment(tokens, weights, s0 * 10, Math.max((s0 + 1) * 10, eN * 10 || durationMs));
+    }
+
+    // 3. Compute silence-run lengths silLen[f] (norm < 0.04); only runs >= 9 (>=90ms) are pauses
+    var silLen = new Int32Array(len);
+    var scanIdx = 0;
+    while (scanIdx < len) {
+      if (norm[scanIdx] < 0.04) {
+        var runEnd = scanIdx + 1;
+        while (runEnd < len && norm[runEnd] < 0.04) runEnd += 1;
+        var runLen = runEnd - scanIdx;
+        for (var r = scanIdx; r < runEnd; r += 1) {
+          silLen[r] = runLen;
+        }
+        scanIdx = runEnd;
+      } else {
+        silLen[scanIdx] = 0;
+        scanIdx += 1;
+      }
+    }
+
+    var active = new Uint8Array(len);
+    for (var f = 0; f < len; f += 1) {
+      active[f] = silLen[f] >= 9 ? 0 : 1;
+    }
+
+    // 4. Ensure total minDurFrames doesn't exceed eN - s0 by scaling down proportionally
+    var sumMin = 0;
+    for (var k = 0; k < n; k += 1) sumMin += minDurs[k];
+    if (sumMin > spanFrames) {
+      var scale = spanFrames / sumMin;
+      var running = 0;
+      for (var k = 0; k < n; k += 1) {
+        var scaled = Math.max(1, Math.floor(minDurs[k] * scale));
+        minDurs[k] = scaled;
+        running += scaled;
+      }
+      while (running > spanFrames) {
+        var reduced = false;
+        for (var k = 0; k < n && running > spanFrames; k += 1) {
+          if (minDurs[k] > 1) {
+            minDurs[k] -= 1;
+            running -= 1;
+            reduced = true;
+          }
+        }
+        if (!reduced) break;
+      }
+    }
+
+    var preMin = new Int32Array(n + 1);
+    for (var k = 0; k < n; k += 1) preMin[k + 1] = preMin[k] + minDurs[k];
+    var remMin = new Int32Array(n + 1);
+    for (var k = n - 1; k >= 0; k -= 1) remMin[k] = remMin[k + 1] + minDurs[k];
+
+    // 5. Project cumulative weights onto cumAct across [s0, eN) to get preds[0..n]
+    var cumAct = new Int32Array(len + 1);
+    for (var f = 0; f < len; f += 1) {
+      cumAct[f + 1] = cumAct[f] + active[f];
+    }
+    var totalAct = cumAct[eN] - cumAct[s0];
+    if (totalAct <= 0) {
+      for (var f = s0; f < eN; f += 1) active[f] = 1;
+      for (var f = 0; f < len; f += 1) cumAct[f + 1] = cumAct[f] + active[f];
+      totalAct = Math.max(1, cumAct[eN] - cumAct[s0]);
+    }
+
+    var cumWeights = new Float64Array(n + 1);
+    for (var k = 0; k < n; k += 1) cumWeights[k + 1] = cumWeights[k] + weights[k];
+    var totalWeight = cumWeights[n] || n;
+
+    var preds = new Int32Array(n + 1);
+    preds[0] = s0;
+    preds[n] = eN;
+    var actCursor = s0;
+    for (var k = 1; k < n; k += 1) {
+      var targetAct = cumAct[s0] + (cumWeights[k] / totalWeight) * totalAct;
+      while (actCursor < eN && cumAct[actCursor] < targetAct) {
+        actCursor += 1;
+      }
+      preds[k] = clamp(actCursor, s0 + preMin[k], eN - remMin[k]);
+    }
+
+    // 6. Dynamic programming over boundaries k = 1..n
+    var dp = new Array(n + 1);
+    dp[0] = [{ f: s0, cost: 0, prev: -1 }];
+
+    for (var k = 1; k <= n; k += 1) {
+      var prevLayer = dp[k - 1];
+      var md = minDurs[k - 1];
+      var expAct = (weights[k - 1] / totalWeight) * totalAct;
+      var denom = Math.max(6, expAct);
+
+      var cands = [];
+      if (k === n) {
+        cands.push(eN);
+      } else {
+        var minB = s0 + preMin[k];
+        var maxB = eN - remMin[k];
+        var lo = Math.max(minB, preds[k] - 90);
+        var hi = Math.min(maxB, preds[k] + 90);
+        if (lo > hi) {
+          lo = minB;
+          hi = maxB;
+        }
+        for (var c = lo; c <= hi; c += 1) {
+          if (
+            c === preds[k] ||
+            silLen[c] >= 4 ||
+            (c > 0 && c + 1 < len && norm[c] <= norm[c - 1] && norm[c] <= norm[c + 1])
+          ) {
+            cands.push(c);
+          }
+        }
+        if (cands.length === 0) {
+          cands.push(clamp(preds[k], lo, hi));
+        }
+      }
+
+      var cur = [];
+      for (var ci = 0; ci < cands.length; ci += 1) {
+        var c = cands[ci];
+        var silBonus = (k < n && silLen[c] >= 7) ? -Math.min(0.85, (silLen[c] - 5) * 0.10) : 0;
+        var vCost = k === n ? 0 : norm[c] * 3.0 + silBonus;
+        var drift = k === n ? 0 : Math.pow((c - preds[k]) / 42, 2) * 0.25;
+
+        var bestCost = Infinity;
+        var bestPrev = -1;
+        for (var pi = 0; pi < prevLayer.length; pi += 1) {
+          var pState = prevLayer[pi];
+          var p = pState.f;
+          if (c - p < md) continue;
+          var actSpan = Math.max(1, cumAct[c] - cumAct[p]);
+          var ratio = actSpan / denom;
+          if (ratio < 0.52 || ratio > 1.95) continue;
+          var stretch = Math.pow(Math.log(ratio), 2) * 2.1;
+          var total = pState.cost + vCost + drift + stretch;
+          if (total < bestCost) {
+            bestCost = total;
+            bestPrev = pi;
+          }
+        }
+        if (bestPrev >= 0) {
+          cur.push({ f: c, cost: bestCost, prev: bestPrev });
+        }
+      }
+
+      if (cur.length === 0) {
+        var fbCands = cands.slice();
+        if (k < n) {
+          var predClamped = clamp(preds[k], s0 + preMin[k], eN - remMin[k]);
+          if (fbCands.indexOf(predClamped) < 0) fbCands.push(predClamped);
+        }
+        for (var ci = 0; ci < fbCands.length; ci += 1) {
+          var c = fbCands[ci];
+          var silBonus = (k < n && silLen[c] >= 7) ? -Math.min(0.85, (silLen[c] - 5) * 0.10) : 0;
+          var vCost = k === n ? 0 : norm[c] * 3.0 + silBonus;
+          var drift = k === n ? 0 : Math.pow((c - preds[k]) / 42, 2) * 0.25;
+          var bestCost = Infinity;
+          var bestPrev = -1;
+          for (var pi = 0; pi < prevLayer.length; pi += 1) {
+            var pState = prevLayer[pi];
+            var p = pState.f;
+            if (c - p < md) continue;
+            var actSpan = Math.max(1, cumAct[c] - cumAct[p]);
+            var ratio = clamp(actSpan / denom, 0.1, 10.0);
+            var stretch = Math.pow(Math.log(ratio), 2) * 2.1 + 4.0;
+            var total = pState.cost + vCost + drift + stretch;
+            if (total < bestCost) {
+              bestCost = total;
+              bestPrev = pi;
+            }
+          }
+          if (bestPrev >= 0) {
+            cur.push({ f: c, cost: bestCost, prev: bestPrev });
+          }
+        }
+      }
+
+      if (cur.length === 0) {
+        var byFrame = new Map();
+        var minAllowed = k === n ? eN : s0 + preMin[k];
+        var maxAllowed = k === n ? eN : eN - remMin[k];
+        for (var pi = 0; pi < prevLayer.length; pi += 1) {
+          var pState = prevLayer[pi];
+          var targetF = k === n ? eN : clamp(Math.max(pState.f + md, preds[k]), minAllowed, maxAllowed);
+          var actSpan = Math.max(1, cumAct[targetF] - cumAct[pState.f]);
+          var ratio = clamp(actSpan / denom, 0.1, 10.0);
+          var total = pState.cost + Math.pow(Math.log(ratio), 2) * 2.1 + 8.0;
+          var existing = byFrame.get(targetF);
+          if (!existing || total < existing.cost) {
+            byFrame.set(targetF, { f: targetF, cost: total, prev: pi });
+          }
+        }
+        cur = Array.from(byFrame.values());
+      }
+
+      dp[k] = cur;
+    }
+
+    var b = new Array(n + 1);
+    var lastLayer = dp[n];
+    var bestEndIdx = 0;
+    for (var li = 1; li < lastLayer.length; li += 1) {
+      if (lastLayer[li].cost < lastLayer[bestEndIdx].cost) bestEndIdx = li;
+    }
+    var traceIdx = bestEndIdx;
+    for (var k = n; k >= 0; k -= 1) {
+      var st = dp[k][traceIdx];
+      b[k] = st.f;
+      traceIdx = st.prev;
+    }
+
+    // 7. Trim leading (norm < 0.030) and trailing (norm < 0.025) silence inside each [b[k], b[k+1]]
+    var out = [];
+    for (var k = 0; k < n; k += 1) {
+      var rawWs = b[k];
+      var rawWe = b[k + 1];
+      var ws = rawWs;
+      var we = rawWe;
+      while (ws < we && norm[ws] < 0.030) ws += 1;
+      while (we > ws && norm[we] < 0.025) we -= 1;
+      if (ws >= rawWe) {
+        ws = rawWs;
+        we = rawWe;
+      }
+      var sMs = ws * 10;
+      var eMs = Math.max(sMs + 35, we * 10);
+      out.push({
+        w: tokens[k],
+        i: k,
+        s: sMs,
+        e: eMs
+      });
+    }
+    return out;
+  }
+
   function normalizeTimingsPayload(raw, fallbackDurationMs) {
     if (!raw || typeof raw !== "object") return null;
     var rawWords = Array.isArray(raw.words) ? raw.words : Array.isArray(raw) ? raw : null;
@@ -616,6 +976,7 @@
     var bufferInFlight = new Map();    // Map<string, Promise<AudioBuffer>>
     var timingsCache = new Map();      // Map<string, TimingManifest>
     var timingsInFlight = new Map();   // Map<string, Promise<TimingManifest|null>>
+    var dpAlignmentCache = typeof WeakMap === "function" ? new WeakMap() : null; // WeakMap<AudioBuffer, Map<string, Array>>
     var manifestData = null;
     var manifestPromise = null;
     var cacheHits = 0;
@@ -894,12 +1255,39 @@
       }
     }
 
+    function alignWordsToBuffer(audioBuffer, words) {
+      var tokens = tokenizeWords(words);
+      if (!audioBuffer || typeof audioBuffer.getChannelData !== "function" || tokens.length === 0) {
+        return [];
+      }
+      var joinedKey = tokens.join(" ");
+      var byWords = null;
+      if (dpAlignmentCache && (typeof audioBuffer === "object" || typeof audioBuffer === "function")) {
+        byWords = dpAlignmentCache.get(audioBuffer);
+        if (byWords && byWords.has(joinedKey)) {
+          return byWords.get(joinedKey);
+        }
+      }
+      var aligned = alignWordsToBufferDp(audioBuffer, tokens);
+      if (aligned && aligned.length > 0 && dpAlignmentCache && (typeof audioBuffer === "object" || typeof audioBuffer === "function")) {
+        if (!byWords) {
+          byWords = new Map();
+          dpAlignmentCache.set(audioBuffer, byWords);
+        }
+        byWords.set(joinedKey, aligned);
+      }
+      return aligned;
+    }
+
     function buildFallbackTimings(audioBuffer, text) {
       if (!audioBuffer || !text) return null;
       var words = tokenizeWords(text);
       if (words.length === 0) return null;
-      var islands = detectSpeechIslands(audioBuffer, 20);
-      var aligned = alignWordsToIslands(words, islands, audioBuffer.duration);
+      var aligned = alignWordsToBuffer(audioBuffer, words);
+      if (!aligned || aligned.length !== words.length) {
+        var islands = detectSpeechIslands(audioBuffer, 20);
+        aligned = alignWordsToIslands(words, islands, audioBuffer.duration);
+      }
       return {
         durationMs: Math.round(audioBuffer.duration * 1000),
         words: aligned,
@@ -964,6 +1352,7 @@
     function clearCache() {
       bufferCache.clear();
       timingsCache.clear();
+      dpAlignmentCache = typeof WeakMap === "function" ? new WeakMap() : null;
     }
 
     function getCacheStats() {
@@ -1570,6 +1959,28 @@
         state.timings = loadedTimings;
         state.durationSec = buffer.duration;
 
+        var wordTokens =
+          state.timings && Array.isArray(state.timings.words) && state.timings.words.length > 0
+            ? state.timings.words
+                .map(function (item) {
+                  return item && item.w != null ? String(item.w).trim() : "";
+                })
+                .filter(Boolean)
+            : opts.text
+              ? tokenizeWords(opts.text)
+              : null;
+        if (wordTokens && wordTokens.length > 0 && activeBuffer && typeof activeBuffer.getChannelData === "function") {
+          var alignedWords = alignWordsToBuffer(activeBuffer, wordTokens);
+          if (alignedWords && alignedWords.length === wordTokens.length) {
+            state.timings = {
+              durationMs: Math.round(activeBuffer.duration * 1000),
+              words: alignedWords,
+              speakerTurns: state.timings && state.timings.speakerTurns ? state.timings.speakerTurns : undefined,
+              source: "dp"
+            };
+          }
+        }
+
         if (typeof opts.onStart === "function") {
           try { opts.onStart(buffer.duration, buffer); } catch (_e) {}
         }
@@ -1582,7 +1993,7 @@
           notifyState();
           return { status: "error", error: "playback_start_failed" };
         }
-        return { status: "playing", durationSec: buffer.duration, buffer: buffer, timings: loadedTimings };
+        return { status: "playing", durationSec: buffer.duration, buffer: buffer, timings: state.timings };
       } catch (err) {
         // CRITICAL: check cancellation in catch{} so Pause/Stop NEVER triggers fallback audio!
         if (isStale()) return { status: "cancelled" };
@@ -1801,8 +2212,8 @@
       }
 
       var clampedRate = clamp(Number(rate != null ? rate : 1.0), 0.5, 2.0);
-      var padBefore = Number.isFinite(Number(opts.padBeforeSec)) ? Number(opts.padBeforeSec) : 0.020;
-      var padAfter = Number.isFinite(Number(opts.padAfterSec)) ? Number(opts.padAfterSec) : 0.045;
+      var padBefore = opts.padBeforeSec != null && Number.isFinite(Number(opts.padBeforeSec)) ? Number(opts.padBeforeSec) : 0.008;
+      var padAfter = opts.padAfterSec != null && Number.isFinite(Number(opts.padAfterSec)) ? Number(opts.padAfterSec) : 0.028;
       var sSec = Math.max(0, (Number(startMs) || 0) / 1000 - padBefore);
       var eSec = Math.min(audioBuffer.duration, (Number(endMs) || 0) / 1000 + padAfter);
       if (eSec <= sSec + 0.04) {
@@ -1865,7 +2276,7 @@
     }
 
     /**
-     * Instantly slice [startMs - 20ms, endMs + 45ms] from a preloaded passage AudioBuffer
+     * Instantly slice [startMs - 8ms, endMs + 28ms] from a preloaded passage AudioBuffer
      * with a 10ms anti-click linear gain ramp. Zero extra network bytes, <10ms latency!
      */
     async function playWordSlice(urlOrClipOrBuffer, startMs, endMs, rate, options) {
@@ -1931,13 +2342,16 @@
 
     /**
      * Fallback alignment when STT doesn't return word timestamps:
-     * detects active speech islands via adaptive RMS noise floor on `audioBuffer`
-     * and distributes `spokenWords` proportionally by syllable/character length across
-     * active speech regions (skipping silences!).
+     * aligns `spokenWords` onto `audioBuffer` using the DP word-boundary aligner,
+     * falling back to adaptive RMS speech islands only if empty/invalid.
      */
     function estimateUserWordTimestamps(audioBuffer, spokenWords) {
       var tokens = tokenizeWords(spokenWords);
       if (!audioBuffer || tokens.length === 0) return [];
+      var dpAligned = alignWordsToBuffer(audioBuffer, tokens);
+      if (Array.isArray(dpAligned) && dpAligned.length === tokens.length) {
+        return dpAligned;
+      }
       var islands = detectSpeechIslands(audioBuffer, 20);
       return alignWordsToIslands(tokens, islands, audioBuffer.duration);
     }
@@ -1949,6 +2363,7 @@
     var recordingToken = 0;
     var activeRec = null;
     var activeStopPromise = null;
+    var lastSettledRec = null; // { result: result, atMs: Date.now() }
     var recordingSeq = 0;
     var userRecordings = new Map(); // LRU Map<recordingId, { audioUrl, blob, audioBuffer, audioBufferPromise }>
     var trackedObjectUrls = [];
@@ -2007,7 +2422,11 @@
     }
 
     function whenRecordingSettled() {
-      return activeStopPromise ? activeStopPromise : Promise.resolve(null);
+      if (activeStopPromise) return activeStopPromise;
+      if (lastSettledRec && (Date.now() - lastSettledRec.atMs) < 2500) {
+        return Promise.resolve(lastSettledRec.result);
+      }
+      return Promise.resolve(null);
     }
 
     function cleanupVadNodes(rec) {
@@ -2225,6 +2644,7 @@
 
                 rec.status = "stopped";
                 if (activeRec === rec) activeRec = null;
+                lastSettledRec = { result: result, atMs: Date.now() };
                 resolve(result);
               });
             });
@@ -2267,6 +2687,7 @@
      */
     async function startRecording(options) {
       var opts = options && typeof options === "object" ? options : {};
+      lastSettledRec = null;
 
       // Mutual exclusion: always stop any active playback & word slice before recording
       stop();
@@ -2611,6 +3032,7 @@
      */
     function cancelRecording() {
       recordingToken += 1;
+      lastSettledRec = null;
       var rec = activeRec;
       activeRec = null;
       if (!rec) return;
@@ -2666,6 +3088,7 @@
       playWordSlice: playWordSlice,
       playUserWordSlice: playUserWordSlice,
       stopWordSlice: stopWordSlice,
+      alignWordsToBuffer: alignWordsToBuffer,
       estimateUserWordTimestamps: estimateUserWordTimestamps,
 
       // Hardened Mutual-Exclusion Recorder & Real-Time VAD
