@@ -4918,16 +4918,24 @@
       }
     }
 
-    // Load pre-generated Whisper timings JSON for Core Lessons so scenes align 1:1 with voiceover
-    if (!isRepair && topic.audioClipId && eng && typeof eng.loadTimings === "function") {
+    // Preload whisper timings AND audio buffer on mount so Play starts synchronously on Safari
+    if (!isRepair && topic.audioClipId && eng) {
       var clipResolved = typeof eng.resolveClipUrl === "function"
         ? eng.resolveClipUrl(topic.audioClipId, "ne-NP")
-        : { timingsUrl: "/assets/audio/" + topic.audioClipId + ".timings.json" };
-      if (clipResolved && clipResolved.timingsUrl) {
+        : { url: "/assets/audio/" + topic.audioClipId + ".mp3?v=v2-live-13", timingsUrl: "/assets/audio/" + topic.audioClipId + ".timings.json?v=v2-live-13" };
+      if (clipResolved && clipResolved.timingsUrl && typeof eng.loadTimings === "function") {
         Promise.resolve(eng.loadTimings(clipResolved.timingsUrl)).then(function (t) {
           if (!nvState.alive || !t) return;
           applyTimingsToScenes(t);
         }).catch(function () {});
+      }
+      if (clipResolved && clipResolved.url && typeof eng.preload === "function") {
+        Promise.resolve(eng.preload({
+          clipId: topic.audioClipId,
+          url: clipResolved.url,
+          timingsUrl: clipResolved.timingsUrl || null,
+          accent: "ne-NP"
+        })).catch(function () {});
       }
     }
 
@@ -4936,8 +4944,12 @@
       nvState.timerId = setInterval(function () {
         if (!nvState.alive || !nvState.playing) return;
         if (global.__syfourPageFrozen) return;
+        var engNow = eng && typeof eng.getState === "function" ? eng.getState() : null;
+        var hasCoreClip = !isRepair && Boolean(topic.audioClipId) && !nvState.audioFailed;
         var audioFresh = nvState.audioDriven && (Date.now() - nvState.lastAudioProgressAt) < 450;
-        if (!audioFresh) {
+        // Only run synthetic wall-clock progression for Repair Films or when audio errored/unavailable;
+        // Core Lessons stay locked to real WebAudio playback so scrubber & timer never drift ahead on Safari.
+        if (!audioFresh && (!hasCoreClip || !eng || !engNow || engNow.status === "error")) {
           nvState.currentSec += 0.1 * (ui.nvSpeed || 1.0);
         }
         if (nvState.currentSec >= nvState.durationSec) {
@@ -4989,18 +5001,27 @@
         onError: function () {
           if (!nvState.alive) return;
           nvState.audioDriven = false;
+          nvState.audioFailed = true;
         },
       };
       try {
-        Promise.resolve(eng.playPassage(passOpts)).catch(function () {
+        Promise.resolve(eng.playPassage(passOpts)).then(function (res) {
+          if (!nvState.alive) return;
+          if (res && (res.status === "error" || res.status === "blocked")) {
+            nvState.audioFailed = true;
+          }
+        }).catch(function () {
           nvState.audioDriven = false;
+          nvState.audioFailed = true;
         });
       } catch (_) {
         nvState.audioDriven = false;
+        nvState.audioFailed = true;
       }
     }
 
     function startNvPlayback(fromStart) {
+      nvState.audioFailed = false;
       if (fromStart) {
         nvState.currentSec = 0;
         nvState.sceneIdx = 0;
@@ -5053,12 +5074,21 @@
 
     if (playBtn) {
       playBtn.addEventListener("click", function () {
-        if (nvState.playing) pauseNvPlayback();
-        else startNvPlayback(false);
+        if (nvState.playing) {
+          pauseNvPlayback();
+        } else {
+          if (eng && typeof eng.unlock === "function") {
+            try { eng.unlock(); } catch (_) {}
+          }
+          startNvPlayback(false);
+        }
       });
     }
     if (replayBtn) {
       replayBtn.addEventListener("click", function () {
+        if (eng && typeof eng.unlock === "function") {
+          try { eng.unlock(); } catch (_) {}
+        }
         stopNvPlayback(false);
         startNvPlayback(true);
       });
@@ -5095,12 +5125,8 @@
       });
     });
     if (scrubTrack) {
-      scrubTrack.addEventListener("click", function (ev) {
-        var rect = scrubTrack.getBoundingClientRect ? scrubTrack.getBoundingClientRect() : null;
-        var width = rect && rect.width ? rect.width : 100;
-        var left = rect ? rect.left : 0;
-        var frac = clamp(((ev.clientX || 0) - left) / width, 0, 1);
-        nvState.currentSec = frac * Math.max(1, nvState.durationSec);
+      var seekToSec = function (targetSec) {
+        nvState.currentSec = clamp(targetSec, 0, Math.max(1, nvState.durationSec));
         syncNvProgressUi();
         if (!nvState.playing) {
           nvState._seekedWhilePaused = true;
@@ -5108,6 +5134,17 @@
         if (eng && typeof eng.seek === "function") {
           try { eng.seek(nvState.currentSec); } catch (_) {}
         }
+      };
+      scrubTrack.addEventListener("click", function (ev) {
+        var rect = scrubTrack.getBoundingClientRect ? scrubTrack.getBoundingClientRect() : null;
+        var width = rect && rect.width ? rect.width : 100;
+        var left = rect ? rect.left : 0;
+        var frac = clamp(((ev.clientX || 0) - left) / width, 0, 1);
+        seekToSec(frac * Math.max(1, nvState.durationSec));
+      });
+      scrubTrack.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowRight") { ev.preventDefault(); seekToSec(nvState.currentSec + 5); }
+        else if (ev.key === "ArrowLeft") { ev.preventDefault(); seekToSec(nvState.currentSec - 5); }
       });
     }
     if (toCheckBtn) {

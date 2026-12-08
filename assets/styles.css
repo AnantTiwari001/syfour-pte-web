@@ -7038,14 +7038,19 @@ button.pte-firstmove-hint:hover {
 }
 .nv-scene-dot.is-active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
 .nv-scrub-track {
+  position: relative;
   flex: 1;
-  height: 7px;
+  height: 10px;
   border-radius: 999px;
   background: #334155;
-  overflow: hidden;
   cursor: pointer;
 }
-.nv-scrub-fill { height: 100%; background: #3b82f6; border-radius: 999px; transition: width 150ms linear; }
+.nv-scrub-track::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+.nv-scrub-fill { height: 100%; background: #3b82f6; border-radius: 999px; pointer-events: none; transition: width 150ms linear; }
 .nv-time { font-family: var(--font-mono); font-size: 12px; color: #cbd5e1; white-space: nowrap; }
 .nv-to-check { margin-left: auto; }
 

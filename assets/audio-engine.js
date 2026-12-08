@@ -1118,9 +1118,9 @@
       if (isTeachNepaliClipId(input)) {
         return {
           clipId: input,
-          url: "/assets/audio/" + input + ".mp3?v=v2-live-12",
+          url: "/assets/audio/" + input + ".mp3?v=v2-live-13",
           fallbackUrl: null,
-          timingsUrl: "/assets/audio/" + input + ".timings.json?v=v2-live-12",
+          timingsUrl: "/assets/audio/" + input + ".timings.json?v=v2-live-13",
           inManifest: true,
           knownMissing: false,
           clipAccent: "ne-NP",
@@ -1784,6 +1784,9 @@
         if (myId !== playbackId || state.status !== "playing") {
           activeRafId = null;
           return;
+        }
+        if (sharedCtx && (sharedCtx.state === "suspended" || sharedCtx.state === "interrupted")) {
+          try { sharedCtx.resume().catch(function () {}); } catch (_e) {}
         }
         var cur = computeCurrentOffsetSec();
         var dur = state.durationSec || (activeBuffer ? activeBuffer.duration : 0);
@@ -3425,6 +3428,7 @@
       getCacheStats: getCacheStats,
 
       // Passage Playback & Observable State
+      unlock: unlockAudio,
       playPassage: playPassage,
       pause: pause,
       resume: resume,
